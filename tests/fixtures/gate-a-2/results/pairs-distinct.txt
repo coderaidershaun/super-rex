@@ -1,0 +1,3 @@
+[d1] the three old sets: 86 distinct pairs of item and skill at tier A or B; right 67, doubtful 13, wrong 6; by tier: A doubtful 1, A right 16, B doubtful 12, B right 51, B wrong 6
+[d1] the two fresh sets: 73 distinct pairs of item and skill at tier A or B; right 66, doubtful 7, wrong 0; by tier: A doubtful 1, A right 16, B doubtful 6, B right 50
+[d1] all five sets: 87 distinct pairs of item and skill at tier A or B; right 67, doubtful 14, wrong 6; by tier: A doubtful 1, A right 16, B doubtful 13, B right 51, B wrong 6

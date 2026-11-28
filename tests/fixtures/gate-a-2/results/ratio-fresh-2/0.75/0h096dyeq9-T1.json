@@ -1,0 +1,92 @@
+{
+  "id": "0h096dyeq9-T1",
+  "index_version": "sha256:8b1943d899b481c80a8a68def5233716ca48a41f886c73ec3e05a034919bde51",
+  "items": [
+    {
+      "rank": 1,
+      "skill": "typesense",
+      "library": "skills",
+      "tier": "C"
+    },
+    {
+      "rank": 2,
+      "skill": "pageindex",
+      "library": "skills",
+      "tier": "C"
+    },
+    {
+      "rank": 3,
+      "skill": "n8n-workflow-sdk",
+      "library": "skills",
+      "tier": "C"
+    },
+    {
+      "rank": 4,
+      "skill": "mantine",
+      "library": "skills",
+      "tier": "C"
+    },
+    {
+      "rank": 5,
+      "skill": "rocket",
+      "library": "skills",
+      "tier": "C"
+    },
+    {
+      "rank": 6,
+      "skill": "maps-geolocation",
+      "library": "skills",
+      "tier": "C"
+    },
+    {
+      "rank": 7,
+      "skill": "pydantic",
+      "library": "skills",
+      "tier": "C"
+    },
+    {
+      "rank": 8,
+      "skill": "kafka",
+      "library": "skills",
+      "tier": "C"
+    },
+    {
+      "rank": 9,
+      "skill": "figma-api",
+      "library": "skills",
+      "tier": "C"
+    },
+    {
+      "rank": 10,
+      "skill": "rex-skill-language",
+      "library": "library",
+      "tier": "C",
+      "slot": "rule"
+    }
+  ],
+  "more": 1,
+  "later_items": [
+    {
+      "rank": 11,
+      "skill": "signup-flow-cro",
+      "library": "skills",
+      "tier": "C"
+    }
+  ],
+  "gaps": [
+    {
+      "need": "activity:design",
+      "reason": "scope: writes_code false not in true",
+      "skill": "rex-code-design-sketch",
+      "library": "library"
+    },
+    {
+      "need": "activity:design",
+      "reason": "scope: writes_code false not in true",
+      "skill": "rex-code-validation-plan",
+      "library": "library"
+    }
+  ],
+  "unrecognised": [],
+  "dropped": []
+}

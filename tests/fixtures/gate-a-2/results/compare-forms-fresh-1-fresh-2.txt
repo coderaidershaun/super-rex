@@ -1,0 +1,117 @@
+[m0] 2 runs and a reference; fields: facts.writes_code, facts.languages, facts.role, facts.latency_scale, activity, touches, must_have, artefacts, needs.count, needs.text, evidence.terms
+[m1.1] run1 against run2: 23 forms in both, 0 only in run1, 0 only in run2
+[m1.1] facts.writes_code: equal on 23 of 23
+[m1.1] facts.languages: equal on 23 of 23; values in both 14, only run1 0, only run2 0
+[m1.1] facts.role: equal on 17 of 23
+[m1.1] facts.latency_scale: equal on 23 of 23
+[m1.1] activity: equal on 23 of 23
+[m1.1] touches: equal on 19 of 23; values in both 18, only run1 0, only run2 5
+[m1.1] must_have: equal on 22 of 23; values in both 0, only run1 0, only run2 1
+[m1.1] artefacts: equal on 23 of 23; values in both 26, only run1 0, only run2 0
+[m1.1] needs.count: equal on 18 of 23
+[m1.1] needs.text: equal on 1 of 23; values in both 9, only run1 42, only run2 37
+[m1.1] evidence.terms: equal on 8 of 23; values in both 81, only run1 0, only run2 20
+[m1.1] differs: 0h0962klnd-T1 needs.count: run1 ["3"] run2 ["2"]
+[m1.1] differs: 0h0962klnd-T2 touches: run1 ["unproven-approach"] run2 ["file-layout","system-boundary","unproven-approach"]
+[m1.1] differs: 0h0962klnd-T3 needs.count: run1 ["2"] run2 ["1"]
+[m1.1] differs: 0h096dyeq9-T2 must_have: run1 [] run2 ["readability"]
+[m1.1] differs: 0h096dyeq9-T2 needs.count: run1 ["3"] run2 ["2"]
+[m1.1] differs: 0h096dyeq9-reviewer facts.role: run1 ["reviewer"] run2 []
+[m1.1] differs: 0h0b8x725g-reviewer facts.role: run1 ["reviewer"] run2 []
+[m1.1] differs: 0h0d1109wo-T1 needs.count: run1 ["3"] run2 ["2"]
+[m1.1] differs: 0h0d1109wo-reviewer facts.role: run1 ["reviewer"] run2 []
+[m1.1] differs: 0h0dnqm24i-reviewer facts.role: run1 ["reviewer"] run2 []
+[m1.1] differs: 0h0dnqm24i-reviewer touches: run1 [] run2 ["unproven-approach"]
+[m1.1] differs: 0h0f8vnww4-T1 touches: run1 ["file-layout","outside-input"] run2 ["file-layout","outside-input","system-boundary"]
+[m1.1] differs: 0h0f8vnww4-T1 needs.count: run1 ["2"] run2 ["1"]
+[m1.1] differs: 0h0f8vnww4-T3 touches: run1 [] run2 ["file-layout"]
+[m1.1] differs: 0h0f8vnww4-reviewer facts.role: run1 ["reviewer"] run2 []
+[m1.1] differs: 0h0fitv57s-reviewer facts.role: run1 ["reviewer"] run2 []
+[m1.1] 10 of 23 forms equal on every field but needs.text and evidence.terms; 16 field differences
+[m2.1] run1 against reference: 23 forms in both, 0 only in run1, 0 only in reference
+[m2.1] facts.writes_code: equal on 23 of 23
+[m2.1] facts.languages: equal on 23 of 23; values in both 14, only run1 0, only reference 0
+[m2.1] facts.role: equal on 17 of 23
+[m2.1] facts.latency_scale: equal on 23 of 23
+[m2.1] activity: equal on 23 of 23
+[m2.1] touches: equal on 10 of 23; values in both 18, only run1 0, only reference 17
+[m2.1] must_have: equal on 23 of 23; values in both 0, only run1 0, only reference 0
+[m2.1] artefacts: equal on 19 of 23; values in both 25, only run1 1, only reference 4
+[m2.1] needs.count: equal on 14 of 23
+[m2.1] needs.text: equal on 0 of 23; values in both 3, only run1 48, only reference 57
+[m2.1] evidence.terms: equal on 0 of 23; values in both 78, only run1 3, only reference 44
+[m2.1] differs: 0h0962klnd-T1 touches: run1 ["file-layout","unproven-approach"] reference ["file-layout","system-boundary","unproven-approach"]
+[m2.1] differs: 0h0962klnd-T2 touches: run1 ["unproven-approach"] reference ["file-layout","sub-agent","system-boundary","unproven-approach"]
+[m2.1] differs: 0h0962klnd-T3 touches: run1 [] reference ["unproven-approach"]
+[m2.1] differs: 0h096dyeq9-T2 touches: run1 ["file-layout","outside-input"] reference ["file-layout","legacy-code","outside-input"]
+[m2.1] differs: 0h096dyeq9-reviewer facts.role: run1 ["reviewer"] reference []
+[m2.1] differs: 0h0b8x725g-T1 touches: run1 ["file-layout","long-running","outside-input"] reference ["file-layout","long-running","outside-input","system-boundary"]
+[m2.1] differs: 0h0b8x725g-reviewer facts.role: run1 ["reviewer"] reference []
+[m2.1] differs: 0h0b8x725g-reviewer needs.count: run1 ["1"] reference ["2"]
+[m2.1] differs: 0h0d1109wo-reviewer facts.role: run1 ["reviewer"] reference []
+[m2.1] differs: 0h0d1109wo-reviewer artefacts: run1 [] reference ["instructions"]
+[m2.1] differs: 0h0d1109wo-reviewer needs.count: run1 ["1"] reference ["2"]
+[m2.1] differs: 0h0dnqm24i-T1 touches: run1 ["file-layout","unproven-approach"] reference ["architecture","file-layout","unproven-approach"]
+[m2.1] differs: 0h0dnqm24i-T1 artefacts: run1 ["contract-test","fitness-test","integration-test"] reference ["contract-test","fitness-test","integration-test","plan"]
+[m2.1] differs: 0h0dnqm24i-T2 needs.count: run1 ["2"] reference ["3"]
+[m2.1] differs: 0h0dnqm24i-T3 needs.count: run1 ["2"] reference ["3"]
+[m2.1] differs: 0h0dnqm24i-T4 touches: run1 ["outside-input"] reference ["outside-input","system-boundary"]
+[m2.1] differs: 0h0dnqm24i-T5 touches: run1 ["outside-input"] reference ["outside-input","system-boundary"]
+[m2.1] differs: 0h0dnqm24i-T6 touches: run1 ["outside-input"] reference ["file-layout","legacy-code","outside-input"]
+[m2.1] differs: 0h0dnqm24i-T6 needs.count: run1 ["2"] reference ["3"]
+[m2.1] differs: 0h0dnqm24i-reviewer facts.role: run1 ["reviewer"] reference []
+[m2.1] differs: 0h0dnqm24i-reviewer touches: run1 [] reference ["unproven-approach"]
+[m2.1] differs: 0h0dnqm24i-reviewer artefacts: run1 [] reference ["plan"]
+[m2.1] differs: 0h0f8vnww4-T1 touches: run1 ["file-layout","outside-input"] reference ["file-layout","outside-input","system-boundary"]
+[m2.1] differs: 0h0f8vnww4-T1 needs.count: run1 ["2"] reference ["3"]
+[m2.1] differs: 0h0f8vnww4-T2 artefacts: run1 ["contract-test"] reference ["unit-test"]
+[m2.1] differs: 0h0f8vnww4-T3 touches: run1 [] reference ["file-layout","system-boundary"]
+[m2.1] differs: 0h0f8vnww4-reviewer facts.role: run1 ["reviewer"] reference []
+[m2.1] differs: 0h0f8vnww4-reviewer needs.count: run1 ["1"] reference ["2"]
+[m2.1] differs: 0h0fitv57s-T1 touches: run1 [] reference ["sub-agent"]
+[m2.1] differs: 0h0fitv57s-T1 needs.count: run1 ["2"] reference ["3"]
+[m2.1] differs: 0h0fitv57s-reviewer facts.role: run1 ["reviewer"] reference []
+[m2.1] differs: 0h0fitv57s-reviewer needs.count: run1 ["1"] reference ["2"]
+[m2.1] 2 of 23 forms equal on every field but needs.text and evidence.terms; 32 field differences
+[m2.2] run2 against reference: 23 forms in both, 0 only in run2, 0 only in reference
+[m2.2] facts.writes_code: equal on 23 of 23
+[m2.2] facts.languages: equal on 23 of 23; values in both 14, only run2 0, only reference 0
+[m2.2] facts.role: equal on 23 of 23
+[m2.2] facts.latency_scale: equal on 23 of 23
+[m2.2] activity: equal on 23 of 23
+[m2.2] touches: equal on 12 of 23; values in both 23, only run2 0, only reference 12
+[m2.2] must_have: equal on 22 of 23; values in both 0, only run2 1, only reference 0
+[m2.2] artefacts: equal on 19 of 23; values in both 25, only run2 1, only reference 4
+[m2.2] needs.count: equal on 10 of 23
+[m2.2] needs.text: equal on 0 of 23; values in both 0, only run2 46, only reference 60
+[m2.2] evidence.terms: equal on 3 of 23; values in both 97, only run2 4, only reference 25
+[m2.2] differs: 0h0962klnd-T1 touches: run2 ["file-layout","unproven-approach"] reference ["file-layout","system-boundary","unproven-approach"]
+[m2.2] differs: 0h0962klnd-T1 needs.count: run2 ["2"] reference ["3"]
+[m2.2] differs: 0h0962klnd-T2 touches: run2 ["file-layout","system-boundary","unproven-approach"] reference ["file-layout","sub-agent","system-boundary","unproven-approach"]
+[m2.2] differs: 0h0962klnd-T3 touches: run2 [] reference ["unproven-approach"]
+[m2.2] differs: 0h0962klnd-T3 needs.count: run2 ["1"] reference ["2"]
+[m2.2] differs: 0h096dyeq9-T2 touches: run2 ["file-layout","outside-input"] reference ["file-layout","legacy-code","outside-input"]
+[m2.2] differs: 0h096dyeq9-T2 must_have: run2 ["readability"] reference []
+[m2.2] differs: 0h096dyeq9-T2 needs.count: run2 ["2"] reference ["3"]
+[m2.2] differs: 0h0b8x725g-T1 touches: run2 ["file-layout","long-running","outside-input"] reference ["file-layout","long-running","outside-input","system-boundary"]
+[m2.2] differs: 0h0b8x725g-reviewer needs.count: run2 ["1"] reference ["2"]
+[m2.2] differs: 0h0d1109wo-T1 needs.count: run2 ["2"] reference ["3"]
+[m2.2] differs: 0h0d1109wo-reviewer artefacts: run2 [] reference ["instructions"]
+[m2.2] differs: 0h0d1109wo-reviewer needs.count: run2 ["1"] reference ["2"]
+[m2.2] differs: 0h0dnqm24i-T1 touches: run2 ["file-layout","unproven-approach"] reference ["architecture","file-layout","unproven-approach"]
+[m2.2] differs: 0h0dnqm24i-T1 artefacts: run2 ["contract-test","fitness-test","integration-test"] reference ["contract-test","fitness-test","integration-test","plan"]
+[m2.2] differs: 0h0dnqm24i-T2 needs.count: run2 ["2"] reference ["3"]
+[m2.2] differs: 0h0dnqm24i-T3 needs.count: run2 ["2"] reference ["3"]
+[m2.2] differs: 0h0dnqm24i-T4 touches: run2 ["outside-input"] reference ["outside-input","system-boundary"]
+[m2.2] differs: 0h0dnqm24i-T5 touches: run2 ["outside-input"] reference ["outside-input","system-boundary"]
+[m2.2] differs: 0h0dnqm24i-T6 touches: run2 ["outside-input"] reference ["file-layout","legacy-code","outside-input"]
+[m2.2] differs: 0h0dnqm24i-T6 needs.count: run2 ["2"] reference ["3"]
+[m2.2] differs: 0h0dnqm24i-reviewer artefacts: run2 [] reference ["plan"]
+[m2.2] differs: 0h0f8vnww4-T1 needs.count: run2 ["1"] reference ["3"]
+[m2.2] differs: 0h0f8vnww4-T2 artefacts: run2 ["contract-test"] reference ["unit-test"]
+[m2.2] differs: 0h0f8vnww4-T3 touches: run2 ["file-layout"] reference ["file-layout","system-boundary"]
+[m2.2] differs: 0h0f8vnww4-reviewer needs.count: run2 ["1"] reference ["2"]
+[m2.2] differs: 0h0fitv57s-T1 touches: run2 [] reference ["sub-agent"]
+[m2.2] differs: 0h0fitv57s-T1 needs.count: run2 ["2"] reference ["3"]
+[m2.2] differs: 0h0fitv57s-reviewer needs.count: run2 ["1"] reference ["2"]
+[m2.2] 2 of 23 forms equal on every field but needs.text and evidence.terms; 29 field differences

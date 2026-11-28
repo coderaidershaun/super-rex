@@ -1,0 +1,22 @@
+{
+  "judge": "judge of job 0h1scfkovx (task T4), Claude Opus 5.5 (claude-opus-5-5), grid agent super-rex:model-high-effort-max as the plan records; wrote no skill header, task text, vocabulary, request form or repair",
+  "written": "Step 4 of T4, after the searches of step 3 and before any score was run. One verdict for each distinct (item, skill, library) at tier A or B over every page of the answers of run-1, run-2, reference, fresh-1 and fresh-2 (results/pairs-five.txt, line q3) that has no verdict in tests/fixtures/gate-a/judgments.json. Every other pair keeps its old verdict, unchanged. The verdicts mean what they mean in the first measurement: right = the skill covers work that the item asks for; doubtful = it covers that work only in part, or comes in the wrong form (a duplicate, or placement full where D18 says open-when); wrong = its own header and body cover no work that the item asks for. Sources: tasks.json, the skill's header and body at base commit 54d74f2, and the forms that brought the pair.",
+  "items": [
+    {
+      "id": "0h0f8vnww4-T2",
+      "assignments": [
+        {
+          "skill": "rex-code-tests-contract-seams",
+          "library": "library",
+          "tier": "B",
+          "verdict": "doubtful",
+          "reason": "Found by artefact contract-test, which both fresh forms ticked for the mod tests. By the intent of its rules it fits the one test that sends the mod's own $.mcp.call through the loaded hook chain, with real code on both sides; the other tests check the hook alone, and the item keeps its tests in a .test.ts beside the hook under plugin/hooks/, not in a contract folder. So it covers that work only in part.",
+          "in": [
+            "fresh-1",
+            "fresh-2"
+          ]
+        }
+      ]
+    }
+  ]
+}

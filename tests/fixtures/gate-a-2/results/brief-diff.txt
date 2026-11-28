@@ -1,0 +1,54 @@
+== diff tests/fixtures/gate-a-2/briefs/first-form-writer-run-1.txt tests/fixtures/gate-a-2/briefs/fresh-1.txt
+1c1
+< Rex-Job: 0h0vht64cg
+---
+> Rex-Job: 0h1scfkovx
+6c6
+< Scope: Your sealed folder is /Users/shaun/Code/DEVELOPMENT/gate-a-sealed/run-1/. Read exactly these three files: /Users/shaun/Code/DEVELOPMENT/gate-a-sealed/run-1/input/tasks.json (the 23 items: id, job, task, row, outcome, evidence, owns), /Users/shaun/Code/DEVELOPMENT/gate-a-sealed/run-1/input/terms.json (the vocabulary: each group names the request field that takes its terms) and /Users/shaun/Code/DEVELOPMENT/gate-a-sealed/run-1/input/aliases.json (synonyms that map other words to terms). Write one file per item into /Users/shaun/Code/DEVELOPMENT/gate-a-sealed/run-1/out/, named <id>.json, plus your output file that the Return part of this brief names. You write in no Git repo and need no worktree.
+---
+> Scope: Your sealed folder is /Users/shaun/Code/DEVELOPMENT/gate-a-2-sealed/fresh-1/. Read exactly these three files: /Users/shaun/Code/DEVELOPMENT/gate-a-2-sealed/fresh-1/input/tasks.json (the 23 items: id, job, task, row, outcome, evidence, owns), /Users/shaun/Code/DEVELOPMENT/gate-a-2-sealed/fresh-1/input/terms.json (the vocabulary: each group names the request field that takes its terms) and /Users/shaun/Code/DEVELOPMENT/gate-a-2-sealed/fresh-1/input/aliases.json (synonyms that map other words to terms). Write one file per item into /Users/shaun/Code/DEVELOPMENT/gate-a-2-sealed/fresh-1/out/, named <id>.json, plus your output file that the Return part of this brief names. You write in no Git repo and need no worktree.
+17,18c17,18
+< Acceptance: /Users/shaun/Code/DEVELOPMENT/gate-a-sealed/run-1/out/ holds 23 files, one per item of tasks.json, each a JSON object in the format above. Your output file lists the files you wrote and, for each item where you were unsure of a term, the item id, the field and why; it also lists every file you read, which must be the three input files only.
+< Limits: Read no file other than the three input files. This rules out the specification, every folder of the super-rex repo and its worktrees (skill headers, docs, tests, plans), the other sealed folders, and the output files of other agents, because any of them can hold the skill labels this test must not see. Call no rex_skill and open no skill. Run no search command. Write only in your out folder and your output file. If an input file is missing or unreadable, stop and report blocked.
+---
+> Acceptance: /Users/shaun/Code/DEVELOPMENT/gate-a-2-sealed/fresh-1/out/ holds 23 files, one per item of tasks.json, each a JSON object in the format above. Your output file lists the files you wrote and, for each item where you were unsure of a term, the item id, the field and why; it also lists every file you read, which must be the three input files only.
+> Limits: Read no file other than the three input files. This rules out the specification, every folder of the super-rex repo and its worktrees (skill headers, docs, tests, plans), the other sealed folders, and the output files of other agents, because any of them can hold the skill labels this test must not see. Call no rex_skill and open no skill. This holds also for the later line that asks for a rex_skill call with no name: do not make that call. Run no search command. Write only in your out folder and your output file. If an input file is missing or unreadable, stop and report blocked.
+27,28c27,28
+< Merge answer of job 0h0vht64cg: yes (policy)
+< Consequence of job 0h0vht64cg: low
+---
+> Merge answer of job 0h1scfkovx: yes (policy)
+> Consequence of job 0h1scfkovx: low
+32c32
+< Return: write your full report to /Users/shaun/Code/DEVELOPMENT/super-rex/.rex/plans/0h0vht64cg/form-writer.md. Your final message has at most 2,000 characters: the path of that file, a summary of at most 5 lines, and one state: done, partial, awaiting decision, or blocked.
+\ No newline at end of file
+---
+> Return: write your full report to /Users/shaun/Code/DEVELOPMENT/super-rex/.rex/plans/0h1scfkovx/form-writer.md. Your final message has at most 2,000 characters: the path of that file, a summary of at most 5 lines, and one state: done, partial, awaiting decision, or blocked.
+\ No newline at end of file
+== diff tests/fixtures/gate-a-2/briefs/first-form-writer-run-2.txt tests/fixtures/gate-a-2/briefs/fresh-2.txt
+1c1
+< Rex-Job: 0h0vht64cg
+---
+> Rex-Job: 0h1scfkovx
+6c6
+< Scope: Your sealed folder is /Users/shaun/Code/DEVELOPMENT/gate-a-sealed/run-2/. Read exactly these three files: /Users/shaun/Code/DEVELOPMENT/gate-a-sealed/run-2/input/tasks.json (the 23 items: id, job, task, row, outcome, evidence, owns), /Users/shaun/Code/DEVELOPMENT/gate-a-sealed/run-2/input/terms.json (the vocabulary: each group names the request field that takes its terms) and /Users/shaun/Code/DEVELOPMENT/gate-a-sealed/run-2/input/aliases.json (synonyms that map other words to terms). Write one file per item into /Users/shaun/Code/DEVELOPMENT/gate-a-sealed/run-2/out/, named <id>.json, plus your output file that the Return part of this brief names. You write in no Git repo and need no worktree.
+---
+> Scope: Your sealed folder is /Users/shaun/Code/DEVELOPMENT/gate-a-2-sealed/fresh-2/. Read exactly these three files: /Users/shaun/Code/DEVELOPMENT/gate-a-2-sealed/fresh-2/input/tasks.json (the 23 items: id, job, task, row, outcome, evidence, owns), /Users/shaun/Code/DEVELOPMENT/gate-a-2-sealed/fresh-2/input/terms.json (the vocabulary: each group names the request field that takes its terms) and /Users/shaun/Code/DEVELOPMENT/gate-a-2-sealed/fresh-2/input/aliases.json (synonyms that map other words to terms). Write one file per item into /Users/shaun/Code/DEVELOPMENT/gate-a-2-sealed/fresh-2/out/, named <id>.json, plus your output file that the Return part of this brief names. You write in no Git repo and need no worktree.
+17,18c17,18
+< Acceptance: /Users/shaun/Code/DEVELOPMENT/gate-a-sealed/run-2/out/ holds 23 files, one per item of tasks.json, each a JSON object in the format above. Your output file lists the files you wrote and, for each item where you were unsure of a term, the item id, the field and why; it also lists every file you read, which must be the three input files only.
+< Limits: Read no file other than the three input files. This rules out the specification, every folder of the super-rex repo and its worktrees (skill headers, docs, tests, plans), the other sealed folders, and the output files of other agents, because any of them can hold the skill labels this test must not see. Call no rex_skill and open no skill. Run no search command. Write only in your out folder and your output file. If an input file is missing or unreadable, stop and report blocked.
+---
+> Acceptance: /Users/shaun/Code/DEVELOPMENT/gate-a-2-sealed/fresh-2/out/ holds 23 files, one per item of tasks.json, each a JSON object in the format above. Your output file lists the files you wrote and, for each item where you were unsure of a term, the item id, the field and why; it also lists every file you read, which must be the three input files only.
+> Limits: Read no file other than the three input files. This rules out the specification, every folder of the super-rex repo and its worktrees (skill headers, docs, tests, plans), the other sealed folders, and the output files of other agents, because any of them can hold the skill labels this test must not see. Call no rex_skill and open no skill. This holds also for the later line that asks for a rex_skill call with no name: do not make that call. Run no search command. Write only in your out folder and your output file. If an input file is missing or unreadable, stop and report blocked.
+27,28c27,28
+< Merge answer of job 0h0vht64cg: yes (policy)
+< Consequence of job 0h0vht64cg: low
+---
+> Merge answer of job 0h1scfkovx: yes (policy)
+> Consequence of job 0h1scfkovx: low
+32c32
+< Return: write your full report to /Users/shaun/Code/DEVELOPMENT/super-rex/.rex/plans/0h0vht64cg/form-writer-2.md. Your final message has at most 2,000 characters: the path of that file, a summary of at most 5 lines, and one state: done, partial, awaiting decision, or blocked.
+\ No newline at end of file
+---
+> Return: write your full report to /Users/shaun/Code/DEVELOPMENT/super-rex/.rex/plans/0h1scfkovx/form-writer-2.md. Your final message has at most 2,000 characters: the path of that file, a summary of at most 5 lines, and one state: done, partial, awaiting decision, or blocked.
+\ No newline at end of file
