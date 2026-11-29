@@ -1,0 +1,20 @@
+{
+  "name": "skills-last-version",
+  "setup": [
+    "fixtures/shared/ingest/batch-open-stream.json",
+    "fixtures/shared/ingest/batch-example.json",
+    "fixtures/shared/ingest/batch-search-record.json"
+  ],
+  "argv": [
+    "rex",
+    "skills",
+    "last-version",
+    "--library",
+    "super-rex"
+  ],
+  "stdin_file": null,
+  "expect": {
+    "exit": 0,
+    "stdout": "library=super-rex\nversion=sha256:9f2c000000000000000000000000000000000000000000000000000000000000\njob=0gaq820001\n"
+  }
+}

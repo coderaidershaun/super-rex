@@ -57,6 +57,7 @@
               "job.close",
               "job.degraded",
               "job.done_check",
+              "job.library",
               "job.limit",
               "job.merge_answer",
               "job.open",
@@ -70,6 +71,7 @@
               "run.end",
               "run.mark",
               "run.start",
+              "search.record",
               "session.start",
               "session.transcript",
               "skill.open",
@@ -449,6 +451,53 @@
                         "pass",
                         "fail",
                         "not-set"
+                      ]
+                    }
+                  }
+                }
+              }
+            }
+          },
+          {
+            "if": {
+              "properties": {
+                "kind": {
+                  "const": "job.library"
+                }
+              }
+            },
+            "then": {
+              "properties": {
+                "data": {
+                  "type": "object",
+                  "required": [
+                    "library",
+                    "server",
+                    "version",
+                    "stale",
+                    "reason"
+                  ],
+                  "additionalProperties": false,
+                  "properties": {
+                    "library": {
+                      "type": "string"
+                    },
+                    "server": {
+                      "type": "string"
+                    },
+                    "version": {
+                      "type": [
+                        "string",
+                        "null"
+                      ]
+                    },
+                    "stale": {
+                      "type": "boolean"
+                    },
+                    "reason": {
+                      "type": [
+                        "string",
+                        "null"
                       ]
                     }
                   }
@@ -1386,6 +1435,209 @@
                         "string",
                         "null"
                       ]
+                    }
+                  }
+                }
+              }
+            }
+          },
+          {
+            "if": {
+              "properties": {
+                "kind": {
+                  "const": "search.record"
+                }
+              }
+            },
+            "then": {
+              "properties": {
+                "data": {
+                  "type": "object",
+                  "required": [
+                    "agent_id",
+                    "call",
+                    "limit",
+                    "cursor",
+                    "libraries",
+                    "requests"
+                  ],
+                  "additionalProperties": false,
+                  "properties": {
+                    "agent_id": {
+                      "type": "string"
+                    },
+                    "call": {
+                      "type": "string"
+                    },
+                    "limit": {
+                      "type": "integer",
+                      "minimum": 0
+                    },
+                    "cursor": {
+                      "type": [
+                        "string",
+                        "null"
+                      ]
+                    },
+                    "libraries": {
+                      "type": "array",
+                      "items": {
+                        "type": "object",
+                        "required": [
+                          "library",
+                          "server",
+                          "answered",
+                          "reason",
+                          "index_version"
+                        ],
+                        "additionalProperties": false,
+                        "properties": {
+                          "library": {
+                            "type": "string"
+                          },
+                          "server": {
+                            "type": "string"
+                          },
+                          "answered": {
+                            "type": "boolean"
+                          },
+                          "reason": {
+                            "type": [
+                              "string",
+                              "null"
+                            ]
+                          },
+                          "index_version": {
+                            "type": [
+                              "string",
+                              "null"
+                            ]
+                          }
+                        }
+                      }
+                    },
+                    "requests": {
+                      "type": "array",
+                      "items": {
+                        "type": "object",
+                        "required": [
+                          "id",
+                          "form",
+                          "agent_facts",
+                          "evidence",
+                          "candidates",
+                          "dropped",
+                          "more"
+                        ],
+                        "additionalProperties": false,
+                        "properties": {
+                          "id": {
+                            "type": "string"
+                          },
+                          "form": {
+                            "type": "object"
+                          },
+                          "agent_facts": {
+                            "type": [
+                              "object",
+                              "null"
+                            ]
+                          },
+                          "facts_capped": {
+                            "type": "boolean",
+                            "default": false
+                          },
+                          "evidence": {
+                            "type": "array",
+                            "items": {
+                              "type": "object",
+                              "required": [
+                                "term",
+                                "quote"
+                              ],
+                              "additionalProperties": false,
+                              "properties": {
+                                "term": {
+                                  "type": "string"
+                                },
+                                "quote": {
+                                  "type": "string"
+                                }
+                              }
+                            }
+                          },
+                          "candidates": {
+                            "type": "array",
+                            "items": {
+                              "type": "object",
+                              "required": [
+                                "skill",
+                                "library",
+                                "tier",
+                                "slot",
+                                "sha256",
+                                "rank"
+                              ],
+                              "additionalProperties": false,
+                              "properties": {
+                                "skill": {
+                                  "type": "string"
+                                },
+                                "library": {
+                                  "type": "string"
+                                },
+                                "tier": {
+                                  "enum": [
+                                    "A",
+                                    "B",
+                                    "C"
+                                  ]
+                                },
+                                "slot": {
+                                  "type": "string"
+                                },
+                                "sha256": {
+                                  "type": [
+                                    "string",
+                                    "null"
+                                  ]
+                                },
+                                "rank": {
+                                  "type": "integer",
+                                  "minimum": 0
+                                }
+                              }
+                            }
+                          },
+                          "dropped": {
+                            "type": "array",
+                            "items": {
+                              "type": "object",
+                              "required": [
+                                "skill",
+                                "library",
+                                "reason"
+                              ],
+                              "additionalProperties": false,
+                              "properties": {
+                                "skill": {
+                                  "type": "string"
+                                },
+                                "library": {
+                                  "type": "string"
+                                },
+                                "reason": {
+                                  "type": "string"
+                                }
+                              }
+                            }
+                          },
+                          "more": {
+                            "type": "integer",
+                            "minimum": 0
+                          }
+                        }
+                      }
                     }
                   }
                 }

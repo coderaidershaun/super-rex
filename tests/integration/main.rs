@@ -6,6 +6,7 @@ mod codebase;
 mod commands;
 mod experience;
 mod init;
+mod library_record;
 mod oms_skills;
 mod skills_search;
 mod skills_serve;

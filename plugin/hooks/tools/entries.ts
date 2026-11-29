@@ -16,7 +16,7 @@ export const STATUS_TOOL: ToolEntry = {
 export const JOB_OPEN_TOOL: ToolEntry = {
   name: 'rex_job_open',
   description:
-    "Opens the job of this /orchestration-builder request, or returns the one you already own. Makes the job's worktree on its job branch from the base. Answers its id, merge answer, limit, repo, branch, base, remote (origin or none), uncommitted (paths in the main checkout the job does not see) and worktree. In a repo with no commit it makes the first commit and answers base_commit=made; base_stale=yes when origin could not be fetched. The merge answer comes from the person, never from an argument.",
+    "Opens the job of this /orchestration-builder request, or returns the one you already own. Makes the job's worktree on its job branch from the base. Answers its id, merge answer, limit, repo, branch, base, remote (origin or none), uncommitted (paths in the main checkout the job does not see) and worktree. In a repo with no commit it makes the first commit and answers base_commit=made; base_stale=yes when origin could not be fetched. Answers library.<name>=<version> for each skill library, and library_stale=yes when one did not answer. The merge answer comes from the person, never from an argument.",
   inputSchema: {
     type: 'object',
     properties: {

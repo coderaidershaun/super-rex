@@ -12,7 +12,8 @@ pub mod status;
 
 pub use error::{Accepts, Place, Reason, StoreError, Tried};
 pub use job_id::{JobId, JobIdError};
-pub use migrate::Migrated;
+pub(crate) use migrate::add_record;
+pub use migrate::{Migrated, RecordMigrated};
 pub use paths::StorePaths;
 
 use std::fs;
@@ -21,6 +22,9 @@ use std::time::Duration;
 use rusqlite::{Connection, OpenFlags, Transaction, TransactionBehavior};
 
 const SCHEMA: &str = include_str!("schema.sql");
+/// The record of skill libraries and searches: tables added inside version 2,
+/// marked by the `record_version` key of `meta`.
+const RECORD: &str = include_str!("record.sql");
 const SCHEMA_VERSION: i64 = 2;
 
 /// How long a writer waits for another writer before it fails with
@@ -79,6 +83,7 @@ impl Store {
         match schema_version(&tx, paths)? {
             0 => tx
                 .execute_batch(SCHEMA)
+                .and_then(|()| tx.execute_batch(RECORD))
                 .map_err(StoreError::sqlite(&paths.db))?,
             SCHEMA_VERSION => {}
             found => return Err(other_version(paths, found)),

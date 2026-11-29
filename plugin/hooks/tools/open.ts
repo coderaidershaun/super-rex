@@ -1,8 +1,9 @@
 // rex_job_open: the person's job-start prompt or a master's builder opens one job, whose places are fixed here from git and never taken from an argument, and whose worktree the mod makes here.
 import type { EngineInterface, ToolCallResult } from 'claude-code'
 
-import type { RexBook, RexJob, RexLevel } from '../../types'
-import { closeJob, fail, openJob, readBook } from '../book/index'
+import type { RexBook, RexJob, RexJobLibrary, RexLevel } from '../../types'
+import { closeJob, fail, openJob, readBook, recordJobLibraries } from '../book/index'
+import { libraryLines, libraryVersions } from '../search/heads'
 import { argsOf, isRefused, optionalObject, optionalTextList, optionalWord, textArg } from './args'
 import type { Args, Refused } from './args'
 import { callerIn } from './caller'
@@ -83,6 +84,16 @@ function openArgs(args: Args): OpenArgs | Refused {
   return { request, type, size, consequence, langs, prefs }
 }
 
+/** The versions the job recorded when it opened; a job that has none yet, such as one a master opened, asks each library now and records them. */
+async function jobLibraries($: EngineInterface, job: RexJob): Promise<readonly RexJobLibrary[]> {
+  if (job.libraries !== undefined) {
+    return job.libraries
+  }
+  const libraries = await libraryVersions($, await readBook($))
+  await recordJobLibraries($, job.id, libraries)
+  return libraries
+}
+
 /** The session root's real path, as the repo of the job. */
 async function sessionRepo($: EngineInterface): Promise<string> {
   const root = await $.session.root()
@@ -94,7 +105,8 @@ export async function serveJobOpen($: EngineInterface, event: { readonly agentId
   const book = await readBook($)
   const caller = callerIn(book, event.agentId)
   if (caller.kind === 'builder' && caller.job !== null) {
-    return answer(await jobLines($, book, caller.job, await repoPlaces($, caller.job.repo), true, false))
+    const lines = await jobLines($, book, caller.job, await repoPlaces($, caller.job.repo), true, false)
+    return answer([...lines, ...libraryLines(await jobLibraries($, caller.job))])
   }
   if (caller.kind === 'master') {
     // The main loop is a master here: it starts builders with rex_build, and builds no job of its own beside its tree.
@@ -143,5 +155,7 @@ export async function serveJobOpen($: EngineInterface, event: { readonly agentId
     await closeJob($, job.id, { status: 'cancelled', outcome: `${added.command} failed: ${added.firstError}`, deliveries: [] })
     return deny(`${TOOL}: ${added.command} failed for job ${job.id}, got exit ${String(added.exitCode)}: ${added.firstError}; the job is cancelled, start the job again`)
   }
-  return answer([...(await jobLines($, await readBook($), job, places, opened.isExisting, made.kind === 'made')), ...(from.isStale ? ['base_stale=yes'] : [])])
+  const libraries = await jobLibraries($, job)
+  const lines = await jobLines($, await readBook($), job, places, opened.isExisting, made.kind === 'made')
+  return answer([...lines, ...(from.isStale ? ['base_stale=yes'] : []), ...libraryLines(libraries)])
 }

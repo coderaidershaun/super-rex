@@ -50,6 +50,11 @@ fn call_recall() {
 }
 
 #[test]
+fn call_skills_last_version() {
+    check("skills-last-version");
+}
+
+#[test]
 fn call_job_show() {
     check("job-show");
 }
@@ -80,7 +85,7 @@ fn call_tree_show() {
 }
 
 /// The calls tested above, by file name.
-const TESTED: [&str; 12] = [
+const TESTED: [&str; 13] = [
     "doctor",
     "ingest",
     "ingest-empty",
@@ -91,6 +96,7 @@ const TESTED: [&str; 12] = [
     "limit",
     "oms",
     "recall",
+    "skills-last-version",
     "tree-show",
     "version",
 ];

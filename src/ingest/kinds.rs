@@ -9,6 +9,7 @@ use super::data::{
     MergeAnswer, MergeDone, Prompt, QuestionAnswer, QuestionAsk, Rebind, RunEnd, RunMark, RunStart,
     SessionStart, SessionTranscript, SkillOpen, TreeClose, TreeLink, TreeNote, TreeOpen, TreeState,
 };
+use super::search::{JobLibrary, SearchRecord};
 
 /// The `data` of one event, read into the type of its kind.
 #[derive(Debug)]
@@ -31,6 +32,8 @@ pub(super) enum Data {
     RunMark(RunMark),
     RunEnd(RunEnd),
     SkillOpen(SkillOpen),
+    JobLibrary(JobLibrary),
+    SearchRecord(SearchRecord),
     QuestionAsk(QuestionAsk),
     QuestionAnswer(QuestionAnswer),
     TreeOpen(TreeOpen),
@@ -66,6 +69,8 @@ impl Data {
             "run.mark" => Data::RunMark(read_data(data)?),
             "run.end" => Data::RunEnd(read_data(data)?),
             "skill.open" => Data::SkillOpen(read_data(data)?),
+            "job.library" => Data::JobLibrary(read_data(data)?),
+            "search.record" => Data::SearchRecord(read_data(data)?),
             "question.ask" => {
                 let ask: QuestionAsk = read_data(data)?;
                 if !(2..=4).contains(&ask.options.len()) {
@@ -107,6 +112,8 @@ impl Data {
             Data::RunMark(_) => "run.mark",
             Data::RunEnd(_) => "run.end",
             Data::SkillOpen(_) => "skill.open",
+            Data::JobLibrary(_) => "job.library",
+            Data::SearchRecord(_) => "search.record",
             Data::QuestionAsk(_) => "question.ask",
             Data::QuestionAnswer(_) => "question.answer",
             Data::TreeOpen(_) => "tree.open",
@@ -133,6 +140,8 @@ impl Data {
                 | Data::JobDoneCheck
                 | Data::JobWake
                 | Data::Decision(_)
+                | Data::JobLibrary(_)
+                | Data::SearchRecord(_)
         )
     }
 }

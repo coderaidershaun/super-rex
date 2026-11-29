@@ -269,7 +269,7 @@ Each answer is one JSON text in the `content` of the tool result.
 
 | Tool | Takes | Answers |
 | --- | --- | --- |
-| `head` | Nothing. | `protocol` (`skills/1`), `library` (the name), `version`, `skills` (how many are served) and `vocabulary` (the version string, or `null`). |
+| `head` | Nothing, or `include` with `["vocabulary"]`. | `protocol` (`skills/1`), `library` (the name), `version`, `skills` (how many are served) and `vocabulary` (the version string, or `null`). With `include: ["vocabulary"]` it also answers `terms`: each group of the vocabulary's `terms.json` with its terms and what each one means. |
 | `search` | `requests` (required), `limit`, `cursor`, `kinds`, `categories`, `token_budget`, `keep_hashes`. Section 6 gives the fields. | `index_version` and one result for each request. |
 | `get` | `skill` and `file` (both required; `"file": "SKILL.md"` for the entry file). | `skill`, `file`, `sha256` (of the text) and `text`. |
 
@@ -336,7 +336,7 @@ problem=library server: it ended with no answer to head: error: unrecognized sub
 
 With a `rex` that has the command, the same check prints `library=super-rex sha256:<version>`. `rex doctor --plugin` reads only the server key `library` of the manifest.
 
-SuperRex runs work as jobs (a job is one request that SuperRex plans and runs with sub-agents), and its mod (the code of the plugin that runs inside Claude Code) refuses the raw tools of its own server (`mcp__plugin_super-rex_library__head`, `__search` and `__get`) to the agents of a job. Outside a job, a person or another client can call them. This rule is about SuperRex's own server and does not touch a server that you start.
+SuperRex runs work as jobs (a job is one request that SuperRex plans and runs with sub-agents), and its mod (the code of the plugin that runs inside Claude Code) refuses the raw tools of its own server (`mcp__plugin_super-rex_library__head`, `__search` and `__get`) to the agents of a job. The builder and the decision agents of a job search through the mod's tool `rex_skill_search`, which records each search. Outside a job, a person or another client can call them. This rule is about SuperRex's own server and does not touch a server that you start.
 
 ## 6. Test a search with `rex skills search`
 
@@ -600,5 +600,4 @@ The document holds `protocol`, `library`, `vocabulary` and `skills`. Each skill 
 
 ## 8. What this release does not do yet
 
-- `head` takes an `include` argument in its schema, but ignores it. Its answer never holds the vocabulary terms.
 - Inside a SuperRex job, the mod still chooses the skills of each agent from its own fixed table, as before, and a search does not change that choice. This does not touch your library or your server.

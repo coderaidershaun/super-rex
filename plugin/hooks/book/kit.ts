@@ -1,7 +1,7 @@
 // A session for the mod's tests: answers every call the mod makes on the engine from memory, and records what the mod wrote, showed and ran.
 import { mock } from 'claude-code/testing'
 import type { MockClock } from 'claude-code/testing'
-import type { AgentInfo, AgentSpawnInput, ModelCompleteInput, ModelCompleteResult, On, ProcessRunResult, StateRead } from 'claude-code'
+import type { AgentInfo, AgentSpawnInput, McpConnectResult, McpToolResult, ModelCompleteInput, ModelCompleteResult, On, ProcessRunResult, StateRead } from 'claude-code'
 
 import type { RexBook } from '../../types'
 import { BOOK_SHAPE } from './api'
@@ -15,6 +15,10 @@ export const CONFIG_OFF = '{ "version": 1, "storage": "off", "depth": 4, "jobs_f
 /** A repo after `rex init --auto-merge`. */
 export const CONFIG_AUTO_MERGE = '{ "version": 1, "storage": "on", "auto_merge": true, "depth": 4, "jobs_from_sdk": true, "min_claude_code": "2.1.323" }'
 export const PLUGIN_VERSION = '0.8.0'
+/** The server name of the plugin's own skill library, as `$.mcp.call` takes it. */
+export const LIBRARY_SERVER = 'plugin:super-rex:library'
+/** What the library answers `head` in a test that names no other answer: a live library, so a job that opens records this version. */
+export const LIBRARY_HEAD = { protocol: 'skills/1', library: 'super-rex', version: 'sha256:7644ab358e62ca44215c4cc877f5ada11d9c0c62a24b63183e86672efa8a7be9', skills: 25, vocabulary: '2' } as const
 
 export type ProcessCall = {
   readonly argv: readonly string[]
@@ -25,6 +29,22 @@ export type ProcessCall = {
 }
 export type ProcessAnswer = { readonly exitCode: number; readonly stdout: string; readonly stderr: string } | { readonly reject: string }
 export type ModelAnswer = ModelCompleteResult | { readonly reject: string }
+export type McpCall = { readonly server: string; readonly tool: string; readonly args: Readonly<Record<string, unknown>> }
+/** A library's answer to one call: a result, a refusal of the engine (a dead server), or a promise that settles late (a slow one). */
+export type McpAnswer = McpToolResult | { readonly reject: string }
+
+/** One text block, as the library server answers each call. */
+export function mcpText(text: string, isError = false): McpToolResult {
+  return { content: [{ type: 'text', text }], isError }
+}
+
+/** The kit's library: it answers `head` of the plugin's own server, and refuses every other call as an engine with no such server would. */
+export function defaultMcpAnswer(call: McpCall): McpAnswer {
+  if (call.server === LIBRARY_SERVER && call.tool === 'head') {
+    return mcpText(JSON.stringify(LIBRARY_HEAD))
+  }
+  return { reject: `no MCP server answers ${call.server} ${call.tool} in this test` }
+}
 
 export type WorldOptions = {
   /** The text of `.rex/config.json`; null when the file is missing. */
@@ -37,6 +57,10 @@ export type WorldOptions = {
   readonly binaryVersion?: string | null
   /** What `$.agent.list` answers at each call; when not given, the agent of each open run of the seed, as a reload finds them still running. */
   readonly listAgents?: () => readonly AgentInfo[]
+  /** What each `$.mcp.call` answers; when not given, `defaultMcpAnswer`. */
+  readonly mcpAnswer?: (call: McpCall) => McpAnswer | Promise<McpAnswer>
+  /** What `$.mcp.connect` answers; when not given, the server is connected. */
+  readonly connectAnswer?: (server: string) => McpConnectResult
 }
 
 export type World = {
@@ -45,6 +69,8 @@ export type World = {
   /** The status line on screen now: the last one set, undefined once it is cleared. */
   statusLine: () => string | undefined
   readonly calls: ProcessCall[]
+  /** Each `$.mcp.call` the mod made, in order. */
+  readonly mcpCalls: McpCall[]
   readonly versionCalls: ProcessCall[]
   readonly completions: ModelCompleteInput[]
   readonly opened: string[]
@@ -69,6 +95,7 @@ export function world(on: On, options: WorldOptions = {}): World {
   const statuses: string[] = []
   let statusLine: string | undefined
   const calls: ProcessCall[] = []
+  const mcpCalls: McpCall[] = []
   const versionCalls: ProcessCall[] = []
   const completions: ModelCompleteInput[] = []
   const opened: string[] = []
@@ -167,6 +194,14 @@ export function world(on: On, options: WorldOptions = {}): World {
     const answer = options.modelAnswer?.(e) ?? { reject: 'no model in this test' }
     return 'reject' in answer ? { deny: answer.reject } : { value: answer }
   })
+  // A matcher, so a test that stands for the engine with its own `mcp.call` hook can register one beside it, first, and answer before it.
+  on('mcp.call', { server: /(?:)/ }, async (_$, e) => {
+    const call: McpCall = { server: e.server, tool: e.tool, args: e.args }
+    mcpCalls.push(call)
+    const answer = await (options.mcpAnswer ?? defaultMcpAnswer)(call)
+    return 'reject' in answer ? { deny: answer.reject } : { value: answer }
+  })
+  on('mcp.connect', { server: /(?:)/ }, (_$, e) => ({ value: options.connectAnswer?.(e.server) ?? { isConnected: true, server: e.server } }))
   on('session.start', (_$, e) => ({ cwd: e.cwd }))
   const seededAgents: readonly AgentInfo[] = (options.seed?.runs ?? []).filter(run => run.state === 'open').map(run => ({ id: run.agentId, description: run.agentId, type: run.agentType, status: 'running' }))
   on('agent.list', () => ({ value: [...(options.listAgents?.() ?? seededAgents)] }))
@@ -176,6 +211,7 @@ export function world(on: On, options: WorldOptions = {}): World {
     statuses,
     statusLine: () => statusLine,
     calls,
+    mcpCalls,
     versionCalls,
     completions,
     opened,

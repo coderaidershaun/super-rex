@@ -3,6 +3,7 @@
 use serde_json::{Value, json};
 
 use super::library::{Libraries, ReadError, library_version, sha256_hex};
+use super::vocabulary::Vocabulary;
 use crate::commands::skills::search::{self, Index, IndexVersion, SearchError, SearchRequest};
 
 const PROTOCOL: &str = "skills/1";
@@ -26,7 +27,7 @@ pub(super) fn list() -> Value {
     json!([
         {
             "name": "head",
-            "description": "The library's name, version and size. Cheap; call it when a job opens.",
+            "description": "The library's name, version and size. Cheap; call it when a job opens. With include [\"vocabulary\"], also the terms a request form is filled from.",
             "inputSchema": { "type": "object", "properties": {
                 "include": { "type": "array", "items": { "type": "string", "enum": ["vocabulary"] } }
             } }
@@ -60,7 +61,7 @@ pub(super) fn call(libraries: &Libraries, params: &Value) -> Value {
     let name = params.get("name").and_then(Value::as_str).unwrap_or("");
     let arguments = params.get("arguments").unwrap_or(&Value::Null);
     let outcome = match name {
-        "head" => head(libraries),
+        "head" => head(libraries, arguments),
         "search" => search(libraries, arguments),
         "get" => get(libraries, arguments),
         other => Err(ToolError::new("unknown_tool", format!("no tool {other}"))),
@@ -88,7 +89,8 @@ fn search(libraries: &Libraries, arguments: &Value) -> Result<Value, ToolError> 
                     message: error.to_string(),
                 }
             })?;
-        let index = Index::load(libraries)?;
+        let mut index = Index::load(libraries)?;
+        label_with_served_name(&mut index, libraries);
         let vocabulary = libraries.vocabulary_version()?;
         let version = IndexVersion::of(&index, vocabulary.as_deref());
         let response = search::search(&index, &version, &request)?;
@@ -97,7 +99,32 @@ fn search(libraries: &Libraries, arguments: &Value) -> Result<Value, ToolError> 
     answer().map_err(|error| ToolError::new(error.code(), error.to_string()))
 }
 
-fn head(libraries: &Libraries) -> Result<Value, ToolError> {
+/// Gives the first library's skills the name `head` reports, which `--name`
+/// may set, in place of its folder name, so a client can match each item to
+/// the library it asked. The version reads no name, so it does not change.
+fn label_with_served_name(index: &mut Index, libraries: &Libraries) {
+    let folder_name = libraries.library(0).name();
+    let served_name = libraries.name();
+    if folder_name == served_name {
+        return;
+    }
+    for entry in &mut index.skills {
+        if entry.library_priority == 0 {
+            entry.library = served_name.to_owned();
+        }
+        // SMELL: `shadowed_by` holds a library's name, not its position, so a
+        // later folder with the first folder's base name is renamed too. The
+        // index needs to carry the position of the library that shadows.
+        if entry.shadowed_by.as_deref() == Some(folder_name.as_str()) {
+            entry.shadowed_by = Some(served_name.to_owned());
+        }
+    }
+}
+
+/// Today's five fields, and the vocabulary's terms after them when `include`
+/// names `vocabulary`.
+fn head(libraries: &Libraries, arguments: &Value) -> Result<Value, ToolError> {
+    let has_terms = includes_vocabulary(arguments)?;
     let unreadable =
         |error: &dyn std::fmt::Display| ToolError::new("unreadable", error.to_string());
     let files = libraries
@@ -116,13 +143,44 @@ fn head(libraries: &Libraries) -> Result<Value, ToolError> {
     }
     let skill_count = skills.len();
 
-    Ok(json!({
+    let mut answer = json!({
         "protocol": PROTOCOL,
         "library": libraries.name(),
         "version": library_version(files, vocabulary.as_deref()),
         "skills": skill_count,
         "vocabulary": vocabulary,
-    }))
+    });
+    if has_terms {
+        let terms = Vocabulary::served_by(libraries)
+            .terms()
+            .map_err(|error| unreadable(&error))?;
+        answer["terms"] = Value::Object(terms);
+    }
+    Ok(answer)
+}
+
+/// True when `include` names `vocabulary`. A missing or null `include` names
+/// nothing; any other value than a list of known names is refused, so a client
+/// never takes a missing part for an empty one.
+fn includes_vocabulary(arguments: &Value) -> Result<bool, ToolError> {
+    let bad = |message: String| ToolError::new("bad_arguments", message);
+    let names = match arguments.get("include") {
+        None | Some(Value::Null) => return Ok(false),
+        Some(Value::Array(names)) => names,
+        Some(other) => {
+            return Err(bad(format!(
+                "`include` must be a list of names, got {other}"
+            )));
+        }
+    };
+    for name in names {
+        if name != "vocabulary" {
+            return Err(bad(format!(
+                "`include` may hold only \"vocabulary\", got {name}"
+            )));
+        }
+    }
+    Ok(!names.is_empty())
 }
 
 fn get(libraries: &Libraries, arguments: &Value) -> Result<Value, ToolError> {

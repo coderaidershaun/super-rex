@@ -1,11 +1,13 @@
-//! Moves a store of version 1 to version 2 in one transaction, and refuses a
-//! store of any other version before it writes a byte.
+//! Moves a version 1 store to version 2 and adds the record tables a version 2 store
+//! lacks, each in one transaction, and refuses any other version before it writes a byte.
 
 use std::path::Path;
 
 use rusqlite::{Connection, OpenFlags, TransactionBehavior};
 
-use super::{SCHEMA, SCHEMA_VERSION, Store, StoreError, StorePaths, configure, schema_version};
+use super::{
+    RECORD, SCHEMA, SCHEMA_VERSION, Store, StoreError, StorePaths, configure, schema_version,
+};
 
 const MIGRATION: &str = include_str!("migrate.sql");
 
@@ -19,6 +21,35 @@ pub enum Migrated {
     AlreadyCurrent,
     /// The store was at version 1 and now holds version 2, with this many jobs.
     FromVersionOne { jobs: u64 },
+}
+
+/// What adding the record tables to a version 2 store found and did.
+#[derive(Debug, Clone, Copy, PartialEq, Eq)]
+pub enum RecordMigrated {
+    /// The store had the record tables; nothing was written.
+    AlreadyCurrent,
+    /// The store now has the record tables, and this many jobs.
+    Added { jobs: u64 },
+}
+
+/// Adds the record tables in the transaction of `conn` when its store lacks
+/// them, so a store that a rex of the base made takes the new kinds of events.
+///
+/// # Errors
+/// [`StoreError::Sqlite`] if a statement fails.
+pub(crate) fn add_record(conn: &Connection) -> Result<(), StoreError> {
+    if !has_record(conn)? {
+        conn.execute_batch(RECORD)?;
+    }
+    Ok(())
+}
+
+fn has_record(conn: &Connection) -> rusqlite::Result<bool> {
+    conn.query_row(
+        "SELECT EXISTS (SELECT 1 FROM meta WHERE key = 'record_version')",
+        [],
+        |row| row.get(0),
+    )
 }
 
 impl Store {
@@ -96,6 +127,7 @@ impl Store {
             return Ok(Migrated::AlreadyCurrent);
         }
         tx.execute_batch(&MIGRATION.replace(SCHEMA_PLACE, SCHEMA))
+            .and_then(|()| tx.execute_batch(RECORD))
             .map_err(StoreError::sqlite(&paths.db))?;
         let broken: i64 = tx
             .query_row("SELECT COUNT(*) FROM pragma_foreign_key_check", [], |row| {
@@ -117,6 +149,49 @@ impl Store {
         conn.execute_batch("PRAGMA legacy_alter_table = OFF; PRAGMA foreign_keys = ON;")
             .map_err(StoreError::sqlite(&paths.db))?;
         Ok(Migrated::FromVersionOne {
+            jobs: u64::try_from(jobs).unwrap_or_default(),
+        })
+    }
+
+    /// Adds the record tables to the version 2 store at `paths` in one
+    /// transaction. A store that has them is only read.
+    ///
+    /// # Errors
+    /// - [`StoreError::NotFound`] if there is no `rex.db`.
+    /// - [`StoreError::UnknownVersion`] for any version but 2, with nothing written.
+    /// - [`StoreError::Sqlite`] if a step fails; the transaction is rolled back.
+    pub fn migrate_record(paths: &StorePaths) -> Result<RecordMigrated, StoreError> {
+        super::check_file_exists(paths)?;
+        let reader = Connection::open_with_flags(&paths.db, OpenFlags::SQLITE_OPEN_READ_ONLY)
+            .map_err(StoreError::sqlite(&paths.db))?;
+        let found = schema_version(&reader, paths)?;
+        if found != SCHEMA_VERSION {
+            return Err(StoreError::UnknownVersion {
+                db: paths.db.clone(),
+                found,
+            });
+        }
+        if has_record(&reader).map_err(StoreError::sqlite(&paths.db))? {
+            return Ok(RecordMigrated::AlreadyCurrent);
+        }
+        drop(reader);
+
+        let mut conn = Connection::open(&paths.db).map_err(StoreError::sqlite(&paths.db))?;
+        configure(&conn, paths)?;
+        let tx = conn
+            .transaction_with_behavior(TransactionBehavior::Immediate)
+            .map_err(StoreError::sqlite(&paths.db))?;
+        // Read again under the write lock, so two runs at once add the tables once.
+        if has_record(&tx).map_err(StoreError::sqlite(&paths.db))? {
+            return Ok(RecordMigrated::AlreadyCurrent);
+        }
+        tx.execute_batch(RECORD)
+            .map_err(StoreError::sqlite(&paths.db))?;
+        let jobs: i64 = tx
+            .query_row("SELECT COUNT(*) FROM job", [], |row| row.get(0))
+            .map_err(StoreError::sqlite(&paths.db))?;
+        tx.commit().map_err(StoreError::sqlite(&paths.db))?;
+        Ok(RecordMigrated::Added {
             jobs: u64::try_from(jobs).unwrap_or_default(),
         })
     }

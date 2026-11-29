@@ -1,0 +1,157 @@
+{
+  "version": 1,
+  "session": "00000000-0000-4000-8000-000000000001",
+  "stream": "aaaaaaaaaaaaaaaa",
+  "secret": "1111111111111111111111111111111111111111111111111111111111111111",
+  "events": [
+    {
+      "seq": 5,
+      "at": "2026-11-13T20:00:03.000Z",
+      "kind": "job.library",
+      "agent": "main",
+      "job": "0gaq820001",
+      "data": {
+        "library": "super-rex",
+        "server": "plugin:super-rex:library",
+        "version": "sha256:9f2c000000000000000000000000000000000000000000000000000000000000",
+        "stale": false,
+        "reason": null
+      }
+    },
+    {
+      "seq": 6,
+      "at": "2026-11-13T20:00:04.000Z",
+      "kind": "job.library",
+      "agent": "main",
+      "job": "0gaq820001",
+      "data": {
+        "library": "public-pool",
+        "server": "public-pool",
+        "version": null,
+        "stale": true,
+        "reason": "timeout"
+      }
+    },
+    {
+      "seq": 7,
+      "at": "2026-11-13T20:00:05.000Z",
+      "kind": "search.record",
+      "agent": "a7f3c2e1",
+      "job": "0gaq820001",
+      "data": {
+        "agent_id": "a7f3c2e1",
+        "call": "c1",
+        "limit": 10,
+        "cursor": null,
+        "libraries": [
+          {
+            "library": "super-rex",
+            "server": "plugin:super-rex:library",
+            "answered": true,
+            "reason": null,
+            "index_version": "sha256:9f2c000000000000000000000000000000000000000000000000000000000000"
+          },
+          {
+            "library": "public-pool",
+            "server": "public-pool",
+            "answered": false,
+            "reason": "timeout",
+            "index_version": null
+          }
+        ],
+        "requests": [
+          {
+            "id": "T1",
+            "form": {
+              "id": "T1",
+              "facts": {
+                "writes_code": true,
+                "languages": [
+                  "rust"
+                ],
+                "repo_has": [
+                  "Cargo.toml",
+                  "README.md",
+                  "src"
+                ],
+                "repo_dependencies": [
+                  "serde"
+                ]
+              },
+              "activity": "build",
+              "touches": [
+                "threads"
+              ],
+              "must_have": [
+                "latency"
+              ],
+              "artefacts": [
+                "diagram"
+              ],
+              "needs": [
+                "order matching loop must not block"
+              ],
+              "evidence": [
+                {
+                  "term": "latency",
+                  "quote": "It must not slow the matching loop."
+                }
+              ]
+            },
+            "agent_facts": {
+              "repo_has": [
+                "Cargo.toml"
+              ],
+              "repo_dependencies": null
+            },
+            "facts_capped": true,
+            "evidence": [
+              {
+                "term": "latency",
+                "quote": "It must not slow the matching loop."
+              },
+              {
+                "term": "diagram",
+                "quote": "Add a diagram to the README."
+              }
+            ],
+            "candidates": [
+              {
+                "skill": "rex-code-essentials",
+                "library": "super-rex",
+                "tier": "A",
+                "slot": "rule",
+                "sha256": "aaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaa",
+                "rank": 0
+              },
+              {
+                "skill": "rex-code-latency",
+                "library": "super-rex",
+                "tier": "B",
+                "slot": "quality:latency",
+                "sha256": "bbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbb",
+                "rank": 1
+              },
+              {
+                "skill": "rex-mermaid-diagrams",
+                "library": "super-rex",
+                "tier": "B",
+                "slot": "artefact:diagram",
+                "sha256": null,
+                "rank": 2
+              }
+            ],
+            "dropped": [
+              {
+                "skill": "mermaid",
+                "library": "public-pool",
+                "reason": "replaced by rex-mermaid-diagrams"
+              }
+            ],
+            "more": 2
+          }
+        ]
+      }
+    }
+  ]
+}

@@ -1,16 +1,16 @@
-//! `rex migrate`: moves the repo's store to the version this rex reads, once, and
-//! refuses a store of a version it does not know.
+//! `rex migrate`: moves the repo's store to the version this rex reads and adds the
+//! record tables it lacks, once, and refuses a store of a version it does not know.
 
 use std::path::Path;
 
 use super::stdout::print_line_to_stdout;
 use crate::error::{CommandError, FailureClass, RexError};
-use crate::store::{Migrated, Store, StoreError, StorePaths};
+use crate::store::{Migrated, RecordMigrated, Store, StoreError, StorePaths};
 
 /// Move the store to the current version. Safe to run twice.
 #[derive(clap::Args)]
 #[command(
-    after_help = "Prints `store=v2 migrated=yes jobs=<n>` after a migration, or `store=v2 migrated=no` when there was nothing to do. A store of any other version is refused with exit 2, and nothing is written."
+    after_help = "Prints `store=v2 migrated=yes jobs=<n>` after a migration, or `store=v2 migrated=no` when there was nothing to do. A version 1 store moves to version 2; a version 2 store without the record of skill libraries and searches gets its tables, and keeps version 2. A store of any other version is refused with exit 2, and nothing is written."
 )]
 pub struct MigrateOptions {}
 
@@ -52,9 +52,16 @@ impl CommandError for MigrateError {
 /// - [`StoreError::Sqlite`] if the migration fails; it is rolled back.
 pub fn run(cwd: &Path, _options: MigrateOptions) -> Result<(), MigrateError> {
     let paths = StorePaths::discover(cwd)?;
-    let line = match Store::migrate(&paths)? {
-        Migrated::AlreadyCurrent => "store=v2 migrated=no".to_owned(),
-        Migrated::FromVersionOne { jobs } => format!("store=v2 migrated=yes jobs={jobs}"),
+    let migrated = match Store::migrate(&paths)? {
+        Migrated::FromVersionOne { jobs } => Some(jobs),
+        Migrated::AlreadyCurrent => match Store::migrate_record(&paths)? {
+            RecordMigrated::Added { jobs } => Some(jobs),
+            RecordMigrated::AlreadyCurrent => None,
+        },
+    };
+    let line = match migrated {
+        Some(jobs) => format!("store=v2 migrated=yes jobs={jobs}"),
+        None => "store=v2 migrated=no".to_owned(),
     };
     print_line_to_stdout(&line)?;
     Ok(())

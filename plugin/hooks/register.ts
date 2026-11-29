@@ -22,6 +22,7 @@ import { register as registerPane } from './pane/index'
 import { createParts } from './parts'
 import { register as registerPipeline } from './pipeline/index'
 import { register as registerPrompts } from './prompts/index'
+import { register as registerSearch } from './search/index'
 import { register as registerSkills } from './skills/index'
 import { register as registerTools } from './tools/index'
 import { register as registerTrim } from './trim/index'
@@ -45,6 +46,7 @@ export const register: Register = on => {
   registerMaster(on, parts)
   registerAssign(on, parts)
   registerSkills(on, parts)
+  registerSearch(on, parts)
   registerMerge(on, parts)
   registerTools(on, parts)
   registerCommands(on, parts)

@@ -9,6 +9,7 @@ import type {
   RexDoneCheck,
   RexEvent,
   RexJob,
+  RexJobLibrary,
   RexLimit,
   RexLintAttempt,
   RexMergeAnswer,
@@ -27,7 +28,7 @@ import type { PromptRecord, SessionSetup, TranscriptSeen } from './session'
 import { failIn } from './fail'
 import { failureClass } from './failure'
 import type { FailureClass, RexFailure } from './failure'
-import { jobIdOf, newStreamKeys, randomNumber } from './ids'
+import { hexOf, jobIdOf, newStreamKeys, randomBytes, randomNumber } from './ids'
 import {
   amendPlanIn,
   answerIn,
@@ -49,6 +50,8 @@ import {
 import type { JobClose, MergeDone, OpenJobInput, PlanAmendment, QuestionInput, Restored, WakeReason } from './jobs'
 import { endRunIn, lintAttemptIn, mainTree, runOutputIn, skillOpenIn, startRunIn, stepMainIn, stepRunIn } from './runs'
 import type { EndInput, SkillOpen, StartRunInput, StepInput } from './runs'
+import { jobLibrariesIn, searchRecordIn } from './search'
+import type { SearchRecord } from './search'
 import { limitsIn, linkIn, noteIn, pendingIn, repinIn, tickIn, treeIn, treeStateIn } from './trees'
 import type { TreeInput, TreeLimits } from './trees'
 
@@ -158,6 +161,19 @@ export async function recordMergeDone($: Dollar, job: string, done: MergeDone): 
 
 export async function recordSkillOpen($: Dollar, agentId: string, open: SkillOpen): Promise<void> {
   await change($, (book, at) => skillOpenIn(book, agentId, open, at))
+}
+
+export async function recordJobLibraries($: Dollar, job: string, libraries: readonly RexJobLibrary[]): Promise<void> {
+  await change($, (book, at) => jobLibrariesIn(book, job, libraries, at))
+}
+
+/** Records one rex_skill_search call of a job's agent and answers the call's name in the job. */
+export function recordSearch($: Dollar, job: string, agentId: string, record: SearchRecord): Promise<string> {
+  const random = hexOf(randomBytes(4))
+  return changeWith($, (book, at) => {
+    const recorded = searchRecordIn(book, job, agentId, record, at, random)
+    return { book: recorded.book, value: recorded.call }
+  })
 }
 
 export async function setRunOutput($: Dollar, agentId: string, file: string): Promise<void> {

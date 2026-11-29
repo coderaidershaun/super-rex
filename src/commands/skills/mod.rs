@@ -1,9 +1,10 @@
 //! `rex skills`: lists the skills an agent can choose from, checks skills against the rules for
-//! their header and text, and serves and searches a skill library.
+//! their header and text, serves and searches a skill library, and recalls its last version.
 
 mod check;
 mod header;
 mod intents;
+mod last_version;
 mod list;
 mod metadata;
 mod references;
@@ -18,6 +19,7 @@ use std::io;
 use std::path::{Path, PathBuf};
 
 use crate::error::{CommandError, FailureClass, RexError};
+use crate::store::StoreError;
 
 use header::Header;
 
@@ -115,6 +117,16 @@ pub enum SkillsCommand {
         #[arg(long = "library")]
         libraries: Vec<PathBuf>,
     },
+
+    /// Print the newest version of a skill library that a job of the store recorded.
+    #[command(
+        after_help = "Prints `library=<name>`, `version=<the newest version a job recorded, or none>` and `job=<that job, or none>`. Reads the repo's store as the other store commands do, and fails as they do when there is none."
+    )]
+    LastVersion {
+        /// The library's name, as `head` answers it, such as super-rex.
+        #[arg(long)]
+        library: String,
+    },
 }
 
 /// Failure of `rex skills`.
@@ -157,6 +169,9 @@ pub enum SkillsError {
 
     #[error(transparent)]
     Search(#[from] search::SearchError),
+
+    #[error(transparent)]
+    Store(#[from] StoreError),
 }
 
 impl SkillsError {
@@ -178,15 +193,28 @@ impl CommandError for SkillsError {
             SkillsError::Rex(error) => error.failure_class(),
             SkillsError::Serve(_) => FailureClass::Reject,
             SkillsError::Search(error) => error.failure_class(),
+            SkillsError::Store(error) => error.failure_class(),
         }
     }
 
     fn is_usage(&self) -> bool {
         matches!(self, SkillsError::NotSkillFile { .. })
     }
+
+    fn exit_code(&self) -> u8 {
+        match self {
+            SkillsError::Store(error) => error.exit_code(),
+            _ if self.is_usage() => 2,
+            _ => 1,
+        }
+    }
+
+    fn is_bare_line(&self) -> bool {
+        matches!(self, SkillsError::Store(error) if error.is_bare_line())
+    }
 }
 
-/// Run `rex skills list`, `check`, `serve`, `search` or `index`.
+/// Run `rex skills list`, `check`, `serve`, `search`, `index` or `last-version`.
 ///
 /// # Errors
 /// - [`SkillsError::Read`] if a skills folder or a skill file exists but
@@ -198,6 +226,7 @@ impl CommandError for SkillsError {
 ///   written.
 /// - [`SkillsError::Serve`] or [`SkillsError::Search`] if a library cannot
 ///   be served, searched or indexed.
+/// - [`SkillsError::Store`] if `last-version` finds no store or cannot read it.
 pub fn run(cwd: &Path, options: SkillsOptions) -> Result<(), SkillsError> {
     match options.command {
         SkillsCommand::List { json } => list::run(cwd, json),
@@ -212,5 +241,6 @@ pub fn run(cwd: &Path, options: SkillsOptions) -> Result<(), SkillsError> {
             search::run_search(&libraries, &settings)
         }
         SkillsCommand::Index { libraries } => search::run_index(&libraries),
+        SkillsCommand::LastVersion { library } => last_version::run(cwd, &library),
     }
 }

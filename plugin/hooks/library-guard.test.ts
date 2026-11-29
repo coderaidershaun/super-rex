@@ -17,8 +17,8 @@ const REFUSAL = [
   'Use the tools of the mod, so that the mod records each use of the library.',
   'To read a skill file, call rex_skill with the name of the skill.',
   'Add the name of the file when it is not SKILL.md.',
-  'The tool rex_skill_search will replace the raw search tool.',
-  'It does not exist yet, so use the skills that your brief names.',
+  'To search the library, call rex_skill_search, which the builder and the decision agents of a job may call.',
+  'Any other agent of a job uses the skills that its brief names, and names a skill it lacks in its output.',
 ].join(' ')
 
 const RAW_TOOLS = ['mcp__plugin_super-rex_library__head', 'mcp__plugin_super-rex_library__search', 'mcp__plugin_super-rex_library__get'] as const

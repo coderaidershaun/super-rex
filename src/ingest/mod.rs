@@ -7,6 +7,7 @@ mod error;
 mod job;
 mod kinds;
 mod record;
+mod search;
 
 pub use error::IngestError;
 
@@ -33,7 +34,8 @@ pub(crate) struct Apply<'a> {
 /// Takes the batch in `input` into `store` and gives the session's last
 /// sequence number. A stream's first batch stores the hash of its secret; an
 /// event the store already holds is skipped; the batch is written in one
-/// transaction, or not at all. `describe` reads the description of an
+/// transaction, or not at all. A store that lacks the record tables of skill
+/// libraries and searches gets them in that transaction. `describe` reads the description of an
 /// orchestrator folder for the orchestrator index.
 ///
 /// # Errors
@@ -51,6 +53,7 @@ pub fn ingest(
     let batch = Batch::parse(input)?;
     let orchestrators = store.paths().orchestrators.clone();
     store.write(|tx| {
+        crate::store::add_record(tx)?;
         check_secret(tx, &batch)?;
         let mut last = last_sequence(tx, &batch.session)?;
         let apply = Apply {
@@ -188,6 +191,8 @@ impl Apply<'_> {
             Data::RunMark(data) => self.run_mark(data),
             Data::RunEnd(data) => self.run_end(event, data),
             Data::SkillOpen(data) => self.skill_open(event, data),
+            Data::JobLibrary(data) => self.job_library(event, data),
+            Data::SearchRecord(data) => self.search_record(event, data),
             Data::QuestionAsk(data) => self.question_ask(event, data),
             Data::QuestionAnswer(data) => self.question_answer(event, data),
             Data::TreeOpen(data) => self.tree_open(event, data),

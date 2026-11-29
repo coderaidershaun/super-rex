@@ -32,9 +32,11 @@ export {
   rebindJob,
   recordDecision,
   recordDoneCheck,
+  recordJobLibraries,
   recordLintAttempt,
   recordMergeDone,
   recordPrompt,
+  recordSearch,
   recordSkillOpen,
   repinTree,
   resetWakes,
@@ -52,6 +54,7 @@ export {
 } from './api'
 export type { Batch } from './api'
 export type { PromptRecord } from './session'
+export type { SearchCandidate, SearchLibrary, SearchRecord, SearchRequest } from './search'
 export { bandJob, isOpen, mainJob, newestOpenJob, openJobs } from './events'
 export { assertNever, errorText, failureClass } from './failure'
 export type { FailureClass, RexFailure } from './failure'

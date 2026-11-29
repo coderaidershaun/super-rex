@@ -111,8 +111,9 @@ export async function jobs($: EngineInterface, { book }: Request): Promise<Comma
   return 'refused' in read ? read.refused : lines(jobLines(read.stdout))
 }
 
+/** `--plugin` makes the binary start the library server as this plugin's manifest declares it, so the check covers the server this session runs. */
 export async function doctor($: EngineInterface): Promise<CommandRunResult> {
-  const read = await readFromBinary($, ['rex', 'doctor'])
+  const read = await readFromBinary($, ['rex', 'doctor', '--plugin', $.plugin.root])
   if ('refused' in read) {
     return read.refused
   }

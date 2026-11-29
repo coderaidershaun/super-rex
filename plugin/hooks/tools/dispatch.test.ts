@@ -33,6 +33,7 @@ test('every tool of the table is registered at session start, and only rex_skill
     ['rex_report', true],
     ['rex_assign', true],
     ['rex_skill', false],
+    ['rex_skill_search', true],
     ['rex_merge', true],
     ['rex_status', false],
     ['rex_job_open', true],

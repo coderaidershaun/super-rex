@@ -99,7 +99,7 @@ test('rex_job_open answers each key of the shared tools table', async ($, on) =>
   // A repo with no commit and an origin that cannot be fetched, so rex_job_open answers base_commit and base_stale too.
   const unreachable = exit(128, "fatal: '/home/person/origin.git' does not appear to be a git repository\n")
   const steps = [...FIRST_COMMIT, ...ORIGIN_PLACES, gitCall(['fetch', 'origin', 'main'], unreachable), gitCall(['rev-parse', 'origin/main'], ok(`${START_HASH}\n`)), WORKTREE_ADD, statusCall()]
-  world(on, { config: CONFIG_OFF, processAnswer: scripted(steps), modelAnswer: () => RESTATED })
+  world(on, { config: CONFIG_OFF, processAnswer: scripted(steps), modelAnswer: () => RESTATED, mcpAnswer: () => ({ reject: 'the library server is not connected' }) })
   await $.session.start(START)
 
   await $.prompt.submit(jobStart({ kind: 'composer' }))

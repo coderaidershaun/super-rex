@@ -79,7 +79,7 @@ test('doctor gives the binary lines and the mod version', async ($, on) => {
   await $.session.start(START)
   const answered = await $.command.run(rex('doctor'))
 
-  expect(session.calls.map(one => one.argv)).toEqual([fieldOf(call, 'argv')])
+  expect(session.calls.map(one => one.argv)).toEqual([[...[fieldOf(call, 'argv')].flat(), '--plugin', expect.stringMatching(/\/plugin$/)]])
   expect(answered.text).toBe(`${doctorOut}mod=${PLUGIN_VERSION}\n`)
 })
 

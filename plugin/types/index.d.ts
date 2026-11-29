@@ -117,6 +117,21 @@ export type RexDelivery = {
   readonly note: string | null
 }
 
+/** One skill library the mod searches, in priority order: `name` is what its `head` answers as `library`, `server` what `$.mcp.call` takes. */
+export type RexLibrary = {
+  readonly name: string
+  readonly server: string
+}
+
+/** A library's version as a job saw it when it opened: from `head`, else the last known one with `stale` and the reason `head` failed. */
+export type RexJobLibrary = {
+  readonly library: string
+  readonly server: string
+  readonly version: string | null
+  readonly stale: boolean
+  readonly reason: string | null
+}
+
 export type RexJob = {
   readonly id: string
   readonly owner: RexOwner
@@ -155,6 +170,10 @@ export type RexJob = {
   readonly retries: number
   readonly stuckWakes: number
   readonly doneChecks: readonly RexDoneCheck[]
+  /** Absent on a job that opened before the mod asked its libraries for their versions. */
+  readonly libraries?: readonly RexJobLibrary[]
+  /** How many rex_skill_search calls the job recorded, so each record gets a call name unique in the job. */
+  readonly searchCalls?: number
   readonly createdAt: number
   readonly updatedAt: number
 }
@@ -345,6 +364,8 @@ declare module 'claude-code' {
   interface PluginState {
     'super-rex': {
       book: Shaped<RexBook>
+      /** Only a test writes it, to search more libraries than the plugin's own; the mod never writes it. */
+      libraries: readonly RexLibrary[]
       view: string
       at: string
       page: number
