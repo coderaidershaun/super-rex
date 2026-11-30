@@ -72,7 +72,7 @@ Skills (most important). Read skill assignment IN FULL first. Do own search befo
 - [ ] Code gives tier A skills, rule skills, declared items, and cap check. Do not check them.
 - [ ] Skill under `add` or in `OVERRIDES`: IF `Why` gives no reason that holds, THEN finding.
 - [ ] `gaps` entry of own search that decision ignores: IF test of step 3 of `orchestration-builder/stages/1-skills/stage.md` passes for it, THEN finding.
-- [ ] Read each block of `rex skills list`. Search finds a skill with no `metadata` only by keyword match of a need on its name, `description`, or `when_to_use`. For each skill whose `when_to_use` fits request, work type, languages, or repo: IF it is not in skill list, THEN finding.
+- [ ] Read each block of `rex skills list`. Skip `source=plugin-library`. Search finds a skill with no `metadata` only by keyword match of a need on its name, `description`, or `when_to_use`. For each skill whose `when_to_use` fits request, work type, languages, or repo: IF it is not in skill list, THEN finding.
 - [ ] Each skill in skill list: IF no task and no role gets it in `Skills` or `Open when`, THEN finding. Included is not sufficient. An agent must be able to read it.
 - [ ] Each task: IF it needs a skill that its `Skills` and `Open when` do not give, THEN finding. Example: build task gets `rex-code-tdd`, test task does not.
 - [ ] Each lead, and each role with no task: IF its job needs a skill that it does not get, THEN finding.

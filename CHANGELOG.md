@@ -2,6 +2,12 @@
 
 This file lists the changes to SuperRex that a user can see, newest first. The format follows [Keep a Changelog](https://keepachangelog.com/en/1.1.0/), and the version numbers follow [Semantic Versioning](https://semver.org/spec/v2.0.0.html).
 
+## 0.16.0 - 2026-11-30
+
+What changes for you:
+
+- **`rex skills list` lists the skills of SuperRex.** After the repo's and the user's skills it prints the skills the plugin ships (`source=plugin`) and its skill library (`source=plugin-library`), which the binary holds, each with `path=plugin`. Before, a repo with no skills of its own showed only the user's skills. A skill of the repo's `.rex/skills/` with the name of a plugin library skill marks that one `shadowed=yes`, as search reads the repo's first. The libraries of `.rex/config.json` are still not listed.
+
 ## 0.15.0 - 2026-11-30
 
 Install the new `rex` first, then the new plugin, then start a new session: the plugin starts its library server with `rex skills serve`, which `rex` 0.14.0 does not have. [docs/upgrade-0.15.md](docs/upgrade-0.15.md) gives every step.

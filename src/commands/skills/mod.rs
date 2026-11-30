@@ -56,7 +56,7 @@ pub struct SkillsOptions {
 pub enum SkillsCommand {
     /// Print each skill's name, description and when to use it.
     #[command(
-        after_help = "Looks in the repo's .claude/skills (source=repo), the repo's skill library in .rex/skills (source=library), and $HOME/.claude/skills (source=user). shadowed=yes marks a repo skill that a user skill of the same name replaces; a library skill is never shadowed."
+        after_help = "Looks in the repo's .claude/skills (source=repo), the repo's skill library in .rex/skills (source=library), and $HOME/.claude/skills (source=user), then lists the plugin's skills (source=plugin) and its skill library (source=plugin-library), which this binary holds, with path=plugin. shadowed=yes marks a repo skill that a user skill of the same name replaces, and a plugin library skill that a repo library skill of the same name replaces. The libraries of .rex/config.json are not listed; search them with rex_skill_search."
     )]
     List {
         /// Print the list as one JSON line.

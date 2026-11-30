@@ -1,5 +1,5 @@
-//! `rex skills list`: the three places it reads, its JSON form, and a
-//! linked worktree.
+//! `rex skills list`: the three places it reads, the plugin's skills and
+//! library that the binary holds, its JSON form, and a linked worktree.
 
 use std::fs;
 use std::path::PathBuf;
@@ -12,6 +12,34 @@ use super::{rex_skills, stdout_of_success, text_of, write};
 struct ListFixture {
     _temp: tempfile::TempDir,
     root: PathBuf,
+}
+
+/// The blocks of `stdout` that come from a folder on disk: every block but
+/// those of the plugin and its library, which the binary always adds last.
+fn local_blocks(stdout: &str) -> String {
+    let blocks: Vec<&str> = stdout
+        .split("\n\n")
+        .filter(|block| !block.contains("\nsource=plugin"))
+        .collect();
+    let mut text = blocks.join("\n\n");
+    if !text.is_empty() && !text.ends_with('\n') {
+        text.push('\n');
+    }
+    text
+}
+
+/// The entries of the JSON form, as written, that come from a folder on disk.
+fn local_entries(stdout: &str) -> String {
+    let entries: Vec<serde_json::Value> = serde_json::from_str(stdout).expect("a JSON list");
+    let local: Vec<_> = entries
+        .into_iter()
+        .filter(|entry| {
+            !entry["source"]
+                .as_str()
+                .is_some_and(|s| s.starts_with("plugin"))
+        })
+        .collect();
+    format!("{}\n", serde_json::to_string(&local).expect("JSON"))
 }
 
 impl ListFixture {
@@ -95,7 +123,11 @@ impl ListFixture {
 fn skills_list_prints_repo_then_library_then_user_skills() {
     let fixture = ListFixture::new();
 
-    let stdout = stdout_of_success(&fixture.cwd(), &fixture.home(), &["list"]);
+    let stdout = local_blocks(&stdout_of_success(
+        &fixture.cwd(),
+        &fixture.home(),
+        &["list"],
+    ));
 
     let expected = format!(
         "name=alpha\n\
@@ -161,7 +193,11 @@ fn skills_list_prints_repo_then_library_then_user_skills() {
 fn skills_list_json_has_the_same_fields() {
     let fixture = ListFixture::new();
 
-    let stdout = stdout_of_success(&fixture.cwd(), &fixture.home(), &["list", "--json"]);
+    let stdout = local_entries(&stdout_of_success(
+        &fixture.cwd(),
+        &fixture.home(),
+        &["list", "--json"],
+    ));
 
     let entry = |name: &str, description: &str, when: &str, source: &str, shadowed: bool| {
         let path = match source {
@@ -239,7 +275,7 @@ fn skills_list_in_a_worktree_reads_the_main_checkout_too() {
     }
     fs::create_dir_all(root.join("home")).expect("make home");
 
-    let stdout = stdout_of_success(&worktree, &root.join("home"), &["list"]);
+    let stdout = local_blocks(&stdout_of_success(&worktree, &root.join("home"), &["list"]));
 
     let expected = format!(
         "name=alpha\ndescription=Main alpha.\nwhen_to_use=Use when main.\nsource=repo\n\
@@ -252,6 +288,54 @@ fn skills_list_in_a_worktree_reads_the_main_checkout_too() {
         worktree = worktree.display(),
     );
     assert_eq!(stdout, expected);
+}
+
+// The binary holds the plugin's skills and library, so they are listed in
+// every repo, after the user's skills, with the path `plugin`. A repo library
+// skill of the same name as a plugin library skill shadows it, as in search.
+#[test]
+fn skills_list_ends_with_the_plugin_skills_and_library() {
+    let fixture = ListFixture::new();
+    write(
+        &fixture.root.join("repo/.rex/skills/rex-code-tdd/SKILL.md"),
+        "---\nname: rex-code-tdd\ndescription: Repo TDD.\n---\nBody.\n",
+    );
+
+    let stdout = stdout_of_success(&fixture.cwd(), &fixture.home(), &["list", "--json"]);
+
+    let entries: Vec<serde_json::Value> = serde_json::from_str(&stdout).expect("a JSON list");
+    let find = |name: &str, source: &str| {
+        entries
+            .iter()
+            .find(|entry| entry["name"] == name && entry["source"] == source)
+            .unwrap_or_else(|| panic!("{name} of {source} is listed: {stdout}"))
+    };
+    let deliver = find("rex-deliver", "plugin");
+    assert_eq!(deliver["path"], "plugin");
+    assert_eq!(deliver["shadowed"], false);
+    assert!(
+        !deliver["description"]
+            .as_str()
+            .unwrap_or_default()
+            .is_empty()
+    );
+    assert_eq!(
+        find("rex-code-essentials", "plugin-library")["shadowed"],
+        false
+    );
+    assert_eq!(find("rex-code-tdd", "plugin-library")["shadowed"], true);
+    assert_eq!(find("rex-code-tdd", "library")["shadowed"], false);
+
+    let first_plugin = entries
+        .iter()
+        .position(|entry| entry["source"] == "plugin")
+        .expect("a plugin skill");
+    assert!(
+        entries[first_plugin..].iter().all(|entry| entry["source"]
+            .as_str()
+            .is_some_and(|s| s.starts_with("plugin"))),
+        "the plugin's skills and library come last: {stdout}"
+    );
 }
 
 #[cfg(unix)]
