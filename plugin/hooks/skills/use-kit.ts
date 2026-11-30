@@ -171,8 +171,11 @@ export type Library = {
   readonly answer: (call: McpCall) => Promise<McpAnswer>
 }
 
-/** A house library that answers `head`, and `get` of each text given with its sha256, and `not_found` for every other file. */
-export function library(texts: { readonly [path: string]: string } = LIBRARY_TEXTS): Library {
+/** The server a library of a test answers on, and what it answers `head`. */
+export type Served = { readonly server: string; readonly head: unknown }
+
+/** A library that answers `head`, and `get` of each text given with its sha256, and `not_found` for every other file; the house library unless `served` names another server. */
+export function library(texts: { readonly [path: string]: string } = LIBRARY_TEXTS, served: Served = { server: LIBRARY_SERVER, head: LIBRARY_HEAD }): Library {
   const held = new Map(Object.entries(texts))
   const misstated = new Set<string>()
   let isDead = false
@@ -188,10 +191,10 @@ export function library(texts: { readonly [path: string]: string } = LIBRARY_TEX
       if (isDead) {
         return { reject: `the network is off: ${call.server} ${call.tool}` }
       }
-      if (call.server === LIBRARY_SERVER && call.tool === 'head') {
-        return mcpText(JSON.stringify(LIBRARY_HEAD))
+      if (call.server === served.server && call.tool === 'head') {
+        return mcpText(JSON.stringify(served.head))
       }
-      if (call.server !== LIBRARY_SERVER || call.tool !== 'get') {
+      if (call.server !== served.server || call.tool !== 'get') {
         return { reject: `no answer for ${call.server} ${call.tool} in this test` }
       }
       const skill = String(call.args['skill'])

@@ -43,6 +43,8 @@ export type RexFailure =
   | { readonly kind: 'library-broken'; readonly tool: string; readonly library: string; readonly skill: string; readonly file: string }
   | { readonly kind: 'library-get-failed'; readonly tool: string; readonly library: string; readonly skill: string; readonly file: string; readonly reason: string }
   | { readonly kind: 'cache-failed'; readonly tool: string; readonly skill: string; readonly file: string; readonly reason: string }
+  | { readonly kind: 'library-config-bad'; readonly tool: string; readonly key: string; readonly value: string }
+  | { readonly kind: 'library-pinned'; readonly tool: string; readonly library: string; readonly pin: string; readonly seen: string }
 
 export type RexFailureKind = RexFailure['kind']
 
@@ -90,6 +92,8 @@ export function failureClass(kind: RexFailureKind): FailureClass {
     case 'library-broken':
     case 'library-get-failed':
     case 'cache-failed':
+    case 'library-config-bad':
+    case 'library-pinned':
       return 'reject'
     default:
       return assertNever(kind)

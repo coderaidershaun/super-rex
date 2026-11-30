@@ -2,8 +2,10 @@
 import type { EngineInterface, ToolCallResult } from 'claude-code'
 
 import type { RexBook, RexJob, RexJobLibrary, RexLevel } from '../../types'
-import { closeJob, fail, openJob, readBook, recordJobLibraries } from '../book/index'
+import { closeJob, fail, libraryConfigFailure, openJob, readBook, recordJobLibraries } from '../book/index'
 import { libraryLines, libraryVersions } from '../search/heads'
+import { libraryOrder, searchedLibraries } from '../search/libraries'
+import { skillPlaces } from '../skills/index'
 import { argsOf, isRefused, optionalObject, optionalTextList, optionalWord, textArg } from './args'
 import type { Args, Refused } from './args'
 import { callerIn } from './caller'
@@ -84,14 +86,29 @@ function openArgs(args: Args): OpenArgs | Refused {
   return { request, type, size, consequence, langs, prefs }
 }
 
-/** The versions the job recorded when it opened; a job that has none yet, such as one a master opened, asks each library now and records them. */
-async function jobLibraries($: EngineInterface, job: RexJob): Promise<readonly RexJobLibrary[]> {
+/** Refuses the call for a problem of the config's libraries list, which names its key and its fix. */
+async function listRefusal($: EngineInterface, problem: string): Promise<ToolCallResult> {
+  await fail($, libraryConfigFailure(TOOL, problem))
+  return deny(`${TOOL}: ${problem}`)
+}
+
+/**
+ * The library lines of the job: from the versions it recorded when it opened,
+ * else, for a job that has none yet, such as one a master opened, from each
+ * library of its order asked now and recorded. A problem of the libraries
+ * list is answered in their place.
+ */
+async function jobLibraryLines($: EngineInterface, job: RexJob): Promise<readonly string[] | { readonly problem: string }> {
   if (job.libraries !== undefined) {
-    return job.libraries
+    return libraryLines(job.libraries)
   }
-  const libraries = await libraryVersions($, await readBook($))
+  const order = await libraryOrder($, await skillPlaces($, job))
+  if (!order.ok) {
+    return order
+  }
+  const libraries: readonly RexJobLibrary[] = await libraryVersions($, await readBook($), await searchedLibraries($, order.libraries))
   await recordJobLibraries($, job.id, libraries)
-  return libraries
+  return libraryLines(libraries)
 }
 
 /** The session root's real path, as the repo of the job. */
@@ -106,7 +123,8 @@ export async function serveJobOpen($: EngineInterface, event: { readonly agentId
   const caller = callerIn(book, event.agentId)
   if (caller.kind === 'builder' && caller.job !== null) {
     const lines = await jobLines($, book, caller.job, await repoPlaces($, caller.job.repo), true, false)
-    return answer([...lines, ...libraryLines(await jobLibraries($, caller.job))])
+    const libraries = await jobLibraryLines($, caller.job)
+    return 'problem' in libraries ? listRefusal($, libraries.problem) : answer([...lines, ...libraries])
   }
   if (caller.kind === 'master') {
     // The main loop is a master here: it starts builders with rex_build, and builds no job of its own beside its tree.
@@ -123,6 +141,11 @@ export async function serveJobOpen($: EngineInterface, event: { readonly agentId
     return deny(parsed.refused)
   }
   const repo = await sessionRepo($)
+  // Before the first commit and the job: a call that is refused for the libraries list changes nothing.
+  const listed = await libraryOrder($, { ...(await skillPlaces($, null)), repo })
+  if (!listed.ok) {
+    return listRefusal($, listed.problem)
+  }
   const made = await firstCommit($, repo)
   const noCommit = firstCommitRefusal(TOOL, repo, made, 'start')
   if (noCommit !== null) {
@@ -155,7 +178,10 @@ export async function serveJobOpen($: EngineInterface, event: { readonly agentId
     await closeJob($, job.id, { status: 'cancelled', outcome: `${added.command} failed: ${added.firstError}`, deliveries: [] })
     return deny(`${TOOL}: ${added.command} failed for job ${job.id}, got exit ${String(added.exitCode)}: ${added.firstError}; the job is cancelled, start the job again`)
   }
-  const libraries = await jobLibraries($, job)
+  const libraries = await jobLibraryLines($, job)
+  if ('problem' in libraries) {
+    return listRefusal($, libraries.problem)
+  }
   const lines = await jobLines($, await readBook($), job, places, opened.isExisting, made.kind === 'made')
-  return answer([...lines, ...(from.isStale ? ['base_stale=yes'] : []), ...libraryLines(libraries)])
+  return answer([...lines, ...(from.isStale ? ['base_stale=yes'] : []), ...libraries])
 }

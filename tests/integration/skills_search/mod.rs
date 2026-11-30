@@ -6,6 +6,7 @@ mod index;
 mod intent_check;
 mod keyword_options;
 mod languages;
+mod no_metadata;
 mod order;
 mod paging;
 mod serve_parity;

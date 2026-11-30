@@ -1,0 +1,55 @@
+{
+  "about": "Two exchanges of rex skills serve over the folders tests/fixtures/skills-local and tests/fixtures/skills-second: the JSON-RPC lines a client sends on stdin, and the answers the server gives to the tool calls, ids 2 and up, in id order. The answer to initialize is left out, because it carries the binary's version. A Rust test runs the real server on each exchange and compares each answer with these, the text of each content block read as JSON too; the mod's kit tests answer a library from them.",
+  "exchanges": [
+    {
+      "name": "local-main",
+      "folder": "tests/fixtures/skills-local",
+      "argv": [
+        "rex",
+        "skills",
+        "serve",
+        "--name",
+        "local-main",
+        "--library",
+        "<folder>"
+      ],
+      "stdin": [
+        "{\"jsonrpc\":\"2.0\",\"id\":1,\"method\":\"initialize\",\"params\":{\"protocolVersion\":\"2025-06-18\",\"capabilities\":{},\"clientInfo\":{\"name\":\"super-rex\",\"version\":\"1\"}}}",
+        "{\"jsonrpc\":\"2.0\",\"method\":\"notifications/initialized\"}",
+        "{\"jsonrpc\":\"2.0\",\"id\":2,\"method\":\"tools/call\",\"params\":{\"name\":\"head\",\"arguments\":{\"include\":[\"skipped\"]}}}",
+        "{\"jsonrpc\":\"2.0\",\"id\":3,\"method\":\"tools/call\",\"params\":{\"name\":\"search\",\"arguments\":{\"requests\":[{\"id\":\"T1\",\"facts\":{\"writes_code\":true,\"languages\":[\"rust\"]},\"activity\":\"build\",\"needs\":[\"write release notes for a version bump\"]}],\"limit\":10,\"keep_hashes\":true}}}",
+        "{\"jsonrpc\":\"2.0\",\"id\":4,\"method\":\"tools/call\",\"params\":{\"name\":\"get\",\"arguments\":{\"skill\":\"plain-notes\",\"file\":\"SKILL.md\"}}}"
+      ],
+      "stdout": [
+        "{\"jsonrpc\":\"2.0\",\"id\":2,\"result\":{\"content\":[{\"type\":\"text\",\"text\":\"{\\\"protocol\\\":\\\"skills/1\\\",\\\"library\\\":\\\"local-main\\\",\\\"version\\\":\\\"sha256:098cf91bc3d35afc72868daf10b42d21007fc6264c3a4aca8f39a52706475c6e\\\",\\\"skills\\\":2,\\\"vocabulary\\\":null,\\\"skipped\\\":[\\\"broken-folder\\\"]}\"}],\"isError\":false}}",
+        "{\"jsonrpc\":\"2.0\",\"id\":3,\"result\":{\"content\":[{\"type\":\"text\",\"text\":\"{\\\"index_version\\\":\\\"sha256:098cf91bc3d35afc72868daf10b42d21007fc6264c3a4aca8f39a52706475c6e\\\",\\\"results\\\":[{\\\"request\\\":\\\"T1\\\",\\\"items\\\":[{\\\"skill\\\":\\\"rex-code-tdd\\\",\\\"library\\\":\\\"local-main\\\",\\\"kind\\\":\\\"method\\\",\\\"category\\\":\\\"testing\\\",\\\"slot\\\":\\\"method\\\",\\\"tier\\\":\\\"B\\\",\\\"why\\\":\\\"declared: activity build\\\",\\\"card\\\":\\\"This repo's fork of the test-first method, with its own rules for fixtures.\\\",\\\"placement\\\":\\\"full\\\",\\\"sha256\\\":\\\"8d376e6bdec34b2e59ea141eaf40d6943b129cb9a10751dc8635c77abfb045c5\\\",\\\"words\\\":15},{\\\"skill\\\":\\\"plain-notes\\\",\\\"library\\\":\\\"local-main\\\",\\\"slot\\\":\\\"keyword\\\",\\\"tier\\\":\\\"C\\\",\\\"why\\\":\\\"keyword: need 1\\\",\\\"card\\\":\\\"How this team writes release notes for a library version bump.\\\",\\\"confirm\\\":\\\"Is plain-notes right for need 1?\\\",\\\"sha256\\\":\\\"60edf3222835c1d3300cd2cb92065980bcab3f0f447962c2411977ce9961b647\\\",\\\"words\\\":7}],\\\"more\\\":0,\\\"cursor\\\":null,\\\"gaps\\\":[],\\\"unrecognised\\\":[],\\\"dropped\\\":[]}]}\"}],\"isError\":false}}",
+        "{\"jsonrpc\":\"2.0\",\"id\":4,\"result\":{\"content\":[{\"type\":\"text\",\"text\":\"{\\\"skill\\\":\\\"plain-notes\\\",\\\"file\\\":\\\"SKILL.md\\\",\\\"sha256\\\":\\\"60edf3222835c1d3300cd2cb92065980bcab3f0f447962c2411977ce9961b647\\\",\\\"text\\\":\\\"---\\\\nname: plain-notes\\\\ndescription: How this team writes release notes for a library version bump.\\\\nwhen_to_use: Use when you write release notes or a changelog entry for a version bump.\\\\n---\\\\n\\\\n# Release notes\\\\n\\\\nOne line per change.\\\\n\\\"}\"}],\"isError\":false}}"
+      ]
+    },
+    {
+      "name": "second",
+      "folder": "tests/fixtures/skills-second",
+      "argv": [
+        "rex",
+        "skills",
+        "serve",
+        "--name",
+        "second",
+        "--library",
+        "<folder>"
+      ],
+      "stdin": [
+        "{\"jsonrpc\":\"2.0\",\"id\":1,\"method\":\"initialize\",\"params\":{\"protocolVersion\":\"2025-06-18\",\"capabilities\":{},\"clientInfo\":{\"name\":\"super-rex\",\"version\":\"1\"}}}",
+        "{\"jsonrpc\":\"2.0\",\"method\":\"notifications/initialized\"}",
+        "{\"jsonrpc\":\"2.0\",\"id\":2,\"method\":\"tools/call\",\"params\":{\"name\":\"head\",\"arguments\":{\"include\":[\"names\",\"skipped\"]}}}",
+        "{\"jsonrpc\":\"2.0\",\"id\":3,\"method\":\"tools/call\",\"params\":{\"name\":\"search\",\"arguments\":{\"requests\":[{\"id\":\"T1\",\"facts\":{\"writes_code\":false},\"activity\":\"review\",\"needs\":[\"write the notes of a release\"]}],\"limit\":10,\"keep_hashes\":true}}}",
+        "{\"jsonrpc\":\"2.0\",\"id\":4,\"method\":\"tools/call\",\"params\":{\"name\":\"get\",\"arguments\":{\"skill\":\"team-review\",\"file\":\"SKILL.md\"}}}"
+      ],
+      "stdout": [
+        "{\"jsonrpc\":\"2.0\",\"id\":2,\"result\":{\"content\":[{\"type\":\"text\",\"text\":\"{\\\"protocol\\\":\\\"skills/1\\\",\\\"library\\\":\\\"second\\\",\\\"version\\\":\\\"sha256:0dcbe56f847694f0ee97d047a95416b5f7b19fc68930aa6a996b5c321c4843b5\\\",\\\"skills\\\":2,\\\"vocabulary\\\":null,\\\"names\\\":[\\\"release-notes\\\",\\\"team-review\\\"],\\\"skipped\\\":[]}\"}],\"isError\":false}}",
+        "{\"jsonrpc\":\"2.0\",\"id\":3,\"result\":{\"content\":[{\"type\":\"text\",\"text\":\"{\\\"index_version\\\":\\\"sha256:0dcbe56f847694f0ee97d047a95416b5f7b19fc68930aa6a996b5c321c4843b5\\\",\\\"results\\\":[{\\\"request\\\":\\\"T1\\\",\\\"items\\\":[{\\\"skill\\\":\\\"team-review\\\",\\\"library\\\":\\\"second\\\",\\\"kind\\\":\\\"method\\\",\\\"category\\\":\\\"review\\\",\\\"slot\\\":\\\"method\\\",\\\"tier\\\":\\\"B\\\",\\\"why\\\":\\\"declared: activity review\\\",\\\"card\\\":\\\"Team rules for reviewing a pull request that another person of this team wrote.\\\",\\\"placement\\\":\\\"full\\\",\\\"sha256\\\":\\\"8c729ddf73c77db9b503af399dc409d477af60d12a0da2a748560aaf31add915\\\",\\\"words\\\":13},{\\\"skill\\\":\\\"release-notes\\\",\\\"library\\\":\\\"second\\\",\\\"slot\\\":\\\"keyword\\\",\\\"tier\\\":\\\"C\\\",\\\"why\\\":\\\"keyword: need 1\\\",\\\"card\\\":\\\"How the team writes the notes of a release.\\\",\\\"confirm\\\":\\\"Is release-notes right for need 1?\\\",\\\"sha256\\\":\\\"fee86b9e55ecce6fc693f8d3e371491bc25ff2b26cb6599a158419930372e4ad\\\",\\\"words\\\":9}],\\\"more\\\":0,\\\"cursor\\\":null,\\\"gaps\\\":[],\\\"unrecognised\\\":[],\\\"dropped\\\":[]}]}\"}],\"isError\":false}}",
+        "{\"jsonrpc\":\"2.0\",\"id\":4,\"result\":{\"content\":[{\"type\":\"text\",\"text\":\"{\\\"skill\\\":\\\"team-review\\\",\\\"file\\\":\\\"SKILL.md\\\",\\\"sha256\\\":\\\"8c729ddf73c77db9b503af399dc409d477af60d12a0da2a748560aaf31add915\\\",\\\"text\\\":\\\"---\\\\nname: team-review\\\\ndescription: Team rules for reviewing a pull request that another person of this team wrote.\\\\nwhen_to_use: Use when you review work that someone else wrote.\\\\nmetadata:\\\\n  kind: method\\\\n  category: review\\\\n  claims:\\\\n    activity: [review]\\\\n  placement: full\\\\n  intents:\\\\n    - review a pull request of another person\\\\n    - check a diff that a teammate wrote\\\\n    - give review findings with a severity\\\\n---\\\\n\\\\n# Team review\\\\n\\\\nRead the whole diff first. Give each finding a severity.\\\\n\\\"}\"}],\"isError\":false}}"
+      ]
+    }
+  ]
+}

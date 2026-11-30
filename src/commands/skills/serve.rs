@@ -45,7 +45,25 @@ pub fn run(name: Option<String>, folders: &[PathBuf]) -> Result<(), ServeError> 
     let libraries = Libraries::open(name, folders)?;
     // A broken vocabulary file would otherwise show only on the first `head`.
     libraries.vocabulary_version()?;
+    warn_of_skipped_folders(&libraries);
     serve(&libraries, io::stdin().lock(), io::stdout().lock())
+}
+
+/// Says once on stderr which folders are left out, so a person sees why a
+/// skill they wrote is not found.
+fn warn_of_skipped_folders(libraries: &Libraries) {
+    // A library folder that cannot be listed gives no line here: `head` and
+    // `search` answer that failure as `unreadable` on every call.
+    let skipped = libraries.skipped_folders().unwrap_or_default();
+    let mut stderr = io::stderr().lock();
+    for folder in skipped {
+        // A warning must not stop the server, so a failed write to stderr is ignored.
+        let _ = writeln!(
+            stderr,
+            "warning: {} holds no SKILL.md, so rex skills serve leaves it out",
+            folder.display()
+        );
+    }
 }
 
 fn serve(

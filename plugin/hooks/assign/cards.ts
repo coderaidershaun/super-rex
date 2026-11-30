@@ -1,7 +1,7 @@
-// The cards that rex_skill_search keeps for a job: one read from a library's item, the newest card of a skill, and the fingerprint a card gives for one of its files.
+// The cards that rex_skill_search keeps for a job: one read from a library's item, and the fingerprint a card gives for one of its files.
 // Pure, so rex_assign, rex_job_plan and rex_skill read the same card the same way.
-import type { RexCandidate, RexCardFile, RexCardOpenWhen, RexJob } from '../../types'
-import { HOUSE_LIBRARY } from '../search/libraries'
+import type { RexCandidate, RexCardFile, RexCardOpenWhen } from '../../types'
+import { isOwnLibrary } from '../search/libraries'
 
 type Fields = { readonly [key: string]: unknown }
 
@@ -52,7 +52,8 @@ function cardOpenWhen(fields: Fields, ownSkill: string): RexCardOpenWhen | null 
 /**
  * The candidate that one shown item of a search gives, at its rank on the page.
  * An entry of `files` or `open_when` in a form the mod cannot read is left out;
- * an outside library's `why` is its own text, so it is kept as empty.
+ * an outside library's `why` is its own text, so it is kept as empty; the
+ * plugin's and a local folder's `why` is kept.
  */
 export function candidateOf(item: Fields, library: string, rank: number): RexCandidate {
   const skill = textOr(item['skill'], '')
@@ -64,23 +65,11 @@ export function candidateOf(item: Fields, library: string, rank: number): RexCan
     tier: TIERS.find(each => each === item['tier']) ?? 'C',
     slot: textOr(item['slot'], ''),
     placement: placement === 'full' || placement === 'open-when' ? placement : null,
-    why: library === HOUSE_LIBRARY ? textOr(item['why'], '') : '',
+    why: isOwnLibrary(library) ? textOr(item['why'], '') : '',
     sha256: textOrNull(item['sha256']),
     files: listOf(item['files']).flatMap(fields => cardFile(fields) ?? []),
     openWhen: listOf(item['open_when']).flatMap(fields => cardOpenWhen(fields, skill) ?? []),
   }
-}
-
-/** The candidate of the newest search of the job that returned `skill` from `library`. */
-export function cardOf(job: RexJob, library: string, skill: string): RexCandidate | undefined {
-  const searched = job.searched ?? []
-  for (let index = searched.length - 1; index >= 0; index -= 1) {
-    const found = searched[index]?.candidates.find(card => card.library === library && card.skill === skill)
-    if (found !== undefined) {
-      return found
-    }
-  }
-  return undefined
 }
 
 /** The bare hex the card gives for one of its files: `SKILL.md` from the card itself, another file from its `files` entry; null when it gives none. */

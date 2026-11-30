@@ -224,7 +224,7 @@ const CHOICE = {
 const ADD = {
   type: 'object',
   properties: {
-    skill: { type: 'string', description: 'A skill that no search of the job returned, such as a listed skill.' },
+    skill: { type: 'string', description: 'A skill that no search of the job returned, such as a listed skill. With file, it can be a candidate whose card does not list that file.' },
     file: { type: 'string', description: 'A .md file of it; left out, its SKILL.md.' },
     place: { type: 'string', enum: ['full', 'open-when'] },
     when: { type: 'string', description: 'The case. Needed for open-when.' },

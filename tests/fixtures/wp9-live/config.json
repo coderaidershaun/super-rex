@@ -1,0 +1,41 @@
+{
+  "version": 1,
+  "storage": "on",
+  "depth": 4,
+  "jobs_from_sdk": true,
+  "auto_merge": false,
+  "min_claude_code": "2.1.323",
+  "libraries": [
+    {
+      "name": "team-skills",
+      "server": "team-skills",
+      "follow": true
+    },
+    {
+      "name": "second",
+      "command": [
+        "rex",
+        "skills",
+        "serve",
+        "--name",
+        "second",
+        "--library",
+        "../second-library"
+      ],
+      "follow": true
+    },
+    {
+      "name": "reviewed",
+      "command": [
+        "rex",
+        "skills",
+        "serve",
+        "--name",
+        "reviewed",
+        "--library",
+        "../reviewed-library"
+      ],
+      "pin": "sha256:61b672d32d96e5f63cb3af3b0a8ae6da2b0878ebfffe22513028cf3f76472b3e"
+    }
+  ]
+}

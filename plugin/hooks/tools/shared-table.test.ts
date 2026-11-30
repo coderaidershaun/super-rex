@@ -13,6 +13,8 @@ import { jsonField } from './binary'
 import { mergeDoneIn, openJobIn, planJobIn } from '../book/jobs'
 import { houseCard } from '../assign/assign-kit'
 import { cache, library } from '../skills/use-kit'
+import { stdioAnswer } from '../search/library-kit'
+import { fakeExchange, serving } from '../search/search-kit'
 
 function gitCall(args: readonly string[], answer: ProcessAnswer = ok()): Scripted {
   return { argv: ['git', '-C', ROOT, ...args], answer }
@@ -101,7 +103,15 @@ test('rex_job_open answers each key of the shared tools table', async ($, on) =>
   // A repo with no commit and an origin that cannot be fetched, so rex_job_open answers base_commit and base_stale too.
   const unreachable = exit(128, "fatal: '/home/person/origin.git' does not appear to be a git repository\n")
   const steps = [...FIRST_COMMIT, ...ORIGIN_PLACES, gitCall(['fetch', 'origin', 'main'], unreachable), gitCall(['rev-parse', 'origin/main'], ok(`${START_HASH}\n`)), WORKTREE_ADD, statusCall()]
-  world(on, { config: CONFIG_OFF, processAnswer: scripted(steps), modelAnswer: () => RESTATED, mcpAnswer: () => ({ reject: 'the library server is not connected' }) })
+  // A pinned library whose version moved and that left a folder out, so rex_job_open answers library_held and library_skipped too.
+  const pinned = { name: 'reviewed', command: ['rex', 'skills', 'serve', '--name', 'reviewed', '--library', '../reviewed-library'], pin: `sha256:${'6'.repeat(64)}` }
+  const moved = stdioAnswer([fakeExchange('reviewed', [], { version: `sha256:${'9'.repeat(64)}`, skipped: ['broken-folder'] })])
+  world(on, {
+    config: JSON.stringify({ version: 1, storage: 'off', jobs_from_sdk: true, libraries: [pinned] }),
+    processAnswer: serving(moved, scripted(steps)),
+    modelAnswer: () => RESTATED,
+    mcpAnswer: () => ({ reject: 'the library server is not connected' }),
+  })
   await $.session.start(START)
 
   await $.prompt.submit(jobStart({ kind: 'composer' }))

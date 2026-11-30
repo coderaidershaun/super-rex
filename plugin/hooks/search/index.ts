@@ -1,27 +1,29 @@
-// rex_skill_search: the decision agents of a job and its builder search every skill library through the mod, which adds the repo facts, merges the libraries and records each call.
+// rex_skill_search: the decision agents of a job and its builder search every skill library of the one order through the mod, which adds the repo facts, merges the libraries and records each call.
 // A worker of a job does not search: it reports the skill it lacks. A session with no open job may search, and nothing is recorded.
 import type { EngineInterface, On, ToolCallResult } from 'claude-code'
 
 import type { RexBook, RexJob, RexJson, RexLibrary, RexSearchedRequest } from '../../types'
 import { candidateOf } from '../assign/cards'
-import { fail, isOpen, readBook, recordSearch } from '../book/index'
+import { fail, isOpen, libraryConfigFailure, readBook, recordSearch } from '../book/index'
 import type { SearchRequest } from '../book/index'
 import type { Parts } from '../parts'
 import { PRE_PLAN_ROLES } from '../pipeline/manifests'
 import { callerIn } from '../tools/caller'
 import { isRefused } from '../tools/args'
 import { toolFailed } from '../tools/index'
+import { skillPlaces } from '../skills/index'
 import { callLibrary, shownReason } from './call'
 import { decodeCursor, encodeCursor, keysSeen, shortHash } from './cursor'
 import type { SearchCursor } from './cursor'
 import { readRepoFacts } from './facts'
 import type { Fetch } from './fetch'
-import { fetchPages } from './fetch'
+import { fetchPages, heldText } from './fetch'
 import { agentFacts, evidenceOf, searchArgs, sentForm, TOOL } from './form'
 import type { JsonObject, SearchArgs } from './form'
 import { framedResult, outsideNote, shownIndexVersion, withoutHashes } from './frame'
-import { HOUSE_LIBRARY, librariesOf } from './libraries'
+import { isOwnLibrary, libraryOrder, searchedLibraries } from './libraries'
 import { mergePage, pageKeys } from './merge'
+import { holdersOf } from './shadow'
 import type { MergedPage } from './merge'
 import { SEARCH_TOOL } from './entry'
 
@@ -58,8 +60,9 @@ function accessOf(book: RexBook, agentId: string | undefined): Access {
   return searcher === undefined ? { kind: 'refuse', text: workerRefusal(job, role) } : { kind: 'record', job, agentId: agentId ?? 'main', by: searcher }
 }
 
-/** The vocabulary of each library, from `head` with the terms; an outside library's terms are its text, so they are marked as data. */
-async function serveVocabulary($: EngineInterface, libraries: readonly RexLibrary[]): Promise<ToolCallResult> {
+/** The vocabulary of the plugin library and of each outside library, from `head` with the terms; a local folder has none of its own. An outside library's terms are its text, so they are marked as data, and a pinned library whose head answers another version than its pin is held and gives none. */
+async function serveVocabulary($: EngineInterface, searched: readonly RexLibrary[]): Promise<ToolCallResult> {
+  const libraries = searched.filter(library => library.reach?.kind !== 'folder')
   const answers = await Promise.all(libraries.map(library => callLibrary($, library, 'head', { include: ['vocabulary'] })))
   const listed = libraries.map((library, index) => {
     const head = answers[index]
@@ -67,18 +70,24 @@ async function serveVocabulary($: EngineInterface, libraries: readonly RexLibrar
       return { library: library.name, answered: false, reason: head === undefined ? 'not asked' : shownReason(library.name, head), vocabulary: null, terms: null, ...messagePart(library.name, head?.ok === false ? head.text : null) }
     }
     const field = (key: string): unknown => (typeof head.value === 'object' && head.value !== null ? Reflect.get(head.value, key) : undefined)
+    const answered = field('version')
+    const held = heldText(library, typeof answered === 'string' ? answered : null)
+    if (held !== null) {
+      // The terms of a version that nobody reviewed are not used, as its skills are not.
+      return { library: library.name, answered: false, reason: held, vocabulary: null, terms: null }
+    }
     const vocabulary = field('vocabulary')
     const terms = withoutHashes(field('terms') ?? null)
     const version = typeof vocabulary === 'string' ? shownIndexVersion(library.name, vocabulary) : null
     const base = { library: library.name, answered: true, reason: null, vocabulary: version }
-    return library.name === HOUSE_LIBRARY ? { ...base, terms } : { ...base, data: { note: outsideNote(library.name), terms, ...(version === vocabulary ? {} : { vocabulary: withoutHashes(vocabulary) }) } }
+    return isOwnLibrary(library.name) ? { ...base, terms } : { ...base, data: { note: outsideNote(library.name), terms, ...(version === vocabulary ? {} : { vocabulary: withoutHashes(vocabulary) }) } }
   })
   return { result: JSON.stringify({ libraries: listed }) }
 }
 
-/** The words an outside library wrote into its error, in a data part beside the reason; nothing for the house library, whose reason holds them. */
+/** The words an outside library wrote into its error, in a data part beside the reason; nothing for one of the plugin's own libraries, whose reason holds them. */
 function messagePart(library: string, text: string | null): { readonly data?: RexJson } {
-  return library === HOUSE_LIBRARY || text === null ? {} : { data: { note: outsideNote(library), message: text } }
+  return isOwnLibrary(library) || text === null ? {} : { data: { note: outsideNote(library), message: text } }
 }
 
 /** Each library as the record keeps it: the reason whole, as the library gave it. */
@@ -86,12 +95,13 @@ function recordedLibraries(fetch: Fetch): readonly { readonly library: string; r
   return fetch.libraries.map(state => ({ library: state.library.name, server: state.library.server, answered: state.answered, reason: state.reason, index_version: state.indexVersion }))
 }
 
-/** Each library as the agent reads it: an outside library's own words only in a data part. */
+/** Each library as the agent reads it: an outside library's own words only in a data part, and the folders it left out when its head named some. */
 function shownLibraries(fetch: Fetch): readonly RexJson[] {
   return fetch.libraries.map(state => {
     const name = state.library.name
     const reason = state.failure === null ? state.reason : shownReason(name, state.failure)
-    return { library: name, answered: state.answered, reason, index_version: shownIndexVersion(name, state.indexVersion), ...messagePart(name, state.failure?.text ?? null) }
+    const skipped = state.skipped.length === 0 ? {} : { skipped: [...state.skipped] }
+    return { library: name, answered: state.answered, reason, index_version: shownIndexVersion(name, state.indexVersion), ...skipped, ...messagePart(name, state.failure?.text ?? null) }
   })
 }
 
@@ -132,7 +142,13 @@ async function serveSearch($: EngineInterface, event: { readonly agentId?: strin
     await fail($, { kind: 'bad-argument', tool: TOOL, argument: 'arguments', value: args.refused })
     return { deny: args.refused }
   }
-  const libraries = await librariesOf($)
+  const places = await skillPlaces($, access.kind === 'record' ? access.job : null)
+  const order = await libraryOrder($, places)
+  if (!order.ok) {
+    await fail($, libraryConfigFailure(TOOL, order.problem))
+    return { deny: `${TOOL}: ${order.problem}` }
+  }
+  const libraries = await searchedLibraries($, order.libraries)
   if (args.isVocabulary) {
     return serveVocabulary($, libraries)
   }
@@ -151,12 +167,19 @@ async function serveSearch($: EngineInterface, event: { readonly agentId?: strin
   if (fetched.passedOn !== null) {
     return { deny: `${TOOL}: ${fetched.passedOn}; IF the code is bad_cursor or stale_cursor, THEN search again without the cursor, ELSE correct the request form` }
   }
+  // The listed skills are never searched, and their names still shadow a later library's skill.
+  const holders = await holdersOf(
+    $,
+    order.libraries.filter(library => library.place === 'listed' || libraries.includes(library)),
+    fetched,
+    places.pluginRoot,
+  )
   const results: RexJson[] = []
   const merged: { readonly id: string; readonly page: MergedPage }[] = []
   for (const request of args.requests) {
     const pages = fetched.pages.get(request.id) ?? []
     const seen = cursor?.[request.id]?.seen ?? []
-    const page = mergePage(pages, args.limit, await keysSeen(pageKeys(pages), seen))
+    const page = mergePage(pages, args.limit, await keysSeen(pageKeys(pages), seen), holders)
     const nextSeen = [...seen, ...(await Promise.all(page.shownKeys.map(shortHash)))]
     merged.push({ id: request.id, page })
     results.push(framedResult(request.id, page, Object.keys(page.places).length === 0 ? null : encodeCursor(request.id, page.places, nextSeen)))

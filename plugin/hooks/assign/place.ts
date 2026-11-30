@@ -1,10 +1,9 @@
 // Places the skills of one task: the rule rows, the candidates of its current search chain with the decision agent's choices, the items its skills in full declare, the adds and the overlay, then the cap and the placements an earlier call recorded.
 // Pure, so every check runs for every task before rex_assign records anything, and the same book and arguments always give the same placements.
 import type { RexCandidate, RexCandidateRef, RexDecision, RexJob, RexSearchedRequest } from '../../types'
-import { HOUSE_LIBRARY } from '../search/libraries'
+import { isOwnLibrary } from '../search/libraries'
 import { overCap } from './cap'
 import type { SkillCap } from './cap'
-import { cardOf } from './cards'
 import { rulePlacements } from './rules'
 import type { TaskFacts } from './rules'
 import { ASSIGNED_SOURCES } from './sources'
@@ -199,7 +198,10 @@ function placeCandidate(task: TaskArgs, found: Found, choice: Choice | undefined
   if (choice === undefined) {
     if (card.tier === 'C') return 'unanswered'
     const place = card.placement ?? 'full'
-    return { ...base, place, when: place === 'open-when' ? card.why : null, reason: card.why }
+    // A card can give no why: an outside library's is not kept, because its text is data. The reason and the open-when case are then the mod's own words, so a person reads why and an agent reads when.
+    const reason = card.why === '' ? `${TIER_SOURCE[card.tier]} candidate of library ${card.library}` : card.why
+    const ownCase = card.why === '' ? `the task needs ${card.skill} of library ${card.library}` : card.why
+    return { ...base, place, when: place === 'open-when' ? ownCase : null, reason }
   }
   if (card.tier === 'C' && choice.place !== 'no' && choice.confirm !== 'yes') {
     return refused(`task ${task.id} places keyword candidate ${card.skill} with no yes, got confirm ${choice.confirm ?? 'none'}; answer its question with confirm yes and a reason, or give it place no with confirm no`)
@@ -216,7 +218,7 @@ function chooseRuleSkill(task: TaskArgs, rule: Placement, choice: Choice): Place
 
 type Declared = { readonly skill: string; readonly file: string | null; readonly place: 'full' | 'open-when'; readonly when: string | null; readonly language: string | null; readonly reason: string; readonly role: string | null }
 
-/** The items that one skill in full declares on its house-library card, in the order: language files, topic and code files with a case, open_when entries. */
+/** The items that one skill in full declares on its card, in the order: language files, topic and code files with a case, open_when entries. */
 function declaredOf(card: RexCandidate, langs: readonly string[]): readonly Declared[] {
   const skill = card.skill
   const languages = card.files.flatMap((file): Declared[] =>
@@ -234,10 +236,23 @@ function declaredOf(card: RexCandidate, langs: readonly string[]): readonly Decl
   return [...languages, ...topics, ...opens]
 }
 
-function houseCard(job: RexJob, skill: string, chainCards: readonly Found[]): RexCandidate | undefined {
+/**
+ * The card whose items a skill in full declares: the card of its own candidate
+ * when the plugin or a local folder gave it, else the newest card of the skill
+ * from one of those. A card of an outside library declares nothing, because
+ * its text is data.
+ */
+function ownCard(job: RexJob, skill: string, chainCards: readonly Found[]): RexCandidate | undefined {
   const own = chainCards.find(found => found.card.skill === skill)?.card
-  const card = own ?? cardOf(job, HOUSE_LIBRARY, skill)
-  return card?.library === HOUSE_LIBRARY ? card : undefined
+  if (own !== undefined) {
+    return isOwnLibrary(own.library) ? own : undefined
+  }
+  const searched = job.searched ?? []
+  for (let index = searched.length - 1; index >= 0; index -= 1) {
+    const card = searched[index]?.candidates.find(each => each.skill === skill && isOwnLibrary(each.library))
+    if (card !== undefined) return card
+  }
+  return undefined
 }
 
 /** True when a skill in full placed so far declares the identity that the choice names, so R3 places it. */
@@ -246,7 +261,7 @@ function declaresIt(context: Context, task: TaskArgs, placed: Placements, chainC
     .all()
     .filter(one => one.place === 'full' && one.file === null)
     .some(one => {
-      const card = houseCard(context.job, one.skill, chainCards)
+      const card = ownCard(context.job, one.skill, chainCards)
       return card !== undefined && declaredOf(card, task.langs).some(item => item.skill === choice.skill && item.file === choice.file)
     })
 }
@@ -259,10 +274,19 @@ function chooseDeclared(task: TaskArgs, item: Declared, base: Base, choice: Choi
   return chosen(task, choice, base, item.when)
 }
 
-/** R3: the items each skill in full declares, skipped when placed already; a choice that names one changes it. */
+/**
+ * R3: the items each skill in full declares, skipped when placed already; a
+ * choice that names one changes it. A declared skill that a choice puts in
+ * full declares its own items in turn, so the pass goes on until it has asked
+ * every skill in full once.
+ */
 function placeDeclared(context: Context, task: TaskArgs, placed: Placements, chainCards: readonly Found[], choices: Map<string, Choice>): Refused | null {
-  for (const declaring of placed.all().filter(one => one.place === 'full' && one.file === null)) {
-    const card = houseCard(context.job, declaring.skill, chainCards)
+  const asked = new Set<string>()
+  for (;;) {
+    const declaring = placed.all().find(one => one.place === 'full' && one.file === null && !asked.has(one.skill))
+    if (declaring === undefined) return null
+    asked.add(declaring.skill)
+    const card = ownCard(context.job, declaring.skill, chainCards)
     for (const item of card === undefined ? [] : declaredOf(card, task.langs)) {
       const isSkillInFull = item.file === null && placed.hasInFull(item.skill)
       if (placed.get(item.skill, item.file) !== undefined || isSkillInFull) continue
@@ -274,7 +298,6 @@ function placeDeclared(context: Context, task: TaskArgs, placed: Placements, cha
       placed.push(placement)
     }
   }
-  return null
 }
 
 /** R4 and R5: the decision agent's adds, then the overlay's adds and removes, each an override. */
@@ -282,7 +305,9 @@ function placeOverrides(context: Context, task: TaskArgs, placed: Placements, ch
   for (const add of task.add) {
     const name = nameOf(add.skill, add.file)
     const earlier = placed.get(add.skill, add.file)
-    if (chainCards.some(found => found.card.skill === add.skill)) {
+    const candidate = chainCards.find(found => found.card.skill === add.skill)?.card
+    // No choice can place a file that the candidate's card does not list, so an add of such a file is taken; the skill itself and its listed files go through a choice.
+    if (candidate !== undefined && (add.file === null || candidate.files.some(file => file.path === add.file))) {
       return refused(`task ${task.id} adds ${name}, got a candidate of request ${task.request}; place it with a choice`)
     }
     if (earlier !== undefined) {

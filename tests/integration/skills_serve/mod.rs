@@ -2,11 +2,13 @@
 //! process and speaks JSON-RPC over its stdin and stdout, as any MCP client would.
 
 mod errors;
+mod exchange;
 mod head;
 mod plugin_library;
 mod protocol;
 mod served_set;
 mod shadowing;
+mod skipped;
 
 use std::ffi::OsStr;
 use std::fs;

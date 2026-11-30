@@ -88,6 +88,8 @@ export function failIn(book: RexBook, failure: RexFailure, at: number, keys: Str
     case 'library-broken':
     case 'library-get-failed':
     case 'cache-failed':
+    case 'library-config-bad':
+    case 'library-pinned':
       return { book, status: null }
     default:
       return assertNever(failure)

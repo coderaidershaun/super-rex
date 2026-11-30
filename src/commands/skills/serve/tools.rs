@@ -1,5 +1,8 @@
 //! The three library tools: `head`, `search` and `get`, behind one dispatch.
 
+use std::collections::BTreeSet;
+use std::path::PathBuf;
+
 use serde_json::{Value, json};
 
 use super::library::{Libraries, ReadError, library_version, sha256_hex};
@@ -27,9 +30,9 @@ pub(super) fn list() -> Value {
     json!([
         {
             "name": "head",
-            "description": "The library's name, version and size. Cheap; call it when a job opens. With include [\"vocabulary\"], also the terms a request form is filled from.",
+            "description": "The library's name, version and size. Cheap; call it when a job opens. include adds parts: \"vocabulary\", the terms a request form is filled from; \"names\", the name of each skill served; \"skipped\", the folders left out because they hold no SKILL.md.",
             "inputSchema": { "type": "object", "properties": {
-                "include": { "type": "array", "items": { "type": "string", "enum": ["vocabulary"] } }
+                "include": { "type": "array", "items": { "type": "string", "enum": ["vocabulary", "names", "skipped"] } }
             } }
         },
         {
@@ -121,10 +124,10 @@ fn label_with_served_name(index: &mut Index, libraries: &Libraries) {
     }
 }
 
-/// Today's five fields, and the vocabulary's terms after them when `include`
-/// names `vocabulary`.
+/// The five fields that every answer has, then each part that `include`
+/// names, in the order `terms`, `names`, `skipped`.
 fn head(libraries: &Libraries, arguments: &Value) -> Result<Value, ToolError> {
-    let has_terms = includes_vocabulary(arguments)?;
+    let include = Include::of(arguments)?;
     let unreadable =
         |error: &dyn std::fmt::Display| ToolError::new("unreadable", error.to_string());
     let files = libraries
@@ -134,53 +137,92 @@ fn head(libraries: &Libraries, arguments: &Value) -> Result<Value, ToolError> {
         .vocabulary_version()
         .map_err(|error| unreadable(&error))?;
 
-    let mut skills: Vec<&str> = Vec::new();
-    for (path, _) in &files {
-        let skill = path.split('/').next().unwrap_or("");
-        if skills.last() != Some(&skill) {
-            skills.push(skill);
-        }
-    }
-    let skill_count = skills.len();
+    let skills = skill_names(&files);
 
     let mut answer = json!({
         "protocol": PROTOCOL,
         "library": libraries.name(),
         "version": library_version(files, vocabulary.as_deref()),
-        "skills": skill_count,
+        "skills": skills.len(),
         "vocabulary": vocabulary,
     });
-    if has_terms {
+    if include.has_terms {
         let terms = Vocabulary::served_by(libraries)
             .terms()
             .map_err(|error| unreadable(&error))?;
         answer["terms"] = Value::Object(terms);
     }
+    if include.has_names {
+        answer["names"] = json!(skills);
+    }
+    if include.has_skipped {
+        let folders = libraries
+            .skipped_folders()
+            .map_err(|error| unreadable(&error))?;
+        answer["skipped"] = json!(folder_names(&folders));
+    }
     Ok(answer)
 }
 
-/// True when `include` names `vocabulary`. A missing or null `include` names
-/// nothing; any other value than a list of known names is refused, so a client
-/// never takes a missing part for an empty one.
-fn includes_vocabulary(arguments: &Value) -> Result<bool, ToolError> {
-    let bad = |message: String| ToolError::new("bad_arguments", message);
-    let names = match arguments.get("include") {
-        None | Some(Value::Null) => return Ok(false),
-        Some(Value::Array(names)) => names,
-        Some(other) => {
-            return Err(bad(format!(
-                "`include` must be a list of names, got {other}"
-            )));
+/// The name of each served skill, in name order, each once. The paths are in
+/// another order: `alpha-b/SKILL.md` sorts before `alpha/SKILL.md`.
+fn skill_names(files: &[(String, String)]) -> Vec<String> {
+    let names: BTreeSet<&str> = files
+        .iter()
+        .filter_map(|(path, _)| path.split('/').next())
+        .collect();
+    names.into_iter().map(str::to_owned).collect()
+}
+
+/// The name of each folder, sorted, each once: two served folders may both
+/// hold a folder of one name.
+fn folder_names(folders: &[PathBuf]) -> Vec<String> {
+    let names: BTreeSet<String> = folders
+        .iter()
+        .filter_map(|folder| folder.file_name())
+        .map(|name| name.to_string_lossy().into_owned())
+        .collect();
+    names.into_iter().collect()
+}
+
+/// The parts of a `head` answer that the caller asked for beside its five fields.
+#[derive(Default)]
+struct Include {
+    has_terms: bool,
+    has_names: bool,
+    has_skipped: bool,
+}
+
+impl Include {
+    /// A missing or null `include` names nothing; any other value than a list
+    /// of known names is refused, so a client never takes a missing part for
+    /// an empty one.
+    fn of(arguments: &Value) -> Result<Include, ToolError> {
+        let bad = |message: String| ToolError::new("bad_arguments", message);
+        let names = match arguments.get("include") {
+            None | Some(Value::Null) => return Ok(Include::default()),
+            Some(Value::Array(names)) => names,
+            Some(other) => {
+                return Err(bad(format!(
+                    "`include` must be a list of names, got {other}"
+                )));
+            }
+        };
+        let mut include = Include::default();
+        for name in names {
+            match name.as_str() {
+                Some("vocabulary") => include.has_terms = true,
+                Some("names") => include.has_names = true,
+                Some("skipped") => include.has_skipped = true,
+                _ => {
+                    return Err(bad(format!(
+                        "`include` may hold only \"vocabulary\", \"names\" and \"skipped\", got {name}"
+                    )));
+                }
+            }
         }
-    };
-    for name in names {
-        if name != "vocabulary" {
-            return Err(bad(format!(
-                "`include` may hold only \"vocabulary\", got {name}"
-            )));
-        }
+        Ok(include)
     }
-    Ok(!names.is_empty())
 }
 
 fn get(libraries: &Libraries, arguments: &Value) -> Result<Value, ToolError> {

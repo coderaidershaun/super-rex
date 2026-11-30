@@ -1,7 +1,7 @@
-// Proves that the pages of one search show each skill and each open_when target once, that a skill shown on an earlier page is dropped as shadowed on a later one, and that the book keeps every card whole.
+// Proves that the pages of one search show each skill and each open_when target once, that a skill shown on an earlier page or held by an earlier library with no more pages is dropped as shadowed on a later one, and that the book keeps every card whole.
 import { expect, test } from 'claude-code/testing'
 
-import { CONFIG_OFF, LIBRARY_SERVER, ROOT, world } from '../book/kit'
+import { CONFIG_OFF, LIBRARY_SERVER, mcpText, ROOT, world } from '../book/kit'
 import type { McpAnswer, McpCall } from '../book/kit'
 import { scripted } from '../tools/act-kit'
 import { answerOf, at, bookWithAgent, lsFiles, pagedLibrary, repoFiles, servers, useLibraries } from './search-kit'
@@ -125,4 +125,90 @@ test('two pages of one search show no skill and no open_when item twice, and a l
     const targets = targetsOf(pages)
     expect([new Set(names).size, new Set(targets).size]).toEqual([names.length, targets.length])
   }
+})
+
+type Brief = { readonly items: readonly string[]; readonly dropped: unknown; readonly libraries: unknown; readonly cursor: unknown }
+
+function briefOf(answer: unknown): Brief {
+  const items = at(answer, 'results', 0, 'items')
+  const libraries = at(answer, 'libraries')
+  return {
+    items: Array.isArray(items) ? items.map(item => `${String(at(item, 'skill'))}@${String(at(item, 'library'))}`) : [],
+    dropped: at(answer, 'results', 0, 'dropped'),
+    libraries: Array.isArray(libraries) ? libraries.map(one => `${String(at(one, 'library'))}:${String(at(one, 'answered'))}`) : [],
+    cursor: at(answer, 'results', 0, 'cursor'),
+  }
+}
+
+/** Every page of the request with limit 1, from the first to the one with no cursor. */
+async function pagesOfOne(call: (args: object) => Promise<{ readonly result?: unknown; readonly deny?: unknown }>): Promise<readonly Brief[]> {
+  const pages: Brief[] = []
+  let cursor: unknown = null
+  for (let round = 0; round < 5 && (round === 0 || typeof cursor === 'string'); round += 1) {
+    const page = briefOf(answerOf(await call({ agentId: 'd1', requests: [{ id: 'T1', activity: 'build' }], limit: 1, ...(typeof cursor === 'string' ? { cursor } : {}) })))
+    pages.push(page)
+    cursor = page.cursor
+  }
+  return pages
+}
+
+test('on a later page, a skill that an earlier outside library holds by the names of its head is still dropped, though that library has no more pages', async ($, on) => {
+  repoFiles(on)
+  useLibraries(on, [
+    { name: 'aaa', server: 'a-skills' },
+    { name: 'bbb', server: 'b-skills' },
+  ])
+  const aaa = (call: McpCall): McpAnswer => (call.tool === 'head' ? mcpText(JSON.stringify({ version: 'sha256:aaa', names: ['a-one', 'x-skill'] })) : pagedLibrary('aaa', [{ skill: 'a-one', tier: 'B' }])(call))
+  const bbb = (call: McpCall): McpAnswer =>
+    call.tool === 'head'
+      ? mcpText(JSON.stringify({ version: 'sha256:bbb', names: ['b-one', 'x-skill'] }))
+      : pagedLibrary('bbb', [
+          { skill: 'b-one', tier: 'B' },
+          { skill: 'x-skill', tier: 'B' },
+        ])(call)
+  const session = world(on, { config: CONFIG_OFF, seed: bookWithAgent('d1', 'decision-maker', 'off'), processAnswer: scripted(Array.from({ length: 4 }, () => lsFiles())), mcpAnswer: servers({ 'a-skills': aaa, 'b-skills': bbb }) })
+  await $.session.start(START)
+  const shadowed = [{ skill: 'x-skill', library: 'bbb', reason: 'shadowed by x-skill of library aaa, which comes first' }]
+
+  const whole = briefOf(answerOf(await $.tool.call({ tool: SEARCH, agentId: 'd1', requests: [{ id: 'T1', activity: 'build' }] })))
+  const callsOfWhole = session.mcpCalls.length
+  const pages = await pagesOfOne(args => $.tool.call({ tool: SEARCH, ...args }))
+
+  expect([whole.items, whole.dropped]).toEqual([['a-one@aaa', 'b-one@bbb'], shadowed])
+  expect(pages.map(page => [page.items, page.dropped, page.libraries])).toEqual([
+    [['a-one@aaa'], [], ['aaa:true', 'bbb:true']],
+    [['b-one@bbb'], [], ['bbb:true']],
+    [[], shadowed, ['bbb:true']],
+  ])
+  expect(session.mcpCalls.slice(callsOfWhole + 4).map(call => `${call.server} ${call.tool}`).sort()).toEqual(['a-skills head', 'a-skills head', 'b-skills head', 'b-skills head', 'b-skills search', 'b-skills search'])
+  const cards = (session.book().jobs[0]?.searched ?? []).flatMap(one => one.candidates.map(card => `${card.skill}@${card.library}`))
+  expect(cards.filter(card => card.startsWith('x-skill'))).toEqual([])
+})
+
+test('on a later page, a held pinned library still shadows a later library by the names of its head', async ($, on) => {
+  repoFiles(on)
+  const pin = `sha256:${'6'.repeat(64)}`
+  const moved = `sha256:${'9'.repeat(64)}`
+  useLibraries(on, [
+    { name: 'reviewed', server: 'r-skills', pin },
+    { name: 'later', server: 'l-skills' },
+  ])
+  const reviewed = (call: McpCall): McpAnswer =>
+    call.tool === 'head'
+      ? mcpText(JSON.stringify({ version: moved, names: ['release-checklist'] }))
+      : mcpText(JSON.stringify({ index_version: moved, results: [{ request: 'T1', items: [{ skill: 'release-checklist', tier: 'B', slot: 'method' }], more: 0, cursor: null }] }))
+  const laterItems = [
+    { skill: 'l-one', tier: 'B' },
+    { skill: 'release-checklist', tier: 'B' },
+  ] as const
+  const later = (call: McpCall): McpAnswer => (call.tool === 'head' ? mcpText(JSON.stringify({ version: 'sha256:later', names: ['l-one', 'release-checklist'] })) : pagedLibrary('later', laterItems)(call))
+  world(on, { config: CONFIG_OFF, seed: bookWithAgent('d1', 'decision-maker', 'off'), processAnswer: scripted(Array.from({ length: 3 }, () => lsFiles())), mcpAnswer: servers({ 'r-skills': reviewed, 'l-skills': later }) })
+  await $.session.start(START)
+
+  const pages = await pagesOfOne(args => $.tool.call({ tool: SEARCH, ...args }))
+
+  expect(pages.map(page => [page.items, page.dropped, page.libraries])).toEqual([
+    [['l-one@later'], [], ['reviewed:false', 'later:true']],
+    [[], [{ skill: 'release-checklist', library: 'later', reason: 'shadowed by release-checklist of library reviewed, which comes first' }], ['later:true']],
+  ])
 })

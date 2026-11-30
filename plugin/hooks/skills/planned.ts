@@ -4,9 +4,8 @@ import type { EngineInterface } from 'claude-code'
 
 import type { RexJob, RexSkillFile } from '../../types'
 import { bareHex, cachedText, cacheText } from './cache'
-import type { SkillPlaces } from './resolve'
-import { libraryFor, readSource } from './sources'
-import type { SourceFile, SourceRead } from './sources'
+import { readSource } from './sources'
+import type { Asked, SourceFile, SourceRead, Walk } from './sources'
 
 export type Planned =
   | { readonly kind: 'cached'; readonly entry: RexSkillFile; readonly text: string }
@@ -29,6 +28,10 @@ export function sourceProblem(read: Exclude<SourceRead, { readonly kind: 'found'
       return `library ${read.library} answered a sha256 that its text does not have`
     case 'no-answer':
       return `library ${read.library} did not answer get: ${read.reason}`
+    case 'pinned':
+      return `library ${read.library} is pinned to ${read.pin}, head answers ${read.seen}`
+    case 'bad-list':
+      return read.problem
     default:
       return assertNever(read)
   }
@@ -42,8 +45,13 @@ export function manifestEntry(job: RexJob, skill: string, file: string): RexSkil
   return job.plan?.manifest.find(entry => entry.skill === skill && entry.file === file)
 }
 
+/** Which library gave a planned file, by its manifest entry: the one it names, none for a folder's file, and, for a manifest from before the record of version 2, which has no library key, the one the job's searches name. */
+function askedOf(job: RexJob, entry: RexSkillFile): Asked {
+  return entry.library === undefined ? { searchedBy: job } : { library: entry.library }
+}
+
 /** The planned file: from the cache, else read again from its source, which must give the text of the manifest's fingerprint for the copy to be cached. */
-export async function plannedText($: EngineInterface, job: RexJob, places: SkillPlaces, skill: string, file: string): Promise<Planned> {
+export async function plannedText($: EngineInterface, job: RexJob, walk: Walk, skill: string, file: string): Promise<Planned> {
   const entry = manifestEntry(job, skill, file)
   if (entry === undefined) {
     return { kind: 'failed', entry: null, reason: 'no entry of the plan manifest for it' }
@@ -53,9 +61,8 @@ export async function plannedText($: EngineInterface, job: RexJob, places: Skill
   if (cached !== null) {
     return { kind: 'cached', entry, text: cached }
   }
-  // A manifest written before the record of version 2 has no library key: its library files came from the house library, which is asked again. Only `library: null`, a folder's file, skips it.
-  const library = entry.library === null ? null : await libraryFor($, job, skill, entry.library ?? null)
-  const read = await readSource($, places, library, skill, file)
+  // A manifest with no library key does not say which of its files a folder gave, so a library that does not answer passes the file on to the later folders; the check below still takes only the text the plan recorded.
+  const read = await readSource($, walk, askedOf(job, entry), skill, file, entry.library === undefined ? 'ask-later-folders' : 'refuse')
   if (read.kind !== 'found') {
     return { kind: 'failed', entry, reason: sourceProblem(read) }
   }

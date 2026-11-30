@@ -1,17 +1,17 @@
 // Serves skill files by name through rex_skill, so no agent reads a skill by a path that changes with each plugin version.
-// A file of the job's plan comes from the cache; any other comes from its source, and a library's file whose hash differs from its card is served marked changed.
+// A file of the job's plan comes from the cache; any other comes from its source in the one order of libraries, and a file whose hash differs from its card is served marked changed, or refused when its library is pinned.
 import type { EngineInterface, On, ToolCallResult } from 'claude-code'
 
 import type { RexBook, RexJob, RexSkillSource } from '../../types'
 import { cardHash } from '../assign/cards'
 import { fail, isOpen, readBook, recordSkillOpen } from '../book/index'
 import type { Parts, ToolEntry } from '../parts'
-import { cacheText } from './cache'
+import { bareHex, cacheText } from './cache'
 import { manifestEntry, plannedText } from './planned'
 import { nameProblem } from './resolve'
 import type { SkillPlaces } from './resolve'
-import { libraryFor, newestCard, readSource } from './sources'
-import type { SourceFile } from './sources'
+import { newestCard, pinnedText, readSource, shownHex, startWalk, walkOrder } from './sources'
+import type { Asked, SourceFile, Walk } from './sources'
 
 export { hashText, resolveSkill } from './resolve'
 
@@ -24,7 +24,7 @@ export const SKILL_TOOL: ToolEntry = {
     properties: {
       name: { type: 'string', description: 'The skill name, such as rex-code-tdd.' },
       file: { type: 'string', description: 'A .md file inside the skill; default SKILL.md.' },
-      library: { type: 'string', description: 'The library that rex_skill_search named for the skill; default super-rex.' },
+      library: { type: 'string', description: 'The library that rex_skill_search named for the skill; left out, the library of the skill in the searches of your job, else each library in order.' },
     },
   },
   isDeferred: false,
@@ -106,21 +106,33 @@ type Lookup = { readonly ok: true; readonly served: Served } | { readonly ok: fa
 /** What a call asks for: `asked` is the file as the caller spelled it, `file` the file inside the skill. */
 type Wanted = { readonly name: string; readonly asked: string; readonly file: string; readonly library: string | null }
 
-/** A file of the plan: the cached copy, else its source again; a source that now gives other text is served marked changed, and the plan stays as it is. */
-async function fromPlan($: EngineInterface, job: RexJob, places: SkillPlaces, wanted: Wanted): Promise<Lookup | null> {
+/** A changed file of a pinned library is refused, never served: `where` says which fingerprint it differs from. */
+async function pinnedChange($: EngineInterface, found: SourceFile, pin: string, where: string): Promise<Lookup> {
+  const library = found.library ?? found.from
+  await fail($, { kind: 'library-pinned', tool: 'rex_skill', library, pin, seen: `sha256:${found.hex}` })
+  return { ok: false, deny: `rex_skill: ${found.skill}/${found.file} of library ${library} changed after the ${where}; ${library} is pinned, so a changed file is not served: tell the person` }
+}
+
+/** A file of the plan: the cached copy, else its source again; a followed source that now gives other text is served marked changed, and the plan stays as it is. */
+async function fromPlan($: EngineInterface, job: RexJob, walk: Walk, wanted: Wanted): Promise<Lookup | null> {
   if (manifestEntry(job, wanted.name, wanted.file) === undefined) {
     return null
   }
-  const planned = await plannedText($, job, places, wanted.name, wanted.file)
+  const planned = await plannedText($, job, walk, wanted.name, wanted.file)
   switch (planned.kind) {
     case 'cached':
     case 'rebuilt': {
       const { entry } = planned
       return { ok: true, served: { skill: entry.skill, file: entry.file, source: entry.source, library: entry.library ?? null, hash: entry.hash, text: planned.text, isChanged: false, unanswered: null } }
     }
-    case 'changed':
-      await cacheServed($, job.repo, planned.found)
-      return { ok: true, served: servedOf(planned.found, true) }
+    case 'changed': {
+      const { found, entry } = planned
+      if (found.pin !== null) {
+        return pinnedChange($, found, found.pin, `plan, got sha256 ${found.hex} where the plan recorded ${bareHex(entry.hash)}`)
+      }
+      await cacheServed($, job.repo, found)
+      return { ok: true, served: servedOf(found, true) }
+    }
     case 'failed':
       return null
     default:
@@ -132,24 +144,41 @@ function assertNever(value: never): never {
   throw new Error(`unhandled planned file: ${JSON.stringify(value)}`)
 }
 
-/** A file from its source in the shared order; a library's file is compared with the newest card of the job. */
-async function fromSource($: EngineInterface, job: RexJob | undefined, places: SkillPlaces, wanted: Wanted): Promise<Lookup> {
+async function badList($: EngineInterface, problem: string): Promise<Lookup> {
+  await fail($, { kind: 'library-config-bad', tool: 'rex_skill', key: 'libraries', value: problem })
+  return { ok: false, deny: `rex_skill: ${problem}` }
+}
+
+/** A file from its source in the one order; it is compared with the newest card of the library that held it. */
+async function fromSource($: EngineInterface, job: RexJob | undefined, walk: Walk, wanted: Wanted): Promise<Lookup> {
   const { name, asked, file } = wanted
-  const library = await libraryFor($, job, name, wanted.library)
+  const order = await walkOrder($, walk)
+  if (!order.ok) {
+    return badList($, order.problem)
+  }
+  if (wanted.library !== null && !order.libraries.some(library => library.name === wanted.library)) {
+    await fail($, { kind: 'bad-argument', tool: 'rex_skill', argument: 'library', value: wanted.library })
+    return { ok: false, deny: `rex_skill: no library ${wanted.library}, got library ${wanted.library}; leave library out, or name super-rex` }
+  }
+  const from: Asked = wanted.library === null ? { searchedBy: job } : { library: wanted.library }
   // A listed skill has no library copy, so while the library does not answer it is still read from its folder; a file the job holds a fingerprint for is not.
-  const known = newestCard(job, name, library?.name ?? null)
+  const known = newestCard(job, name, wanted.library)
   const isExpected = (job !== undefined && manifestEntry(job, name, file) !== undefined) || (known !== undefined && cardHash(known.card, file) !== null)
-  const read = await readSource($, places, library, name, file, isExpected ? 'refuse' : 'ask-later-folders')
+  const read = await readSource($, walk, from, name, file, isExpected ? 'refuse' : 'ask-later-folders')
   const path = `${name}/${file}`
   switch (read.kind) {
     case 'found': {
-      const card = read.file.library === null ? undefined : newestCard(job, name, read.file.library)
+      const card = newestCard(job, name, read.file.from)
       const expected = card === undefined ? null : cardHash(card.card, file)
-      await cacheServed($, places.repo, read.file)
+      const isChanged = expected !== null && expected !== read.file.hex
+      if (card !== undefined && expected !== null && isChanged && read.file.pin !== null) {
+        return pinnedChange($, read.file, read.file.pin, `search, got sha256 ${read.file.hex} where search ${card.call} gave ${shownHex(read.file.from, expected)}`)
+      }
+      await cacheServed($, walk.places.repo, read.file)
       if (read.unanswered !== null) {
         await fail($, { kind: 'library-get-failed', tool: 'rex_skill', library: read.unanswered.library, skill: name, file, reason: read.unanswered.reason })
       }
-      return { ok: true, served: { ...servedOf(read.file, expected !== null && expected !== read.file.hex), unanswered: read.unanswered?.library ?? null } }
+      return { ok: true, served: { ...servedOf(read.file, isChanged), unanswered: read.unanswered?.library ?? null } }
     }
     case 'missing':
       return { ok: false, deny: missingText(name, asked, file, read.holds) }
@@ -165,6 +194,11 @@ async function fromSource($: EngineInterface, job: RexJob | undefined, places: S
     case 'no-answer':
       await fail($, { kind: 'library-get-failed', tool: 'rex_skill', library: read.library, skill: name, file, reason: read.reason })
       return { ok: false, deny: `rex_skill: library ${read.library} did not answer get for ${path}, got ${read.reason}; call rex_skill again` }
+    case 'pinned':
+      await fail($, { kind: 'library-pinned', tool: 'rex_skill', library: read.library, pin: read.pin, seen: read.seen })
+      return { ok: false, deny: `rex_skill: ${pinnedText(read, walk.places.repo)}` }
+    case 'bad-list':
+      return badList($, read.problem)
     default:
       return assertNever(read)
   }
@@ -182,13 +216,9 @@ async function serveSkill($: EngineInterface, event: { readonly agentId?: string
   const library = event['library'] === undefined ? null : textOf(event['library'], String(event['library']))
   const book = await readBook($)
   const job = jobOfCaller(book, event.agentId)
-  if (library !== null && (await libraryFor($, job, name, library)) === null) {
-    await fail($, { kind: 'bad-argument', tool: 'rex_skill', argument: 'library', value: library })
-    return { deny: `rex_skill: no library ${library}, got library ${library}; leave library out, or name super-rex` }
-  }
-  const places = await skillPlaces($, job)
+  const walk = startWalk(await skillPlaces($, job))
   const wanted: Wanted = { name, asked, file, library }
-  const looked = (job === undefined ? null : await fromPlan($, job, places, wanted)) ?? (await fromSource($, job, places, wanted))
+  const looked = (job === undefined ? null : await fromPlan($, job, walk, wanted)) ?? (await fromSource($, job, walk, wanted))
   if (!looked.ok) {
     return { deny: looked.deny }
   }

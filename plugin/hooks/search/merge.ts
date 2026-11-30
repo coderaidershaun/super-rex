@@ -1,5 +1,5 @@
 // Merges the pages that several libraries answered for one request into one page: tier, then library priority, then rank in the library, then name.
-// A skill that an earlier library or an earlier page showed is listed under dropped, an open_when target listed before is left out, and the places say where each library goes on, so no item is lost or shown twice.
+// A skill that an earlier library holds or an earlier page showed is listed under dropped, an open_when target listed before is left out, and the places say where each library goes on, so no item is lost or shown twice.
 import type { LibraryPlace, RequestPlaces } from './cursor'
 
 const TIERS = ['A', 'B', 'C'] as const
@@ -42,9 +42,17 @@ export type MergedPage = {
   readonly shownKeys: readonly string[]
 }
 
+/**
+ * Which libraries hold which skills beyond the pages of this request: `order`
+ * names every library of the search in priority order, and `held` gives for a
+ * library the skills it holds as files or by the names its head listed.
+ */
+export type Holders = { readonly order: readonly string[]; readonly held: ReadonlyMap<string, ReadonlySet<string>> }
+
 type Candidate = { readonly library: string; readonly priority: number; readonly rank: number; readonly item: Item; readonly skill: string; readonly tier: Tier | null }
 
-const SKILL_NAME = /^[a-z0-9][a-z0-9-]*$/
+/** A skill name as a search item gives one; an item with any other text in its place is dropped. */
+export const SKILL_NAME = /^[a-z0-9][a-z0-9-]*$/
 const SKILL_FILE = 'SKILL.md'
 
 function tierOf(value: unknown): Tier | null {
@@ -64,31 +72,48 @@ function inTierOrder(items: readonly Item[]): readonly Item[] {
   return items.map((item, index) => ({ item, index, tier: tierRank(tierOf(item['tier'])) })).sort((a, b) => a.tier - b.tier || a.index - b.index).map(one => one.item)
 }
 
-function candidatesOf(fetched: readonly Fetched[]): Candidate[] {
-  return fetched.flatMap((page, priority) =>
+/** The priority of a page's library: its place in the order of the search when one is given, else its place among the pages. */
+function priorityOf(library: string, index: number, holders: Holders | null): number {
+  const place = holders === null ? -1 : holders.order.indexOf(library)
+  return place === -1 ? index : place
+}
+
+function candidatesOf(fetched: readonly Fetched[], holders: Holders | null): Candidate[] {
+  return fetched.flatMap((page, index) =>
     inTierOrder(page.result.items)
       .slice(page.place.skip)
-      .map((item, index) => {
+      .map((item, rank) => {
         const skill = item['skill']
-        return { library: page.library, priority, rank: page.place.skip + index, item, skill: typeof skill === 'string' ? skill : '', tier: tierOf(item['tier']) }
+        return { library: page.library, priority: priorityOf(page.library, index, holders), rank: page.place.skip + rank, item, skill: typeof skill === 'string' ? skill : '', tier: tierOf(item['tier']) }
       }),
   )
+}
+
+/** The first library in priority order before the candidate's own that holds its skill: by an item of its answer, as a file, or by a name of its head; null when none does. */
+function earlierHolder(candidate: Candidate, all: readonly Candidate[], holders: Holders | null): string | null {
+  const answered = all.filter(other => other.skill === candidate.skill && other.priority < candidate.priority).sort((a, b) => a.priority - b.priority)[0]
+  const place = holders === null ? -1 : holders.order.findIndex((library, priority) => priority < candidate.priority && holders.held.get(library)?.has(candidate.skill) === true)
+  const byName = holders?.order[place]
+  if (byName !== undefined && (answered === undefined || place < answered.priority)) {
+    return byName
+  }
+  return answered?.library ?? null
 }
 
 function order(a: Candidate, b: Candidate): number {
   return tierRank(a.tier) - tierRank(b.tier) || a.priority - b.priority || a.rank - b.rank || (a.skill < b.skill ? -1 : a.skill > b.skill ? 1 : 0)
 }
 
-/** Why a candidate is not shown, or null when it is: an item not in the form of a search item, a skill an earlier page showed, or a skill an earlier library also answers. */
-function dropReason(candidate: Candidate, all: readonly Candidate[], earlierPages: ReadonlySet<string>): string | null {
+/** Why a candidate is not shown, or null when it is: an item not in the form of a search item, a skill an earlier page showed, or a skill an earlier library holds. */
+function dropReason(candidate: Candidate, all: readonly Candidate[], earlierPages: ReadonlySet<string>, holders: Holders | null): string | null {
   if (candidate.tier === null || !SKILL_NAME.test(candidate.skill)) {
     return 'the library answered an item with no skill name or no tier A, B or C'
   }
   if (earlierPages.has(skillKey(candidate.skill))) {
     return `shadowed: ${candidate.skill} was shown on an earlier page`
   }
-  const earlier = all.find(other => other.skill === candidate.skill && other.priority < candidate.priority)
-  return earlier === undefined ? null : `shadowed by ${candidate.skill} of library ${earlier.library}, which comes first`
+  const earlier = earlierHolder(candidate, all, holders)
+  return earlier === null ? null : `shadowed by ${candidate.skill} of library ${earlier}, which comes first`
 }
 
 function skillKey(skill: string): string {
@@ -186,17 +211,18 @@ function nextPlace(page: Fetched, consumed: number): LibraryPlace | null {
 /**
  * The page of at most `limit` items. Each library's items come in its tier
  * order, so what this page consumed of each library is a prefix of that order.
- * `earlierPages` holds the keys that the earlier pages of the same search showed.
+ * `earlierPages` holds the keys that the earlier pages of the same search showed,
+ * and `holders` what each library of the search holds beyond these pages.
  */
-export function mergePage(fetched: readonly Fetched[], limit: number, earlierPages: ReadonlySet<string> = new Set()): MergedPage {
-  const candidates = candidatesOf(fetched).sort(order)
+export function mergePage(fetched: readonly Fetched[], limit: number, earlierPages: ReadonlySet<string> = new Set(), holders: Holders | null = null): MergedPage {
+  const candidates = candidatesOf(fetched, holders).sort(order)
   const shown: Shown[] = []
   const dropped: Dropped[] = []
   const consumed = new Map<string, number>()
   const listed = new Set(earlierPages)
   const shownKeys: string[] = []
   for (const candidate of candidates) {
-    const reason = dropReason(candidate, candidates, earlierPages)
+    const reason = dropReason(candidate, candidates, earlierPages, holders)
     if (reason === null && shown.length >= limit) {
       break
     }

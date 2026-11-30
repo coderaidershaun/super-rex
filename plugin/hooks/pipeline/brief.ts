@@ -10,6 +10,7 @@ import { skillEntry } from '../skills/fetch'
 import { resolveSkill, skillPlaces } from '../skills/index'
 import { plannedText } from '../skills/planned'
 import type { SkillPlaces } from '../skills/resolve'
+import { startWalk } from '../skills/sources'
 import { fixedManifests, PRE_PLAN_ROLES } from './manifests'
 import type { ManifestEntry } from './manifests'
 import { PROMPTING_SKILL, taskOf } from './parts'
@@ -50,8 +51,9 @@ export type BriefFiles = { readonly ok: true; readonly files: readonly BriefFile
 /** Each file in full of a plan task, from the cache; the first one that cannot be had refuses the brief. */
 async function planTaskFiles($: EngineInterface, job: RexJob, places: SkillPlaces, task: RexTask): Promise<BriefFiles> {
   const files: BriefFile[] = []
+  const walk = startWalk(places)
   for (const named of task.skills.map(skillEntry)) {
-    const planned = await plannedText($, job, places, named.skill, named.file)
+    const planned = await plannedText($, job, walk, named.skill, named.file)
     if (planned.kind === 'cached' || planned.kind === 'rebuilt') {
       const { entry } = planned
       files.push({ skill: entry.skill, file: entry.file, source: entry.source, hash: entry.hash, text: planned.text, library: entry.library ?? null })

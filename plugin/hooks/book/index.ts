@@ -64,7 +64,7 @@ export { mainTree } from './runs'
 export type { EndInput, SkillOpen, StartRunInput, StepInput } from './runs'
 export { MAIN_MASTER } from './trees'
 export type { TreeInput, TreeLimits } from './trees'
-export { pluginVersion } from './config'
+export { libraryConfigFailure, pluginVersion } from './config'
 export { limitIgnoredLine, MAX_LIMIT_USD, readPersonWords } from './words'
 
 export function register(on: On, _parts: Parts): void {

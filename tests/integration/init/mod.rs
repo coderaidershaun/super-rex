@@ -2,6 +2,7 @@
 
 #[cfg(unix)]
 mod broken_pipe;
+mod config_keys;
 mod install;
 #[cfg(unix)]
 mod links;

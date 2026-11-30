@@ -140,10 +140,26 @@ export type RexDelivery = {
   readonly note: string | null
 }
 
-/** One skill library the mod searches, in priority order: `name` is what its `head` answers as `library`, `server` what `$.mcp.call` takes. */
+/** How the mod reaches a library: an MCP server by the name /mcp lists it under, a `rex skills serve` command it runs once for each call, or a folder it serves the same way and whose files it reads itself. */
+export type RexLibraryReach =
+  | { readonly kind: 'server'; readonly server: string }
+  /** `cwd` is the folder the command runs in, the repo whose config names it, so a relative `--library` path is read from that repo; absent, the session's root. */
+  | { readonly kind: 'command'; readonly argv: readonly string[]; readonly cwd?: string }
+  | { readonly kind: 'folder'; readonly dir: string }
+
+/** Where a library sits in the one order: the repo's `.rex/skills`, the job worktree's, the plugin library, the plugin's listed skills, an outside library of the config, the repo's `.claude/skills`, the person's own. */
+export type RexLibraryPlace = 'main' | 'worktree' | 'house' | 'listed' | 'outside' | 'project' | 'user'
+
+/** One skill library, in the one order: `name` is the name every answer and record uses; `server` is what the record keeps of where it is: the MCP server name, `command: <argv joined by spaces>`, or `folder: <absolute path>`. */
 export type RexLibrary = {
   readonly name: string
   readonly server: string
+  /** Absent: the MCP server named `server`, the form of a library list before outside libraries could be configured. */
+  readonly reach?: RexLibraryReach
+  /** Absent: `house` for super-rex, else `outside`. */
+  readonly place?: RexLibraryPlace
+  /** The version a person pinned; absent or null: the library is followed. */
+  readonly pin?: string | null
 }
 
 /** A sibling file on a card, as the library listed it under `files`. */
@@ -198,6 +214,10 @@ export type RexJobLibrary = {
   readonly version: string | null
   readonly stale: boolean
   readonly reason: string | null
+  /** The pin of the config when the job opened; absent or null: followed. Only the book keeps it: the `job.library` event does not carry it. */
+  readonly pin?: string | null
+  /** The folders the library left out because they hold no SKILL.md, as its `head` named them. Only the book keeps them. */
+  readonly skipped?: readonly string[]
 }
 
 export type RexJob = {
@@ -436,7 +456,7 @@ declare module 'claude-code' {
   interface PluginState {
     'super-rex': {
       book: Shaped<RexBook>
-      /** Only a test writes it, to search more libraries than the plugin's own; the mod never writes it. */
+      /** Only a test writes it, in place of the plugin library and the libraries of the config, each entry with or without `reach`, `place` and `pin`; the mod never writes it. */
       libraries: readonly RexLibrary[]
       view: string
       at: string

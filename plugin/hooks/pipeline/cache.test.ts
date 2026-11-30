@@ -1,11 +1,12 @@
 // Proves that each brief after the plan is built from the skill cache: with every library call failing, with a language file on a language match, and with a lost cache file built again or the spawn denied.
+// A plan from before the record of version 2 is built again too, for a listed skill even while the library does not answer.
 import { expect, test } from 'claude-code/testing'
 
 import type { RexBook } from '../../types'
 import { planJobIn } from '../book/jobs'
 import { CONFIG_ON, ROOT, spawnInput, START_MS, world } from '../book/kit'
 import { events } from '../search/search-kit'
-import { AMEND_CALL, assignFiles, batchData, batchPlan, cache, decidedBook, FOLDER_TREE, fullCache, getsOf, hexOf, LIBRARY_TEXTS, library, PLAN, PLAN_CALL, processes } from '../skills/use-kit'
+import { AMEND_CALL, assignFiles, batchData, batchPlan, cache, decidedBook, FOLDER_TREE, folderReads, fullCache, getsOf, hexOf, LIBRARY_TEXTS, library, PLAN, PLAN_CALL, processes } from '../skills/use-kit'
 import { files, JOB } from '../tools/act-kit'
 import { AUTHOR, SKILL_FILES, spawnsKept } from './assembly.fixture'
 
@@ -153,4 +154,27 @@ test('a brief of a plan recorded before record 2 is built from the library and c
   expect(getsOf(session.mcpCalls)).toEqual(['rex-code-essentials/SKILL.md', 'rex-code-tdd/SKILL.md', 'rex-code-tdd/rust.md'])
   expect(skillsBlockOf(started[0]?.prompt)).toBe(SKILLS_BLOCK.replace('\n- house-style: you name a public type', ''))
   expect([held.has('3f38987cb8f96c76cefa6a8b70fe667ce5f2b47753406ea6f0da0d8c116bcc7b'), held.has(TDD_HEX), held.has('3b9593cf8c114c136db7f70231a08341bc7daa6dde69ccd3e147e60d8613a12e')]).toEqual([true, true, true])
+})
+
+test('a brief of a plan recorded before record 2 is built for a listed skill in full while the library does not answer', async ($, on) => {
+  const text = FOLDER_TREE['plugin:skills/rex-pr-review/SKILL.md'] ?? ''
+  const hex = await hexOf(text)
+  const plan = batchPlan(18)
+  const old = { ...plan, tasks: plan.tasks.map(task => ({ ...task, skills: ['rex-pr-review'], openWhen: [] })), manifest: [{ skill: 'rex-pr-review', file: 'SKILL.md', hash: `sha256:${hex}`, source: 'plugin' as const }] }
+  const reads = folderReads(on)
+  const held = cache(on)
+  files(on, { ...FOLDER_TREE, ...SKILL_FILES })
+  const started = spawnsKept(on)
+  const house = library()
+  house.refuseAll(true)
+  const session = world(on, { seed: planJobIn(decidedBook(), JOB, old, START_MS), mcpAnswer: house.answer })
+  await $.session.start(START)
+
+  const spawned = await $.agent.spawn(spawnInput({ description: 'engineer', subagentType: GRID, prompt: AUTHOR }))
+
+  expect(spawned.deny).toBeUndefined()
+  expect(session.mcpCalls.map(call => `${call.server} ${call.tool} ${String(call.args['skill'])}/${String(call.args['file'])}`)).toEqual(['plugin:super-rex:library get rex-pr-review/SKILL.md'])
+  expect(reads.filter(path => path.includes('rex-pr-review')).map(path => path.slice(path.lastIndexOf('/skills/')))).toEqual(['/skills/rex-pr-review/SKILL.md'])
+  expect(skillsBlockOf(started[0]?.prompt)).toBe(`<skills>\n<skill name="rex-pr-review" source="plugin" hash="sha256:${hex}">\n${text}\n</skill>\n</skills>`)
+  expect(held.has(hex)).toBe(true)
 })

@@ -1,13 +1,13 @@
-// Gets each file that a plan names once, checks its fingerprint and writes it to the cache, so a plan records only files that every later brief can be built from.
+// Gets each file that a plan names once by the one order of libraries, checks its fingerprint and writes it to the cache, so a plan records only files that every later brief can be built from.
 import type { EngineInterface } from 'claude-code'
 
-import type { RexJob, RexSkillFile, RexTask } from '../../types'
+import type { RexJob, RexLibrary, RexSkillFile, RexTask } from '../../types'
 import { cardHash } from '../assign/cards'
 import type { RexFailure } from '../book/failure'
 import { bareHex, cachedText, cacheFolder, cacheText } from './cache'
 import type { SkillPlaces } from './resolve'
-import { hasRepoCopy, libraryFor, newestCard, readSource } from './sources'
-import type { SourceFile } from './sources'
+import { isFolderLibrary, isHeldBefore, newestCard, pinnedText, readSource, shownHex, startWalk, walkOrder } from './sources'
+import type { SourceFile, Walk } from './sources'
 
 const TOOL = 'rex_job_plan'
 
@@ -33,9 +33,10 @@ export type PlanFiles =
   | { readonly ok: true; readonly manifest: readonly RexSkillFile[]; readonly fetched: number; readonly cached: number; readonly fromFolder: number }
   | { readonly ok: false; readonly refused: string; readonly failure: RexFailure }
 
-type One = { readonly ok: true; readonly entry: RexSkillFile; readonly how: 'fetched' | 'cached' | 'from-folder' } | { readonly ok: false; readonly refused: string; readonly failure: RexFailure }
+type Refused = { readonly ok: false; readonly refused: string; readonly failure: RexFailure }
+type One = { readonly ok: true; readonly entry: RexSkillFile; readonly how: 'fetched' | 'cached' | 'from-folder' } | Refused
 
-function refusal(text: string, failure: RexFailure): One {
+function refusal(text: string, failure: RexFailure): Refused {
   return { ok: false, refused: `${TOOL}: ${text}`, failure }
 }
 
@@ -44,16 +45,18 @@ function entryOf(file: SourceFile): RexSkillFile {
 }
 
 /**
- * The expected fingerprint of a library's file: its card's, from the newest
- * search; a card describes the library's file, so a folder's copy has none.
- * A file that the plan holds already but the cache lost is checked the same
- * way, and the refusal then names the hash the plan recorded.
+ * The expected fingerprint of a file: the one its card gives, from the newest
+ * search of the library that held it. A card describes its own library's
+ * file, so a fork in a folder is never checked against the card of the
+ * library skill it replaces. A file that the plan holds already but the cache
+ * lost is checked the same way, and the refusal then names the hash the plan
+ * recorded.
  */
 function fingerprintProblem(job: RexJob, named: NamedFile, found: SourceFile, recorded: RexSkillFile | undefined): One | null {
-  const library = found.library
-  const card = library === null ? undefined : newestCard(job, named.skill, library)
+  const library = found.from
+  const card = newestCard(job, named.skill, library)
   const expected = card === undefined ? null : cardHash(card.card, named.file)
-  if (library === null || card === undefined || expected === null || expected === found.hex) {
+  if (card === undefined || expected === null || expected === found.hex) {
     return null
   }
   const path = `${named.skill}/${named.file}`
@@ -65,34 +68,49 @@ function fingerprintProblem(job: RexJob, named: NamedFile, found: SourceFile, re
     )
   }
   return refusal(
-    `${path} of library ${library} changed after the search, got sha256 ${found.hex} where search ${card.call} gave ${expected}; search again for task ${named.task}, then call rex_assign and rex_job_plan again`,
+    `${path} of library ${library} changed after the search, got sha256 ${found.hex} where search ${card.call} gave ${shownHex(library, expected)}; search again for task ${named.task}, then call rex_assign and rex_job_plan again`,
     failure,
   )
 }
 
-/** A file the cache holds under a fingerprint the job knows already: the manifest's, else the card's when no `.rex/skills` copy comes before the library. */
-async function fromCache($: EngineInterface, job: RexJob, places: SkillPlaces, named: NamedFile, recorded: RexSkillFile | undefined): Promise<RexSkillFile | null> {
+/**
+ * A file the cache holds under a fingerprint the job knows already: the
+ * manifest's, else the card's when no earlier place shadows the card's
+ * library for it. A card of a local folder is never served from the cache:
+ * the folder is read, so the plan holds the file as it is now.
+ */
+async function fromCache($: EngineInterface, job: RexJob, walk: Walk, libraries: readonly RexLibrary[], named: NamedFile, recorded: RexSkillFile | undefined): Promise<RexSkillFile | null> {
   if (recorded !== undefined) {
     return (await cachedText($, job.repo, bareHex(recorded.hash))) === null ? null : { ...recorded, library: recorded.library ?? null }
   }
   const card = newestCard(job, named.skill)
   const hex = card === undefined ? null : cardHash(card.card, named.file)
-  if (card === undefined || hex === null || (await hasRepoCopy($, places, named.skill, named.file)) || (await cachedText($, job.repo, hex)) === null) {
+  if (card === undefined || hex === null || isFolderLibrary(libraries, card.card.library)) {
+    return null
+  }
+  if ((await isHeldBefore($, libraries, walk.places.pluginRoot, card.card.library, named.skill, named.file)) || (await cachedText($, job.repo, hex)) === null) {
     return null
   }
   return { skill: named.skill, file: named.file, hash: `sha256:${hex}`, source: 'plugin', library: card.card.library }
 }
 
-async function oneFile($: EngineInterface, job: RexJob, places: SkillPlaces, named: NamedFile): Promise<One> {
+function badList(problem: string): Refused {
+  return refusal(problem, { kind: 'library-config-bad', tool: TOOL, key: 'libraries', value: problem })
+}
+
+async function oneFile($: EngineInterface, job: RexJob, walk: Walk, libraries: readonly RexLibrary[], named: NamedFile): Promise<One> {
   const recorded = job.plan?.manifest.find(file => file.skill === named.skill && file.file === named.file)
-  const cached = await fromCache($, job, places, named, recorded)
+  const cached = await fromCache($, job, walk, libraries, named, recorded)
   if (cached !== null) {
     return { ok: true, entry: cached, how: 'cached' }
   }
   const path = `${named.skill}/${named.file}`
-  const library = await libraryFor($, job, named.skill, null)
-  const read = await readSource($, places, library, named.skill, named.file)
+  const read = await readSource($, walk, { searchedBy: job }, named.skill, named.file)
   switch (read.kind) {
+    case 'bad-list':
+      return badList(read.problem)
+    case 'pinned':
+      return refusal(pinnedText(read, job.repo), { kind: 'library-pinned', tool: TOOL, library: read.library, pin: read.pin, seen: read.seen })
     case 'missing':
     case 'outside':
       return refusal(`no skill ${named.skill} holds ${named.file}, got ${path}; name a skill that rex_skill_search returned, or one of .rex/skills, plugin/skills or .claude/skills`, {
@@ -153,10 +171,15 @@ function assertNever(value: never): never {
  * fingerprint.
  */
 export async function fetchPlanFiles($: EngineInterface, job: RexJob, places: SkillPlaces, named: readonly NamedFile[]): Promise<PlanFiles> {
+  const walk = startWalk(places)
+  const order = await walkOrder($, walk)
+  if (!order.ok) {
+    return badList(order.problem)
+  }
   const manifest: RexSkillFile[] = []
   const counts = { fetched: 0, cached: 0, 'from-folder': 0 }
   for (const one of named) {
-    const got = await oneFile($, job, places, one)
+    const got = await oneFile($, job, walk, order.libraries, one)
     if (!got.ok) {
       return got
     }

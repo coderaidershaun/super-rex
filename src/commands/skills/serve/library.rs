@@ -139,6 +139,17 @@ impl Libraries {
         Ok(places)
     }
 
+    /// Each folder directly in a library folder that has a skill's name but
+    /// holds no `SKILL.md`, so no tool serves it: in priority order, then by
+    /// name.
+    pub(super) fn skipped_folders(&self) -> io::Result<Vec<PathBuf>> {
+        let mut folders = Vec::new();
+        for library in &self.list {
+            folders.extend(library.skipped_folders()?);
+        }
+        Ok(folders)
+    }
+
     /// Every served file as `(<skill>/<file>, file sha256)`, sorted by path:
     /// the files of the first library that has each skill.
     pub(super) fn served_files(&self) -> io::Result<Vec<(String, String)>> {
@@ -222,6 +233,23 @@ impl Library {
         }
     }
 
+    /// The embedded library has none: it is built from skill folders only.
+    fn skipped_folders(&self) -> io::Result<Vec<PathBuf>> {
+        let Library::Folder(root) = self else {
+            return Ok(Vec::new());
+        };
+        let mut folders = Vec::new();
+        for entry in fs::read_dir(root)? {
+            let name = entry?.file_name().to_string_lossy().into_owned();
+            let folder = root.join(&name);
+            if is_skill_name(&name) && is_real_folder(&folder) && !has_real_skill_file(&folder) {
+                folders.push(folder);
+            }
+        }
+        folders.sort();
+        Ok(folders)
+    }
+
     fn has_skill(&self, skill: &str) -> bool {
         match self {
             Library::Embedded => embedded_files().any(|(s, f, _)| s == skill && f == "SKILL.md"),
@@ -275,10 +303,15 @@ impl Library {
 
 /// A real folder (not a symbolic link) that holds a real `SKILL.md`.
 fn is_skill_folder(folder: &Path) -> bool {
-    let is_real_folder = fs::symlink_metadata(folder).is_ok_and(|meta| meta.is_dir());
-    let has_real_skill_file =
-        fs::symlink_metadata(folder.join("SKILL.md")).is_ok_and(|meta| meta.is_file());
-    is_real_folder && has_real_skill_file
+    is_real_folder(folder) && has_real_skill_file(folder)
+}
+
+fn is_real_folder(folder: &Path) -> bool {
+    fs::symlink_metadata(folder).is_ok_and(|meta| meta.is_dir())
+}
+
+fn has_real_skill_file(folder: &Path) -> bool {
+    fs::symlink_metadata(folder.join("SKILL.md")).is_ok_and(|meta| meta.is_file())
 }
 
 /// The served set of one skill folder: every real file below it, as a path

@@ -1,12 +1,13 @@
-// Test support for rex_skill_search: a fixture repo, the recorded answers of the real library server, a small library that pages by its own cursor, and the events the mod queued.
+// Test support for rex_skill_search: a fixture repo, the recorded answers of the real library server, a small library that pages by its own cursor, local folders that exist, a made-up run of rex skills serve, and the events the mod queued.
 import type { On } from 'claude-code'
 
 import type { RexBook, RexLibrary } from '../../types'
 import { startRunIn } from '../book/runs'
 import { LIBRARY_SERVER, mcpText, ROOT, START_MS } from '../book/kit'
-import type { McpAnswer, McpCall, World } from '../book/kit'
+import type { McpAnswer, McpCall, ProcessAnswer, ProcessCall, World } from '../book/kit'
 import { ok, seededBook } from '../tools/act-kit'
 import type { Scripted } from '../tools/act-kit'
+import type { Exchange } from './library-kit'
 import { RECORDED_CALLS } from './server.fixture'
 
 /** The tracked files of a Rust repo with a workspace crate and a web folder, as `git ls-files -z` lists them. */
@@ -163,4 +164,43 @@ export function answerOf(result: { readonly result?: unknown; readonly deny?: un
 /** One field of a parsed JSON value, by a path of keys and indexes. */
 export function at(value: unknown, ...path: readonly (string | number)[]): unknown {
   return path.reduce<unknown>((inner, key) => (typeof inner === 'object' && inner !== null ? Reflect.get(inner, key) : undefined), value)
+}
+
+/** Makes each of `dirs` a folder that exists, so the mod searches it as a local library. Register it before `files` and `world`. */
+export function existingFolders(on: On, dirs: readonly string[]): void {
+  const escaped = dirs.map(dir => dir.replace(/[.*+?^${}()|[\]\\]/g, '\\$&'))
+  on('fs.exists', { path: new RegExp(`^(?:${escaped.join('|')})$`) }, () => ({ value: true }))
+}
+
+export type FakeHead = { readonly version?: string; readonly names?: readonly string[]; readonly skipped?: readonly string[] }
+
+/** An exchange of a library that answers `head` and one `search` of request T1 with `items`, in the lines of the real server, for `stdioAnswer`. */
+export function fakeExchange(name: string, items: readonly FakeItem[], head: FakeHead = {}): Exchange {
+  const version = head.version ?? `sha256:${name}`
+  const request = (id: number, tool: string): string => JSON.stringify({ jsonrpc: '2.0', id, method: 'tools/call', params: { name: tool, arguments: {} } })
+  const answer = (id: number, value: unknown): string => JSON.stringify({ jsonrpc: '2.0', id, result: mcpText(JSON.stringify(value)) })
+  const cards = items.map(item => ({ skill: item.skill, library: name, slot: 'rule', tier: item.tier, why: `rule: ${item.skill}`, card: item.card ?? `The card of ${item.skill}.`, sha256: `${item.skill}-hash` }))
+  const headAnswer = { protocol: 'skills/1', library: name, version, skills: items.length, vocabulary: null, ...(head.names === undefined ? {} : { names: head.names }), ...(head.skipped === undefined ? {} : { skipped: head.skipped }) }
+  const searchAnswer = { index_version: version, results: [{ request: 'T1', items: cards, more: 0, cursor: null, gaps: [], unrecognised: [], dropped: [] }] }
+  return { name, folder: '', argv: [], stdin: [request(2, 'head'), request(3, 'search')], stdout: [answer(2, headAnswer), answer(3, searchAnswer)] }
+}
+
+/** True for a run of `rex skills serve`, which the mod makes once for each use of a library it reaches by a command. */
+export function isServe(call: ProcessCall): boolean {
+  return call.argv[0] === 'rex' && call.argv[1] === 'skills' && call.argv[2] === 'serve'
+}
+
+/** Answers each run of `rex skills serve` from `serve`, and every other process call from `rest`. */
+export function serving(serve: (call: ProcessCall) => ProcessAnswer, rest: (call: ProcessCall) => ProcessAnswer): (call: ProcessCall) => ProcessAnswer {
+  return call => (isServe(call) ? serve(call) : rest(call))
+}
+
+/** The tool calls a run of `rex skills serve` got on stdin, as `[tool, arguments]`, in order. */
+export function servedCalls(call: ProcessCall): readonly (readonly [unknown, unknown])[] {
+  return (call.stdin ?? '')
+    .split('\n')
+    .filter(line => line !== '')
+    .map((line): unknown => JSON.parse(line))
+    .filter(line => at(line, 'method') === 'tools/call')
+    .map(line => [at(line, 'params', 'name'), at(line, 'params', 'arguments')] as const)
 }

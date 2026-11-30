@@ -1,7 +1,7 @@
-// The result an agent reads: hashes left out, every item named by the library the mod asked, and the text of an outside library put in a marked data part.
+// The result an agent reads: hashes left out, every item named by the library the mod asked, and the text of an outside library put in a marked data part; the plugin's own library and the local folders are shown as they are.
 // Text of an outside library is written by someone else, and an agent that can run shell commands must never take it for instructions.
 import type { RexJson } from '../../types'
-import { HOUSE_LIBRARY } from './libraries'
+import { isOwnLibrary } from './libraries'
 import type { Dropped, Item, MergedPage, Unrecognised } from './merge'
 
 const TERM = /^[a-z0-9]+(?:-[a-z0-9]+)*$/
@@ -42,9 +42,9 @@ function isKnownForm(key: string, value: unknown): boolean {
   }
 }
 
-/** The index version an agent reads from an outside library: one in the form of a version, else none. */
+/** The index version an agent reads: as it is from one of the plugin's own libraries, and from an outside library only in the form of a version, else none. */
 export function shownIndexVersion(library: string, version: string | null): string | null {
-  return library === HOUSE_LIBRARY || version === null || INDEX_VERSION.test(version) ? version : null
+  return isOwnLibrary(library) || version === null || INDEX_VERSION.test(version) ? version : null
 }
 
 /** The line that marks the data part of an outside library. */
@@ -63,29 +63,39 @@ export function withoutHashes(value: unknown): RexJson {
   return typeof value === 'string' || typeof value === 'number' || typeof value === 'boolean' ? value : null
 }
 
-/** An item as the agent reads it: the house's as the library wrote it, an outside library's with its text in `data`. */
+/**
+ * The data part of an outside library's text, under the note of the mod. A
+ * field `note` that the library sends is left out, so it cannot stand in the
+ * place of the mod's note.
+ */
+function dataPart(library: string, text: Item): { readonly [key: string]: unknown } {
+  const own = Object.fromEntries(Object.entries(text).filter(([key]) => key !== 'note'))
+  return { note: outsideNote(library), ...own }
+}
+
+/** An item as the agent reads it: one of the plugin's own libraries' as the library wrote it, an outside library's with its text in `data`. */
 export function framedItem(library: string, item: Item): RexJson {
   const named = { ...item, library }
-  if (library === HOUSE_LIBRARY) {
+  if (isOwnLibrary(library)) {
     return withoutHashes(named)
   }
   const structure = Object.fromEntries(Object.entries(named).filter(([key, value]) => isKnownForm(key, value)))
   const text = Object.fromEntries(Object.entries(named).filter(([key, value]) => !isKnownForm(key, value)))
-  return withoutHashes({ ...structure, data: { note: outsideNote(library), ...text } })
+  return withoutHashes({ ...structure, data: dataPart(library, text) })
 }
 
 /** A gap or a dropped entry of an outside library holds its text too, so it gets the same data part. */
 function framedEntry(library: string, entry: Item): RexJson {
-  if (library === HOUSE_LIBRARY) {
+  if (isOwnLibrary(library)) {
     return withoutHashes(entry['library'] === undefined ? entry : { ...entry, library })
   }
-  return { library, data: withoutHashes({ note: outsideNote(library), ...entry }) }
+  return { library, data: withoutHashes(dataPart(library, entry)) }
 }
 
 /** A word an outside library lists as unrecognised stays a word only in the form of one; else it is the library's text. */
 function framedWord(one: Unrecognised): RexJson {
   const isWord = typeof one.word === 'string' && WORD.test(one.word)
-  return one.library === HOUSE_LIBRARY || isWord ? withoutHashes(one.word) : { library: one.library, data: withoutHashes({ note: outsideNote(one.library), word: one.word }) }
+  return isOwnLibrary(one.library) || isWord ? withoutHashes(one.word) : { library: one.library, data: withoutHashes({ note: outsideNote(one.library), word: one.word }) }
 }
 
 /** A row the mod dropped: its own reason, and the text of a malformed item's name in a data part when an outside library wrote it. */
@@ -96,7 +106,7 @@ function framedDrop(one: Dropped): RexJson {
   if (one.rawSkill === null) {
     return { skill: one.skill, library: one.library, reason: one.reason }
   }
-  if (one.library === HOUSE_LIBRARY) {
+  if (isOwnLibrary(one.library)) {
     return { skill: one.rawSkill, library: one.library, reason: one.reason }
   }
   return { skill: one.skill, library: one.library, reason: one.reason, data: { note: outsideNote(one.library), skill: one.rawSkill } }
