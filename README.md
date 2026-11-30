@@ -241,6 +241,101 @@ Start Claude Code in the main checkout and give it a request with `/super-rex:or
 10. **Delivers** each changed repo with the steps of `rex-deliver`: one squash commit on the job branch, then `rex_merge` if a merge was agreed (a push to `origin`, or in a repo with no `origin` a fast-forward of your local base branch, so the files appear in your main checkout), else a pull request or a kept branch. The builder deletes no branch and removes no worktree of the job repo.
 11. **Closes** the job with `rex_job_close`. The mod then removes the job's worktrees and each of its branches whose work is on the base, here and on `origin`, and keeps the rest with a reason (see "Delivery"). The builder tells you the result in a few lines: what was done, and for each repo whether it was merged, left as an open pull request, kept locally, or blocked, with what you must do, and each worktree or branch the mod kept.
 
+The same steps as a sequence diagram. The numbers in the notes are the steps above.
+
+```mermaid
+sequenceDiagram
+    autonumber
+    actor You
+    participant B as Builder (main session)
+    participant M as Mod
+    participant D as Decision agent
+    participant C as Challenger
+    participant L as Skill libraries
+    participant R as rex and the store
+    participant W as Leads and workers
+    participant G as Git and origin
+
+    You->>B: /super-rex:orchestration-builder request
+    Note over B,M: Steps 1 to 3: check the mod, classify, open the job
+    B->>M: rex_job_open (type, size, consequence, languages)
+    M->>G: fetch the base
+    M->>R: record the job as created
+    M->>G: make the job branch and its worktree
+    M->>L: head of each library
+    L-->>M: version
+    M-->>B: job ID, places, spend limit, library lines
+
+    Note over You,M: Step 4: agree on the merge
+    opt the request does not say
+        B->>You: Merge this job to main when its checks pass?
+        You-->>B: Yes, merge or No, keep the branch
+        Note over M: the mod records the answer from the dialog
+    end
+
+    Note over B,R: Step 5: recall
+    B->>M: rex_recall
+    M->>R: rex recall
+    R-->>M: lessons and orchestrators of similar jobs
+    M-->>B: the same lines
+
+    Note over B,L: Step 6: the decision, stage 1 to stage 3
+    B->>D: start on the grid agent that rex oms picks
+    D->>M: rex_skill_search (one request form for each task)
+    M->>L: search (forms, plus the repo's files and dependencies)
+    L-->>M: up to 10 skills for each form, each with tier A, B or C
+    M->>R: record the forms and the candidates
+    M-->>D: candidates with tier, reason and search card
+    D->>M: rex_assign (choices: in full, open-when or out, and add)
+    M-->>D: skills of each task, cap and where the cap comes from
+    D-->>B: decision: skills, tasks, orchestrator, role table
+
+    Note over B,C: Step 7: challenge the decision
+    B->>C: start a fresh agent that made no part of it
+    C->>M: rex_skill_search (its own forms, also for each role with no task)
+    M-->>C: candidates
+    C-->>B: findings
+    B->>D: path of the findings file
+    D-->>B: corrected decision
+
+    Note over B,R: Step 8: record the plan
+    B->>M: rex_job_plan (tasks, orchestrator, roles)
+    M->>R: rex oms for each role
+    R-->>M: grid agent of each role
+    M->>L: get each skill file in full and each open-when item
+    L-->>M: files
+    M->>M: check each SHA-256 against its search card, keep in .rex/cache/skills/
+    M->>R: record the plan and the skill manifest of each task
+    M-->>B: status=planned
+
+    Note over B,W: Step 9: run the orchestrator in the job's worktree
+    loop each task, in parallel where the plan allows
+        B->>W: Agent tool, with a brief of five sections
+        Note over M,W: the mod's hook adds the task's skills in full from the cache
+        opt the work reaches an open-when case
+            W->>M: rex_skill
+            M-->>W: the file, from the cache
+        end
+        W-->>B: report
+    end
+
+    Note over B,G: Step 10: deliver
+    alt a merge was agreed
+        B->>G: one squash commit on the job branch
+        B->>M: rex_merge
+        M->>G: push to origin, or fast-forward the local base
+    else no merge
+        B->>G: push the branch and open a pull request, or keep the branch
+    end
+
+    Note over B,G: Step 11: close
+    B->>M: rex_job_close
+    M->>R: record the close and its deliveries
+    M->>G: remove the worktrees and the merged branches, here and on origin
+    M-->>B: status, spend, what was kept
+    B-->>You: the result in a few lines
+```
+
 The session runs at your model and effort; every sub-agent runs on a grid agent that `rex oms` picks for its role. A small job can be one task and one worker.
 
 ### Plan first, then build
