@@ -1,6 +1,7 @@
 //! The mod's tools that the skill text names: each tool name, and each argument
 //! or result key the text names of a tool, is in the shared tools table, which
 //! a kit test of the plugin pins to the tools it registers and their answers.
+//! The result block of the skill assignment shows exactly the keys of `rex_assign`.
 
 use std::collections::{BTreeMap, BTreeSet};
 use std::fs;
@@ -227,4 +228,63 @@ fn a_wrong_tool_or_key_in_a_copy_of_a_skill_is_named_with_its_file_and_line() {
     ];
     expected.sort();
     assert_eq!(problems, expected);
+}
+
+/// The skill text that shows each answer line of `rex_assign`.
+const SKILL_ASSIGNMENT: &str = "plugin/skills/orchestration-builder/stages/1-skills/assign.md";
+
+/// The keys of the first code block after the heading `## Result` of the
+/// skill assignment: `cap` of `cap=<n>`.
+fn result_keys(text: &str) -> Vec<String> {
+    let after = text
+        .split_once("\n## Result\n")
+        .unwrap_or_else(|| panic!("{SKILL_ASSIGNMENT} has a section ## Result"))
+        .1;
+    let block = after
+        .split("```")
+        .nth(1)
+        .unwrap_or_else(|| panic!("## Result of {SKILL_ASSIGNMENT} has a code block"));
+    block
+        .lines()
+        .filter_map(|line| line.split_once('='))
+        .map(|(key, _)| key.to_owned())
+        .collect()
+}
+
+// The decision agent copies Skills and Open when from the lines this block
+// shows. A line that rex_assign no longer prints, such as the old questions=
+// line, sends it to wait for a line that never comes, and a line it does not
+// show is a placement it never copies.
+#[test]
+fn the_result_of_the_skill_assignment_shows_each_line_rex_assign_answers_and_no_other() {
+    let path = Path::new(SKILL_ASSIGNMENT);
+    let (_, text) = skill_text()
+        .into_iter()
+        .find(|(file, _)| file == path)
+        .unwrap_or_else(|| panic!("the plugin ships {SKILL_ASSIGNMENT}"));
+    let shown = result_keys(&text);
+    let path = Path::new(env!("CARGO_MANIFEST_DIR")).join(TABLE);
+    let table: Value =
+        serde_json::from_str(&fs::read_to_string(&path).unwrap_or_else(|_| panic!("read {TABLE}")))
+            .unwrap_or_else(|_| panic!("{TABLE} is JSON"));
+    let answered: Vec<&str> = table["tools"]["rex_assign"]["keys"]
+        .as_array()
+        .unwrap_or_else(|| panic!("{TABLE} lists the keys of rex_assign"))
+        .iter()
+        .filter_map(Value::as_str)
+        .collect();
+
+    let not_answered: Vec<&String> = shown
+        .iter()
+        .filter(|key| !answered.iter().any(|listed| names_the_same(listed, key)))
+        .collect();
+    let not_shown: Vec<&&str> = answered
+        .iter()
+        .filter(|listed| !shown.iter().any(|key| names_the_same(listed, key)))
+        .collect();
+    assert!(
+        not_answered.is_empty() && not_shown.is_empty(),
+        "{SKILL_ASSIGNMENT}, ## Result: shows {not_answered:?}, which rex_assign does not answer, \
+         and leaves out {not_shown:?}, which it answers"
+    );
 }

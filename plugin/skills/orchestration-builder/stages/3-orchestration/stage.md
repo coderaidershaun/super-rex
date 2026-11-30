@@ -28,7 +28,7 @@ Select or build orchestrator skill that suits work breakdown. Give each role its
 - Preference: Duration, budget, or autonomy that user stated in request.
 - Skill list: Skills this job uses. Output of stage 1.
 - Gap skill: Skill for one language. It covers what Rust gives by default and that language does not.
-- Assignment table: `orchestration-builder/stages/1-skills/assign.md`. Which skills each kind of work gets.
+- Skill assignment: `orchestration-builder/stages/1-skills/assign.md`. How each task gets its skills: request form, `rex_skill_search`, choices, cap, `rex_assign`.
 - Task: One outcome of job, with evidence that shows it is complete.
 - Work breakdown: Tasks of job, their dependencies, and groups that run in parallel. Output of stage 2.
 - Role: Named part in orchestrator skill. Example: `engineer`.

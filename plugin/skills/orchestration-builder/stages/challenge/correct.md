@@ -16,14 +16,15 @@ For each finding: open real files. Give one verdict.
 | `PARTIAL` | Correct part that is true. |
 | `REJECTED` | Change nothing. Keep evidence that disproves it. |
 
-- [ ] Recorded answer stays. Mod gives stored answer for each question that you answered before. Never call `rex_assign` to change answer.
-- [ ] Correction of skills: add row to `OVERRIDES` (`## Overrides` of `orchestration-builder/stages/1-skills/assign.md`). Then change skill list, `Skills` of each task in work breakdown, and skills of each role in role table.
-- [ ] New task in work breakdown: call `rex_assign` with all tasks. Answer only its new questions.
+- [ ] Recorded placement stays. Mod records each placement one time for each task, and refuses a `rex_assign` call that changes it. Never call `rex_assign` to change a placement.
+- [ ] Correction of skills: add row to `OVERRIDES` (`## Overrides` of `orchestration-builder/stages/1-skills/assign.md`). Builder gives it to `rex_job_plan` as override. Then change skill list, `Skills` of each task in work breakdown, and skills of each role in role table.
+- [ ] New task in work breakdown: fill its request form, call `rex_skill_search` for it, choose, and call `rex_assign` with all tasks + same choices + its row. Copy its result into work breakdown + `ASSIGN LINES`.
+- [ ] Correction of cap: IF task needs more skills in full than the cap (`cap=` line), THEN split it into passes (pass rule of `orchestration-builder/stages/2-work-breakdown/stage.md`). Each pass = new task, as above.
 - [ ] Finding that shows need of new skill: do not add skill. Put need under `REPORT`.
 - [ ] Correction of breakdown: change work breakdown.
 - [ ] Correction of roles: change role table. Run `rex oms` again for each role whose ratings changed.
 - [ ] Reused orchestrator skill: add no rule to it. Put correction in role table + briefs.
-- [ ] New skill: check passes: skill stays in skill list, mark `new`, with its path. Check fails: remove skill from skill list and from each task.
+- [ ] New skill: check passes: skill stays in skill list, mark `new`, with its path. Give it to each task that needs it with one row of `OVERRIDES` (item `skill`, OR `open_when.<skill>`). Check fails: remove skill from skill list and from each task.
 - [ ] Add section to work breakdown, so record holds check:
 
 ```

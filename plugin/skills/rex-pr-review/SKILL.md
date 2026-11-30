@@ -9,6 +9,16 @@ when_to_use: >
   review at the end".
 disable-model-invocation: false
 user-invocable: true
+metadata:
+  kind: method
+  category: review
+  claims:
+    activity: [review]
+  placement: full
+  intents:
+    - review a pull request that another agent wrote
+    - review a branch range before it merges
+    - give proven findings with a verdict of PASS or FIX
 ---
 
 # Pull Request Review

@@ -224,9 +224,9 @@ fn a_plain_description_is_not_shortened_by_yaml() {
     );
 }
 
-/// The assignment table: stage 1, stage 2, the challenger, `rex-rules` and
-/// `rex-feedback` all start from its rows.
-const ASSIGNMENT_TABLE: &str = "plugin/skills/orchestration-builder/stages/1-skills/assign.md";
+/// The skill assignment: stage 1, stage 2, stage 3 and the challenger fill
+/// their request forms, choose and call `rex_assign` as it says.
+const SKILL_ASSIGNMENT: &str = "plugin/skills/orchestration-builder/stages/1-skills/assign.md";
 
 /// The bundle path of a skill file as the skill text names it,
 /// `<skill>/<file>.md`: the file in whichever of `plugin/skills` and
@@ -245,15 +245,15 @@ fn backticked(text: &str) -> impl Iterator<Item = &str> {
     text.split('`').skip(1).step_by(2)
 }
 
-/// Each name in backticks in the assignment table that the bundle does not
+/// Each name in backticks in the skill assignment that the bundle does not
 /// hold: a skill `rex-<name>`, or a skill file `<skill>/<file>.md`. A gap
 /// skill (`rex-gap-<language>`) is written by a job, not bundled, and a name
 /// with a placeholder is a template.
-fn dead_names_in_assignment_table(bundle: &BTreeMap<PathBuf, String>) -> Vec<String> {
+fn dead_names_in_skill_assignment(bundle: &BTreeMap<PathBuf, String>) -> Vec<String> {
     let is_skill = |name: &str| bundle_path(bundle, &format!("{name}/SKILL.md")).is_some();
     let text = bundle
-        .get(Path::new(ASSIGNMENT_TABLE))
-        .unwrap_or_else(|| panic!("the bundle must hold {ASSIGNMENT_TABLE}"));
+        .get(Path::new(SKILL_ASSIGNMENT))
+        .unwrap_or_else(|| panic!("the bundle must hold {SKILL_ASSIGNMENT}"));
     backticked(text)
         .filter(|name| !name.contains(['<', ' ']))
         .filter(|name| {
@@ -263,7 +263,7 @@ fn dead_names_in_assignment_table(bundle: &BTreeMap<PathBuf, String>) -> Vec<Str
                 name.starts_with("rex-") && !name.starts_with("rex-gap-") && !is_skill(name)
             }
         })
-        .map(|name| format!("{ASSIGNMENT_TABLE}: `{name}` is not in the bundle"))
+        .map(|name| format!("{SKILL_ASSIGNMENT}: `{name}` is not in the bundle"))
         .collect()
 }
 
@@ -333,9 +333,9 @@ fn the_builder_skill_names_an_agent_by_its_agent_id_and_forbids_isolation_once()
     );
 }
 
-// The links, the assignment table and the section names are how one skill
-// sends an agent to another file. A name that is not there sends every task
-// that the row fits to a file it cannot read, and the agent goes on without it.
+// The links, the skill names of the skill assignment and the section names are
+// how one skill sends an agent to another file. A name that is not there sends
+// the agent to a file it cannot read, and the agent goes on without it.
 #[test]
 fn every_reference_to_a_file_in_the_bundle_resolves() {
     let (skills, known) = bundle_skills();
@@ -345,7 +345,7 @@ fn every_reference_to_a_file_in_the_bundle_resolves() {
         .collect();
 
     let mut findings = findings_of(&skills, &known, &[Rule::B3]);
-    findings.extend(dead_names_in_assignment_table(&bundle));
+    findings.extend(dead_names_in_skill_assignment(&bundle));
     findings.extend(dead_section_references(&bundle));
     assert!(
         findings.is_empty(),

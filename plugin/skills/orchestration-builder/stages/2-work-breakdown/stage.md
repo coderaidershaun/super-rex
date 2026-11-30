@@ -16,7 +16,9 @@ IF job has one outcome, THEN write one task and go to step 6.
 
 - Decision agent: Sub-agent of builder that does stages 1 to 3. Its brief gives input of each stage.
 - Skill list: Skills this job uses. Output of stage 1.
-- Assignment table: `orchestration-builder/stages/1-skills/assign.md`. One home of which skills each kind of work gets.
+- Skill assignment: `orchestration-builder/stages/1-skills/assign.md`. How each task gets its skills: request form, `rex_skill_search`, choices, cap, `rex_assign`.
+- Cap: most skills in full for one task. `cap=` line of `rex_assign` gives it.
+- Pass: one part of a task that its own agent does, after the pass before it, on the same work.
 - Task: One outcome of job, with evidence that shows it is complete.
 - Dependency: Task T2 uses output of task T1. Then T2 depends on T1.
 - Shared contract: Interface, data form, or decision that 2 or more tasks use.
@@ -42,12 +44,18 @@ Work can be code, research, documents, or other work. Task can change no file.
 - [ ] Keep decisions that are tightly coupled in one task.
 - [ ] Code work: fewer, larger tasks. One task builds one feature whole: code, tests, docs of feature.
 - [ ] Divide code work only where files + outcomes are independent. Each task = one more agent, and each agent builds its context from nothing.
+- [ ] Pass rule: divide a task into passes only IF cap forces it. Task needs more skills in full than the cap, in each step:
+  1. First make extra skills `Open when` items, each with its case. That costs nothing IF case never comes.
+  2. IF they are needed in each step, THEN divide task into passes. Each pass = one task, max the cap of skills in full. Example: pass 1 builds feature with `rex-code-essentials`, `rex-code-tdd`, `rex-code-failure-policy`. Pass 2 works on same code with `rex-code-essentials` + `rex-code-latency`.
+  3. `rex-code-essentials` goes to each pass that writes code. It takes one place of the cap each time.
+  4. Each pass depends on pass before it: later group, in sequence. Brief of later pass names what earlier pass made, and where.
+  5. Each pass = one more agent. It counts for max agents of job size (stage 3).
 - [ ] Evidence: tests, sources, reproducible observations, or explicit rubric.
-- [ ] Skills: for each task, from skill list: skills + sibling files of each row of assignment table that fits task, gap skill of each language that it writes, and other skills for its task. Add `<skill>/<file>.md` for each sibling file that task needs. To name sibling file of a skill in skill list: read table in `SKILL.md` of that skill that says when to read each file.
-- [ ] Divide them in two columns. Each skill read enters context of agent, and cache gives it again on each later call.
-  - `Skills` = read first: skill or file that agent uses in each step of task. Max 6. Code task: 4 skills of `## Each task that writes code` of assignment table + max 2.
+- [ ] Skills: `rex_assign` gives `Skills` + `Open when` of each task (`## Result` of `orchestration-builder/stages/1-skills/assign.md`). Copy them as written. Never add a skill by hand: change goes to `OVERRIDES`.
+- [ ] Two columns. Each skill read enters context of agent, and cache gives it again on each later call.
+  - `Skills` = read first: skill or file that agent uses in each step of task. Max the cap. Language files do not count.
   - `Open when` = each other skill or file, with case that sends agent there: `<skill or skill/file.md> (<case>)`. Comma between items. OR `—`. Agent opens it only IF work reaches that case.
-- [ ] IF row of assignment table fits only part of task (example: move only IF a file grows past 400 lines), THEN its skills go in `Open when`.
+- [ ] IF a skill fits only part of task (example: move only IF a file grows past 400 lines), THEN choose `open-when` for it, with that case.
 - [ ] IF job has one outcome, THEN write one task. Go to `## Output`.
 - [ ] Plan job: tasks = research + plan writing. Last 2 tasks: adversarial review of plan, then revision. Evidence of review task: verdict table.
 - [ ] Plan execution: start from task table of plan file. Change task only IF repo changed since plan.
@@ -98,13 +106,13 @@ Example:
 
 | Task | Outcome | Evidence | Depends on | Owns (files, state) | Group | Skills | Open when |
 | --- | --- | --- | --- | --- | --- | --- | --- |
-| T1 | Event contract stable | Contract tests pass | — | `events/` | 1 | `rex-code-ergonomics`, `rex-code-tests-contract-seams` | — |
-| T2 | Email notices sent | Email tests pass | T1 | `email/` | 2 | `rex-code-ergonomics`, `rex-code-tdd` | `rex-code-tdd/mocking.md` (test calls mail server) |
-| T3 | In-app notices shown | In-app tests pass | T1 | `inapp/` | 2 | `rex-code-ergonomics`, `rex-code-tdd` | `rex-code-folder-management` (file grows past 400 lines) |
+| T1 | Event contract stable | Contract tests pass | — | `events/` | 1 | `rex-code-essentials`, `rex-code-tests-contract-seams` | `rex-code-ergonomics` (you design a public API, names, types or signatures) |
+| T2 | Email notices sent | Email tests pass | T1 | `email/` | 2 | `rex-code-essentials`, `rex-code-tdd` | `rex-code-tdd/mocking.md` (test calls mail server) |
+| T3 | In-app notices shown | In-app tests pass | T1 | `inapp/` | 2 | `rex-code-essentials`, `rex-code-tdd` | `rex-code-folder-management` (file grows past 400 lines) |
 
 Integration owner, group 2: orchestrator. Evidence: delivery test of combined result passes.
 
 - [ ] Work breakdown is about this job only.
 - [ ] Builder records it with `rex_job_plan` and puts task detail in briefs.
 - [ ] It never goes into orchestrator skill.
-- [ ] This stage does not select method, roles, or models. Stage 3 does that. It can add skills to `Skills` or `Open when` of a task.
+- [ ] This stage does not select method, roles, or models. Stage 3 does that. It can add skills to `Skills` or `Open when` of a task, through `OVERRIDES`.

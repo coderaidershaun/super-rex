@@ -11,8 +11,10 @@ GENERAL test: remove names of this job from lesson (files, repo, feature, people
 | Cause | Home |
 | --- | --- |
 | `agent-skill` | That skill: file that holds the rule, `SKILL.md` or a sibling file. Repo skill or fork: in `.rex/skills/<name>/`. Shipped skill: make its fork first (`## Fork`). |
-| `agent-skill`, task did not get skill or sibling file that holds rule | `orchestration-builder/stages/1-skills/assign.md` (assignment table: skills + sibling files of each kind of work) |
-| `agent-skill`, table gave it, brief did not name it | `orchestration-builder/stages/2-work-breakdown/stage.md` (it gives skills of each task) |
+| `agent-skill`, search did not return skill or sibling file that task needed, or returned wrong one | `metadata` of that skill: `claims`, `scope`, `not_when`, `files`, `open_when`. Shipped skill: make its fork first (`## Fork`). |
+| `agent-skill`, each job of this repo must get a skill, or must not get it | Overlay `.rex/assign.json` (`## Overlay`) |
+| `agent-skill`, search returned it, decision agent filled form wrong or chose wrong | `orchestration-builder/stages/1-skills/assign.md` (request form + choices) |
+| `agent-skill`, `rex_assign` gave it, brief did not name it | `orchestration-builder/stages/2-work-breakdown/stage.md` (it copies skills of each task) |
 | `agent-orchestration` | Orchestrator file, or its lead skill, in `.rex/orchestrators/<name>/` |
 | `agent-model-effort`, check 3 | `orchestration-builder/stages/3-orchestration/stage.md`, only IF lesson is general |
 | `agent-model-effort`, checks 1, 2, 4 | No file |
@@ -52,3 +54,25 @@ Fork keeps the `metadata` map of its origin (header of `SKILL.md`). Rules of the
 - [ ] Fork passes `rex skills check .rex/skills/<name>`, as step 8 above says. Pass = `ok` line, exit 0. No rule finds a missing map: read the header, make sure `metadata` is there.
 
 - [ ] IF Git tracks `.rex/skills/<name>/` (`git check-ignore -q .rex/skills/<name>/SKILL.md` fails), THEN commit changed skill files only, on the branch that is checked out. IF that branch is main, THEN do not commit: tell user which files to commit.
+
+## Overlay
+
+Overlay = `.rex/assign.json` of `HOME_DIR`. It adds or removes a skill for each job of this repo. Only feedback edits it. `rex_assign` records each entry with source `override` and reason `overlay: <reason>`. Overlay wins over search.
+
+```json
+{
+  "format": 2,
+  "add": [
+    { "skill": "rex-code-spike", "placement": "open-when", "when": "you rest on an approach that is not proven", "for": "writes-code", "reason": "this repo spikes every unproven crate" }
+  ],
+  "remove": [
+    { "skill": "rex-mermaid-diagrams", "reason": "this repo draws no diagrams" }
+  ]
+}
+```
+
+- [ ] `add` item: `skill`, `placement` (`full` OR `open-when`), `when` (case, for `open-when`), `for` (`every-task`, `writes-code`, OR `role:<name>`), `reason`. `file` only with `open-when`.
+- [ ] `remove` item: `skill`, `reason`. It also removes each item that skill declares.
+- [ ] Keep `format` = 2. CAUTION: `rex_assign` refuses an overlay of format 1 (old form with `rows`), so no job of the repo can assign skills. IF you find format 1, THEN write it again in format 2, with same intent, OR remove the file. Tell user.
+- [ ] Skill in full counts for cap of each task (`cap=` line of `rex_assign`). Add in full only IF each task of `for` needs it in each step.
+- [ ] Edit it with Edit tool or Write tool. Then read it again: valid JSON, `format` 2. Commit it as for a skill file above.

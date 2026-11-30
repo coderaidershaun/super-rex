@@ -92,7 +92,7 @@ gh pr view "$PR" --json commits
 git -C "$REPO" log "$MAIN..$BRANCH"
 ```
 
-- [ ] Also read `decisions` (skills that assignment placed, with source + reason) and `questions` of record, IF they are there. Causes of mod in `rex-feedback/cause.md` read them.
+- [ ] Also read `decisions` (each skill placement, with source `rule`, `declared`, `keyword`, or `override`, + reason) and `questions` of record, IF they are there. Causes of mod in `rex-feedback/cause.md` read them.
 - [ ] IF a field is empty (mod not loaded, or run not recorded), THEN write it under EMPTY FIELDS. Do not guess. `skills_opened` = `[]` is a fact, not an empty field.
 - [ ] IF `incomplete` = `true`, THEN job history can miss facts. Write that under EMPTY FIELDS.
 

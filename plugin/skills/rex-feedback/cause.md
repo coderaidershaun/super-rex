@@ -18,8 +18,9 @@ Causes of mod. Record of job can prove or rule out each one. Each is a finer for
 
 | Cause of mod | `--cause` | When | Evidence |
 | --- | --- | --- | --- |
-| `assignment-rule-miss` | `agent-skill` | A row of assignment table was wrong: it gave wrong skill, or no row gave skill that task needed. | `decisions` with source `rule`, row of `orchestration-builder/stages/1-skills/assign.md`. |
-| `assignment-judgement-miss` | `agent-skill` | Decision agent answered a judgement question wrong. | `decisions` with source `decision-agent` + its reason. |
+| `assignment-rule-miss` | `agent-skill` | A rule gave wrong skill: tier A skill of search, or rule row of mod (gap skill). | `decisions` with source `rule` + its reason. |
+| `assignment-claim-miss` | `agent-skill` | Header of a skill claimed wrong terms, or no skill claimed what task needed, so search gave wrong skill or none. | `decisions` with source `declared` + its reason, and `metadata` of that skill. |
+| `assignment-judgement-miss` | `agent-skill` | Decision agent filled request form wrong, or chose wrong: left out a skill, wrong place, wrong yes or no. | `decisions` with source `keyword`, `declared`, or `override` + its reason. |
 | `rating-miss` | `agent-model-effort` | Rating of role was wrong. Check 3 of `## Model or effort`. | `roles[].inputs`. |
 | `brief-assembly` | `agent-orchestration` | Mod built brief wrong: part missing, or wrong tier text. | `brief` of run. |
 | `skill-not-attached` | `agent-skill` | Plan gave skill to task, and brief of run had no `<skills>` block with it. | `skills` of role, `brief` + `skills_opened` of run. |

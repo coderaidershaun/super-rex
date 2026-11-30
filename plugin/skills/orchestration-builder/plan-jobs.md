@@ -9,7 +9,8 @@ For person, planning has two stages. Run 1 = plan job: it writes plan file. Pers
 
 - [ ] Work type `research`. `MERGE` = `no`. No job branch, no delivery.
 - [ ] Plan file: `$HOME_DIR/.rex/plans/<JOB>/plan.md`. Roles write only plan file + scratch files.
-- [ ] Skill list: row `Plan job` of assignment table (`orchestration-builder/stages/1-skills/assign.md`), + skills that subject of plan needs.
+- [ ] Skill list: from search (`orchestration-builder/stages/1-skills/assign.md`). Form of plan writing task ticks `activity: design` + `artefacts: plan`. Form of review task gives fact `role: plan-reviewer`. Then ticks for skills that subject of plan needs.
+- [ ] Plan for code work: plan writer writes no code, so scope leaves out `rex-code-design-sketch` + `rex-code-validation-plan`. Search names them under `gaps`. Give each one that plan needs under `add` of `rex_assign`, with reason.
 - [ ] Orchestrator skill is built for planning: `orchestration-builder/stages/3-orchestration/plan-jobs.md`.
 - [ ] Before plan is final: adversarial review. Agent that wrote no part of plan reads `rex-codex-adversarial-review` IN FULL and obeys it. Its task row gives that skill, so mod puts it in its brief.
 - [ ] Challenger = Codex. IF Codex is not available, THEN fallback grid agent from `rex oms`. That skill gives its ratings.

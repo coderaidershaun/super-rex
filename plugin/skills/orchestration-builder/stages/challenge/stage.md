@@ -29,9 +29,10 @@ Decision agent (`correct.md`):
 - Builder: Agent that obeys `orchestration-builder`.
 - Decision agent: Sub-agent of builder that does stages 1 to 3. It made decision. It examines findings + corrects decision.
 - Decision: Output of three stages: skill list, work breakdown, orchestrator skill, role table.
-- Assignment table: `orchestration-builder/stages/1-skills/assign.md`. One home of which skills each kind of work gets. Data of plugin. `rex_assign` applies it.
-- Recorded answer: answer of decision agent to one question of `rex_assign`, with its reason. Mod keeps it in record of job.
-- Decision line: one line of `rex_status` for job that starts `decision.`. Form: `decision.<task>.<item>=<source>: <placement or answer>; <reason>`. Item = skill, `skill/file.md`, `<row>.<criterion>` of answer, or `grid_agent` of role.
+- Skill assignment: `orchestration-builder/stages/1-skills/assign.md`. How each task gets its skills: request form, `rex_skill_search`, choices, cap, `rex_assign`. Its words: request form, candidate, tier, choice, add, cap, placement, source.
+- Recorded placement: placement of one skill or file for one task, that `rex_assign` recorded with source + reason. Mod keeps it in record of job.
+- Decision line: one line of `rex_status` for job that starts `decision.`. Form: `decision.<task>.<item>=<source>: <placement>; <reason>`. Item = skill, `skill/file.md`, or `grid_agent` of role. Placement = `read first`, `read first (language <lang>)`, `open when <case>`, or `left out`.
+- Own search: request forms that challenger fills itself, and its `rex_skill_search` call. Mod records it. It places nothing.
 - Decision block: Text form of decision. Decision agent gives it. Builder copies it into brief of challenger.
 - Challenger: Fresh sub-agent that checks decision. It made no part of decision. Role `decision-challenger`.
 - Skill list: Skills this job uses. Output of stage 1.
@@ -46,7 +47,7 @@ Decision agent (`correct.md`):
 
 - [ ] Challenge runs for each job, before `rex_job_plan`. Job gets one plan only, so correct decision first.
 - [ ] Challenger made no part of decision. Never builder, never decision agent.
-- [ ] Challenger only reads. It changes no file except its output file, and runs no command that writes.
+- [ ] Challenger only reads. It changes no file except its output file, and runs no command that writes. Its `rex_skill_search` call is OK: it places nothing.
 - [ ] One round. Builder does not send decision back for second check.
 - [ ] Classification stays. Builder and decision agent never edit it. Challenger can name doubt about it.
 - [ ] Decision agent examines each finding: `orchestration-builder/stages/challenge/correct.md`.
@@ -55,22 +56,31 @@ Decision agent (`correct.md`):
 
 Challenger. Do each check. Read repo where check needs it: `rex codebase --only code --with-context`.
 
-Skills (most important). Read assignment table IN FULL first. Then call `rex_status` with `job`. Read each decision line.
+Skills (most important). Read skill assignment IN FULL first. Do own search before you read decision:
 
+1. Fill one request form for each task of work breakdown, and one for each lead and each role with `—` (`## Request form` of `orchestration-builder/stages/1-skills/assign.md`). Fill it from request, task row, and repo. Do not copy forms of decision agent.
+2. Load tool: ToolSearch `select:mcp__super-rex__rex_skill_search`. Call `rex_skill_search` with your forms. Each result has its own `cursor`. IF `more` > 0, THEN call again with that `cursor` and `requests` = only form of that request. DO this UNTIL `more` = 0 OR 3 pages done.
+3. Call `rex_status` with `job`. Read each decision line.
+4. Compare your candidates with decision lines + `ASSIGN LINES` + `OVERRIDES` of decision block.
+
+- [ ] Own search places nothing by itself. Mod places a candidate of it only IF a choice of decision agent names it.
 - [ ] Each task of work breakdown: IF it has no decision line, THEN finding, severity `BLOCK`: decision did not call `rex_assign` for it.
-- [ ] Each recorded answer `yes` OR `no`: read task in work breakdown + repo. IF reason does not hold for that task, THEN finding. Correction: one row of `OVERRIDES` with reason.
-- [ ] Each answer `no` to `each-step` (`Open when`): IF each step of task needs that skill, THEN finding, severity `MINOR`.
+- [ ] Candidate of own search that task needs, and that decision did not give it (no line, OR `left out`): finding. Look most for these. Correction: one row of `OVERRIDES` with reason.
+- [ ] Each recorded reason: read task in work breakdown + repo. IF reason does not hold for that task, THEN finding. Correction: one row of `OVERRIDES` with reason.
+- [ ] Each tier C candidate with `confirm: no` that task needs: finding.
 - [ ] `Skills` + `Open when` of each task in decision block: IF they differ from its decision lines + `OVERRIDES`, THEN finding.
-- [ ] Code gives rule-required skills, cap, and placement. Do not check them.
-- [ ] Skill in skill list that table does not give: IF `Why` gives no reason that holds, OR no row of `OVERRIDES` gives it to a task, THEN finding.
-- [ ] Read each block of `rex skills list`, and each skill of skill library that assignment table names. For each skill whose `when_to_use` fits request, work type, languages, or repo: IF it is not in skill list, THEN finding.
+- [ ] Code gives tier A skills, rule skills, declared items, and cap check. Do not check them.
+- [ ] Skill under `add` or in `OVERRIDES`: IF `Why` gives no reason that holds, THEN finding.
+- [ ] `gaps` entry of own search that decision ignores: IF test of step 3 of `orchestration-builder/stages/1-skills/stage.md` passes for it, THEN finding.
+- [ ] Read each block of `rex skills list`. Search does not find these skills. For each skill whose `when_to_use` fits request, work type, languages, or repo: IF it is not in skill list, THEN finding.
 - [ ] Each skill in skill list: IF no task and no role gets it in `Skills` or `Open when`, THEN finding. Included is not sufficient. An agent must be able to read it.
 - [ ] Each task: IF it needs a skill that its `Skills` and `Open when` do not give, THEN finding. Example: build task gets `rex-code-tdd`, test task does not.
 - [ ] Each lead, and each role with no task: IF its job needs a skill that it does not get, THEN finding.
 - [ ] Language other than `rust`: IF skill list has no gap skill `rex-gap-<language>` of it (`## Output` of `orchestration-builder/stages/1-skills/stage.md`), THEN finding. IF repo already has a skill that covers gaps of that language under another name, THEN finding, severity `MINOR`: rename it to `rex-gap-<language>`.
 - [ ] Lesson of recall output that names a skill: IF decision ignores it, THEN finding.
 - [ ] Skill in list that job does not need, OR skill of a task that task does not need: finding, severity `MINOR`. Each loaded skill costs context.
-- [ ] Item in `Skills` that agent uses only in one case of its task: finding, severity `MINOR`. Correction: answer `each-step` was wrong, override it.
+- [ ] Item in `Skills` that agent uses only in one case of its task: finding, severity `MINOR`. Correction: override it to `open_when.<skill>` with that case.
+- [ ] Task that needs more skills in full than the cap in each step, with no passes: finding (pass rule of `orchestration-builder/stages/2-work-breakdown/stage.md`).
 
 Work breakdown:
 
