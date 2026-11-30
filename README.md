@@ -22,6 +22,49 @@ rex init --with-storage
 
 Run `rex init` yourself, in the root of the main checkout; it installs the plugin there. The plugin and the binary must have the same version (`rex doctor` checks). Needs Rust 1.89+, Claude Code 2.1.323+, macOS or Linux, and `gh` signed in for pull requests. Upgrading from 0.14: see [the 0.15 upgrade note](docs/upgrade-0.15.md).
 
+## The idea in one minute
+
+### Who does what
+
+There are up to four layers. Each one hands work down to the next.
+
+1. **Master** (optional). Your own session, given a big goal with `/super-rex:orchestration-master`. It cuts the goal into jobs, starts a builder for each one, and only asks you what it can't decide.
+2. **Builder.** Runs one job. It plans the job, starts the agents, then merges the work or opens a pull request. You start one with `/super-rex:orchestration-builder`, or a master starts one.
+3. **Leads.** Each lead owns a piece of the job and can split it further.
+4. **Workers.** They do the actual work, such as writing the code, the tests or a review.
+
+Before any work starts, the builder hands the planning to a **decision agent**. It chooses the skills, the tasks and the roles. Then a **challenger**, a fresh agent that took no part in that, checks the plan for gaps.
+
+### Which model each agent gets
+
+No agent picks its own model. There are 20 ready-made agents, one for each mix of model and effort:
+
+| Tier | Model | Effort levels |
+| --- | --- | --- |
+| low | Haiku | low, medium, high, xhigh, max |
+| medium | Sonnet | low, medium, high, xhigh, max |
+| high | Opus | low, medium, high, xhigh, max |
+| xhigh | Fable | low, medium, high, xhigh, max |
+
+The decision agent rates each role on a few questions: how hard it is, how much a mistake would cost, and how easy the result is to check. A fixed formula (`rex oms`) turns those ratings into one of the 20 agents. The same ratings always give the same agent.
+
+- Harder work gets a stronger model.
+- High stakes push the model up a step. Only work where a mistake is costly reaches Fable.
+- Work that is hard to check gets more effort, and work that is easy to check gets less.
+- A low budget or a tight deadline caps the choice. High-stakes work never drops below Sonnet at high effort.
+
+### How each prompt gets better
+
+Whoever starts an agent only writes the task, in five short parts: Outcome, Scope, Context, Acceptance and Limits. The mod checks those parts and sends back a brief that is missing one. Then it builds the full prompt the agent receives:
+
+1. A tag line naming the job and the agent's role.
+2. **The skills for this task, in full.** These are the rules the agent must follow, picked by search (see below), at most 3 per task. Any other skill gets a single line saying when to open it.
+3. The task, exactly as written.
+4. **Tips tuned to the agent's model and effort.** Haiku and Fable are prompted differently.
+5. Where to write the report and how long the final message may be.
+
+Your own prompt gets one extra step. When it starts a job, the mod adds a short restatement of what you asked for: the goal, how to tell it's done, any limits, and what you didn't say. Your words are never changed. `/rex prompts off` turns this off.
+
 ## How a job runs
 
 Start Claude Code and type `/super-rex:orchestration-builder <request>`. The builder checks the mod, classifies the request, opens a job, agrees on the merge, recalls past lessons, has a decision agent choose skills, tasks and orchestrator (checked by a fresh challenger), records the plan, runs the workers, delivers and closes.
@@ -117,6 +160,55 @@ sequenceDiagram
     M->>G: remove the worktrees and the merged branches, here and on origin
     M-->>B: status, spend, what was kept
     B-->>You: the result in a few lines
+```
+
+## How skill search works
+
+Every task gets its skills by search. Nobody picks them from memory. For each task, the decision agent fills in a short form: what the task does, what it touches, what it must produce, and what it needs. The mod adds what it can read from the repo itself and searches every library. Each result comes back with a tier:
+
+- **A**, the skill is required by a rule.
+- **B**, the skill says it fits this kind of work.
+- **C**, a keyword matched, so it needs a yes or a no.
+
+The decision agent then puts each result in full, keeps it as "open when needed", or leaves it out, and gives a reason. Later, the challenger runs its own search and compares the two.
+
+```mermaid
+sequenceDiagram
+    autonumber
+    participant D as Decision agent
+    participant M as Mod
+    participant L as Skill libraries
+    participant R as Store
+    participant W as Worker
+
+    D->>M: rex_skill_search (one form for each task)
+    M->>M: add the repo's files and dependencies to each form
+    par each library, in the order of .rex/config.json
+        M->>L: search (plugin library, other libraries, .rex/skills, .claude/skills, ~/.claude/skills)
+        L-->>M: up to 10 skills for each form, each tier A, B or C
+    end
+    M->>M: merge by tier, then library, then rank; drop a skill an earlier library shadows
+    M->>R: record the forms and what came back
+    M-->>D: candidates, each with its tier, reason and search card (hash)
+
+    D->>M: rex_assign (each candidate: in full, open-when, or out, with a reason)
+    alt a task over the cap of 3, or a keyword match with no yes or no
+        M-->>D: refused, with what to fix
+    else all good
+        M->>R: record each placement and its source
+        M-->>D: skills of each task
+    end
+
+    Note over D,M: the challenger repeats the search with its own forms
+
+    M->>L: at rex_job_plan, get each chosen file
+    L-->>M: files
+    M->>M: check each hash against its search card, keep in .rex/cache/skills/
+    M->>W: brief with its skills in full, from the cache
+    opt the work reaches an open-when case
+        W->>M: rex_skill
+        M-->>W: the file, from the cache
+    end
 ```
 
 ## CLI shortcuts
