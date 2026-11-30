@@ -34,6 +34,9 @@ pub struct SkillEntry {
     /// A shadowed entry takes part in lookups A and B only to be reported
     /// under `dropped`.
     pub shadowed_by: Option<String>,
+    /// The path of the skill folder from its library folder, when it is not
+    /// the skill's name, as for a listed skill: `../skills/rex-pr-review`.
+    pub folder: Option<String>,
     /// The header `description`, as one line.
     pub description: String,
     /// The header `when_to_use`, as one line.
@@ -199,6 +202,12 @@ impl IndexVersion {
 }
 
 impl SkillEntry {
+    /// The path of the skill folder from its library folder.
+    #[must_use]
+    pub fn path_from_library(&self) -> &str {
+        self.folder.as_deref().unwrap_or(&self.name)
+    }
+
     /// An entry with a name and a library and nothing else, to fill by field.
     #[must_use]
     pub fn new(name: &str, library: &str) -> SkillEntry {

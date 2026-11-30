@@ -35,7 +35,7 @@ impl Vocabulary {
     pub(super) fn served_by(libraries: &Libraries) -> Vocabulary {
         match libraries.library(0) {
             Library::Embedded => Vocabulary::Embedded,
-            Library::Folder(first) => Vocabulary::beside(first),
+            Library::Folder { root, .. } => Vocabulary::beside(root),
         }
     }
 

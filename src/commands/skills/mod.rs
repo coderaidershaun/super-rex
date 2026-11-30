@@ -90,6 +90,9 @@ pub enum SkillsCommand {
         /// A folder of skill folders.
         #[arg(long = "library")]
         libraries: Vec<PathBuf>,
+        /// A folder of listed skills, such as plugin/skills: each one whose header declares `metadata` joins the first --library folder; the others are left out.
+        #[arg(long, requires = "libraries")]
+        listed: Option<PathBuf>,
     },
 
     /// Search a skill library with request forms, as the search tool of `rex skills serve` does.
@@ -100,6 +103,9 @@ pub enum SkillsCommand {
         /// A folder of skill folders.
         #[arg(long = "library")]
         libraries: Vec<PathBuf>,
+        /// A folder of listed skills, such as plugin/skills: each one whose header declares `metadata` joins the first --library folder; the others are left out.
+        #[arg(long, requires = "libraries")]
+        listed: Option<PathBuf>,
         /// For measurement: the share of the best keyword score that a keyword candidate must reach, above 0 and at most 1, in place of the built-in 0.5.
         #[arg(long = "keyword-ratio", value_name = "SHARE")]
         keyword_ratio: Option<f64>,
@@ -116,6 +122,9 @@ pub enum SkillsCommand {
         /// A folder of skill folders.
         #[arg(long = "library")]
         libraries: Vec<PathBuf>,
+        /// A folder of listed skills, such as plugin/skills: each one whose header declares `metadata` joins the first --library folder; the others are left out.
+        #[arg(long, requires = "libraries")]
+        listed: Option<PathBuf>,
     },
 
     /// Print the newest version of a skill library that a job of the store recorded.
@@ -231,16 +240,23 @@ pub fn run(cwd: &Path, options: SkillsOptions) -> Result<(), SkillsError> {
     match options.command {
         SkillsCommand::List { json } => list::run(cwd, json),
         SkillsCommand::Check { paths, pools } => check::run(cwd, &paths, &pools),
-        SkillsCommand::Serve { name, libraries } => Ok(serve::run(name, &libraries)?),
+        SkillsCommand::Serve {
+            name,
+            libraries,
+            listed,
+        } => Ok(serve::run(name, &libraries, listed.as_deref())?),
         SkillsCommand::Search {
             libraries,
+            listed,
             keyword_ratio,
             keyword_scores,
         } => {
             let settings = search::KeywordSettings::new(keyword_ratio, keyword_scores)?;
-            search::run_search(&libraries, &settings)
+            search::run_search(&libraries, listed.as_deref(), &settings)
         }
-        SkillsCommand::Index { libraries } => search::run_index(&libraries),
+        SkillsCommand::Index { libraries, listed } => {
+            search::run_index(&libraries, listed.as_deref())
+        }
         SkillsCommand::LastVersion { library } => last_version::run(cwd, &library),
     }
 }

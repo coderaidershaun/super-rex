@@ -59,25 +59,23 @@ IF interface unstable, THEN too early for contract test. Wait for shape (per phi
 
 ```
 tests/
-├── contract.rs            # entry crate. just: `mod contract;`
 └── contract/
-    ├── mod.rs             # `pub mod orderbook_to_strategy; pub mod strategy_to_risk;`
+    ├── main.rs            # test target `contract`. Only `mod` lines.
     ├── orderbook_to_strategy.rs
     └── strategy_to_risk.rs
 ```
 
-Cargo gotcha: each `.rs` directly under `tests/` is its own crate. Subdir needs entry file.
+Cargo gotcha: each `.rs` directly under `tests/` = own test target. Each `tests/<folder>/main.rs` = own test target too. Files beside `main.rs` = modules of that target.
 
-`tests/contract.rs`:
+`tests/contract/main.rs`:
 ```rust
-mod contract;
+mod orderbook_to_strategy;
+mod strategy_to_risk;
 ```
 
-`tests/contract/mod.rs`:
-```rust
-pub mod orderbook_to_strategy;
-pub mod strategy_to_risk;
-```
+Run: `cargo test --test contract`.
+
+- [ ] No `tests/contract.rs`. No `tests/contract/mod.rs`. IF both exist, THEN build fails with `error[E0761]`.
 
 ## Use real impls. Stub only outside.
 
@@ -118,7 +116,7 @@ IF you mock network, THEN stub it (unit/contract) or hit it real (integration).
 
 ## Checklist
 
-- [ ] Test lives in `tests/contract/<seam_name>.rs`
+- [ ] Test lives in `tests/contract/<seam_name>.rs`, with a `mod <seam_name>;` line in `tests/contract/main.rs`
 - [ ] Both sides of seam = real impls (not mocks)
 - [ ] Outside world (network, clock, FS): stub, no real hit
 - [ ] One test per outcome shape (Ok + each Err variant + boundary)

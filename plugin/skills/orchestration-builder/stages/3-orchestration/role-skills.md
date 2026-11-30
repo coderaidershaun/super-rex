@@ -13,7 +13,7 @@ Each skill that agent reads enters its context. Cache gives it again on each lat
 - [ ] Skills of role that does tasks: union of `Skills` of its tasks.
 - [ ] Open when of role that does tasks: union of `Open when` of its tasks. Leave out each skill that its `Skills` give.
 - [ ] Lead, and role with `—`: it gets a request form + a search too. `id` = role name. Fill form for its own job (`## Request form` of `orchestration-builder/stages/1-skills/assign.md`), call `rex_skill_search`, and choose. Gap skill of each language that role writes comes by rule.
-- [ ] Role that reviews work that it did not write: `rex-pr-review` under `add`. Search does not return it.
+- [ ] Role that reviews work that it did not write: its request form has `activity` `review`. Search returns `rex-pr-review` for it. Do not `add` it.
 - [ ] Skills that orchestrator skill gives a role: choose them for each task of that role, OR give them under `add` IF no search returned them. Add them to skill list with their `Path` (`path=` line of `rex skills list`, OR `plugin` for a skill of skill library).
 - [ ] Reuse: roles come from reused file. Give tasks + skills same way.
 - [ ] Each task row, lead row, and role row with `—`: max the cap of skills in full in `Skills`. Cap counts for each row, not for union of a role.

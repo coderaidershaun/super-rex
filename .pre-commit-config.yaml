@@ -15,8 +15,11 @@ repos:
       - id: check-toml
       - id: check-yaml
       - id: detect-private-key
+      # The recorded patches of gate B must keep their bytes, trailing spaces included.
       - id: end-of-file-fixer
+        exclude: ^tests/fixtures/gate-b/results/
       - id: trailing-whitespace
+        exclude: ^tests/fixtures/gate-b/results/
 
   - repo: local
     hooks:

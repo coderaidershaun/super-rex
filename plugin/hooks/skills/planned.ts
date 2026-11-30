@@ -19,6 +19,7 @@ export type Planned =
 export function sourceProblem(read: Exclude<SourceRead, { readonly kind: 'found' }>): string {
   switch (read.kind) {
     case 'missing':
+    case 'shadowed':
       return 'no place that holds it'
     case 'outside':
       return `a path that leads outside its skill folder (${read.landed ?? 'nowhere'})`

@@ -94,7 +94,13 @@ fn doctor_starts_the_server_that_the_plugin_manifest_declares() {
     let stdout = doctor(&World::new(), &["--plugin", plugin.to_str().unwrap()]);
 
     let library = plugin.join("library");
-    let folder_version = served_version(&["--library", library.to_str().unwrap()]);
+    let listed = plugin.join("skills");
+    let folder_version = served_version(&[
+        "--library",
+        library.to_str().unwrap(),
+        "--listed",
+        listed.to_str().unwrap(),
+    ]);
     assert_eq!(folder_version, served_version(&[]));
     let line = format!("library=super-rex {folder_version}");
     assert!(stdout.lines().any(|each| each == line), "{stdout}");

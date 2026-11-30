@@ -73,7 +73,7 @@ test('a skill of a second library is placed by rex_assign, fetched and checked b
   const callsOfPlan = callsOf(session.mcpCalls)
   const spawned = await $.agent.spawn(spawnInput({ description: 'reviewer', subagentType: GRID, prompt: AUTHOR.replace('Task: T2', 'Task: T1') }))
 
-  expect(linesOf(assigned)).toEqual(['cap=6', 'cap_from=default', 'task.T1.skills=team-review', 'source.T1.team-review=declared'])
+  expect(linesOf(assigned)).toEqual(['cap=3', 'cap_from=default', 'task.T1.skills=team-review', 'source.T1.team-review=declared'])
   expect(callsOfPlan).toEqual([`${SECOND_SERVER} get {"skill":"team-review","file":"SKILL.md"}`])
   expect([lineOf(planned, 'manifest_files'), lineOf(planned, 'fetched'), lineOf(planned, 'cached'), lineOf(planned, 'from_folder')]).toEqual(['1', '1', '0', '0'])
   expect(session.book().jobs[0]?.plan?.manifest).toEqual([{ skill: 'team-review', file: 'SKILL.md', hash: `sha256:${TEAM_REVIEW_HEX}`, source: 'plugin', library: 'second' }])
@@ -287,7 +287,7 @@ test("the same skill name in the repo's .claude/skills and in ~/.claude/skills r
   const spawned = await $.agent.spawn(spawnInput({ description: 'reviewer', subagentType: GRID, prompt: AUTHOR.replace('Task: T2', 'Task: T1') }))
 
   expect(resultText(read)).toBe(`skill=house-style\nfile=SKILL.md\nsource=project\nhash=sha256:${hex}\n\nproject house\n`)
-  expect(linesOf(assigned)).toEqual(['cap=6', 'cap_from=default', 'task.T1.skills=house-style', 'source.T1.house-style=declared'])
+  expect(linesOf(assigned)).toEqual(['cap=3', 'cap_from=default', 'task.T1.skills=house-style', 'source.T1.house-style=declared'])
   expect([lineOf(planned, 'manifest_files'), lineOf(planned, 'fetched'), lineOf(planned, 'cached'), lineOf(planned, 'from_folder')]).toEqual(['1', '0', '0', '1'])
   expect(session.book().jobs[0]?.plan?.manifest).toEqual([{ skill: 'house-style', file: 'SKILL.md', hash: `sha256:${hex}`, source: 'project', library: null }])
   expect(spawned.deny).toBeUndefined()

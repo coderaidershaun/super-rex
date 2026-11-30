@@ -60,10 +60,16 @@ fn a_name_does_not_change_the_version() {
 }
 
 #[test]
-fn the_embedded_library_answers_the_version_of_the_plugin_library_folder() {
+fn the_embedded_library_answers_the_version_of_the_plugin_library_folder_and_its_listed_skills() {
     let library = plugin_library();
+    let listed = library.with_file_name("skills");
     let embedded = head_with(&[]);
-    let folder = head_with(&[OsStr::new("--library"), library.as_os_str()]);
+    let folder = head_with(&[
+        OsStr::new("--library"),
+        library.as_os_str(),
+        OsStr::new("--listed"),
+        listed.as_os_str(),
+    ]);
 
     assert_eq!(embedded["library"], "super-rex");
     assert_eq!(embedded["vocabulary"], "2");

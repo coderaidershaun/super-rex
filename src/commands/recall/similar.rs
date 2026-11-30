@@ -171,7 +171,7 @@ pub(super) fn groups(
         |row| {
             Ok((
                 row.get::<_, String>(0)?,
-                row.get::<_, i64>(1)?,
+                row.get::<_, Option<i64>>(1)?,
                 row.get::<_, i64>(2)?,
                 row.get::<_, String>(3)?,
                 spent_at(row, 4)?,

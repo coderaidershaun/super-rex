@@ -198,13 +198,26 @@ test('rex_recall answers each key of the shared tools table with storage off', a
   expect(unseen('rex_recall', [recall])).toEqual([])
 })
 
-test('rex_job_plan answers each key of the shared tools table', async ($, on) => {
-  const oms = callFile(sharedJson('fixtures/shared/calls/oms.json'))
+/** The keys an answer gave that the table lists for no key of `tool`; empty when the table names each one. */
+function unlisted(tool: string, results: readonly unknown[]): readonly string[] {
+  return results.flatMap(keysOf).filter(key => !listOf(tool, 'keys').some(listed => names(listed, key)))
+}
+
+/** The case of the shared rex oms cases whose budget floor overrode the agent, so the plan answers a conflict line. */
+function omsCaseWithConflict(): { readonly argv: readonly string[]; readonly stdout: string } {
+  const cases = jsonField(sharedJson('fixtures/shared/oms/cases.json'), 'cases')
+  const found = (Array.isArray(cases) ? cases : []).find(one => jsonField(one, 'inputs') === '-LHHHHL')
+  const argv = jsonField(found, 'argv')
+  return { argv: Array.isArray(argv) ? argv.map(String) : [], stdout: JSON.stringify(jsonField(jsonField(found, 'expect'), 'stdout_json')) }
+}
+
+test('rex_job_plan answers each key of the shared tools table, and the table lists each key it answers, its conflict line among them', async ($, on) => {
+  const oms = omsCaseWithConflict()
   cache(on)
   files(on, {})
   world(on, {
     config: CONFIG_OFF,
-    seed: seededBook({ prefs: { duration: null, budget: 'high', autonomy: 'high' } }),
+    seed: seededBook({ prefs: { duration: null, budget: 'low', autonomy: 'high' } }),
     processAnswer: scripted([{ argv: oms.argv, answer: ok(oms.stdout) }]),
     mcpAnswer: library({ 'rex-code-tdd/SKILL.md': '# TDD\n' }).answer,
   })
@@ -218,7 +231,9 @@ test('rex_job_plan answers each key of the shared tools table', async ($, on) =>
     roles: [{ role: 'engineer', intelligence: 'high', reliability: 'high', consequence: 'high', verification: 'low' }],
   })
 
+  expect(resultText(planned)).toContain('\nconflict.engineer=budget\n')
   expect(unseen('rex_job_plan', [planned])).toEqual([])
+  expect(unlisted('rex_job_plan', [planned])).toEqual([])
 })
 
 const TREE_JOB = '0gaq820002'

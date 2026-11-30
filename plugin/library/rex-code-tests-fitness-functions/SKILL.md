@@ -51,15 +51,25 @@ Different from regression test (one-shot for fixed bug). Fitness = continuous ar
 
 ```
 tests/
-├── fitness.rs             # entry. `mod fitness;`
 └── fitness/
-    ├── mod.rs             # `pub mod orderbook_reconstruction; pub mod money_conservation;`
+    ├── main.rs            # test target `fitness`. Only `mod` lines.
     ├── orderbook_reconstruction.rs
     ├── money_conservation.rs
     └── api_backward_compat.rs
 ```
 
-Cargo gotcha: top-level `tests/*.rs` is one crate. Subdir needs entry.
+Cargo gotcha: each `.rs` directly under `tests/` = own test target. Each `tests/<folder>/main.rs` = own test target too. Files beside `main.rs` = modules of that target.
+
+`tests/fitness/main.rs`:
+```rust
+mod api_backward_compat;
+mod money_conservation;
+mod orderbook_reconstruction;
+```
+
+Run: `cargo test --test fitness`.
+
+- [ ] No `tests/fitness.rs`. No `tests/fitness/mod.rs`. IF both exist, THEN build fails with `error[E0761]`.
 
 ## What qualifies as a fitness function
 
@@ -140,7 +150,7 @@ Table of all four lanes: `rex-code-tests-unit-testing/SKILL.md`, section Distinc
 
 ## Checklist
 
-- [ ] Test lives in `tests/fitness/<invariant>.rs`
+- [ ] Test lives in `tests/fitness/<invariant>.rs`, with a `mod <invariant>;` line in `tests/fitness/main.rs`
 - [ ] Tests architectural invariant, not single input
 - [ ] Deterministic given inputs
 - [ ] IF input space large, THEN uses `proptest`

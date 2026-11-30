@@ -8,14 +8,24 @@ use std::path::{Path, PathBuf};
 use sha2::{Digest, Sha256};
 
 use super::ServeError;
+use super::folder::{
+    declares_metadata, has_real_skill_file, is_real_folder, is_skill_folder, is_skill_name,
+    served_paths, skill_folder_names,
+};
 use super::vocabulary::Vocabulary;
 use crate::bundle;
+use crate::commands::skills::header::Header;
 
 /// The name `head` reports for the library embedded in the binary.
 const EMBEDDED_NAME: &str = "super-rex";
 
 pub(crate) enum Library {
-    Folder(PathBuf),
+    /// A folder of skill folders, and the folder of listed skills that joins
+    /// it, if any.
+    Folder {
+        root: PathBuf,
+        listed: Option<PathBuf>,
+    },
     Embedded,
 }
 
@@ -67,18 +77,15 @@ pub(crate) fn library_version(
     format!("sha256:{}", sha256_hex(preimage.as_bytes()))
 }
 
-/// A skill folder name: lower-case letters, digits and hyphens.
-pub(super) fn is_skill_name(name: &str) -> bool {
-    !name.is_empty()
-        && name
-            .bytes()
-            .all(|b| b.is_ascii_lowercase() || b.is_ascii_digit() || b == b'-')
-}
-
 impl Libraries {
     /// The libraries of `folders`, or the embedded one when there are none.
-    /// `head` reports `name`, or else the first folder's base name.
-    pub(crate) fn open(name: Option<String>, folders: &[PathBuf]) -> Result<Libraries, ServeError> {
+    /// `head` reports `name`, or else the first folder's base name. The
+    /// skills of `listed` join the first folder, after its own skills.
+    pub(crate) fn open(
+        name: Option<String>,
+        folders: &[PathBuf],
+        listed: Option<&Path>,
+    ) -> Result<Libraries, ServeError> {
         if folders.is_empty() {
             return Ok(Libraries {
                 list: vec![Library::Embedded],
@@ -94,9 +101,23 @@ impl Libraries {
                     path: folder.clone(),
                 });
             };
-            list.push(Library::Folder(canonical));
+            list.push(Library::Folder {
+                root: canonical,
+                listed: None,
+            });
         }
-        let Some(Library::Folder(first)) = list.first() else {
+        if let Some(listed) = listed {
+            let canonical = listed.canonicalize().ok().filter(|path| path.is_dir());
+            let Some(canonical) = canonical else {
+                return Err(ServeError::NoListedFolder {
+                    path: listed.to_path_buf(),
+                });
+            };
+            if let Some(Library::Folder { listed, .. }) = list.first_mut() {
+                *listed = Some(canonical);
+            }
+        }
+        let Some(Library::Folder { root: first, .. }) = list.first() else {
             unreachable!("a non-empty folder list gives folder libraries");
         };
         Ok(Libraries {
@@ -204,7 +225,7 @@ impl Library {
     /// the embedded library.
     pub(crate) fn name(&self) -> String {
         match self {
-            Library::Folder(path) => folder_name(path),
+            Library::Folder { root, .. } => folder_name(root),
             Library::Embedded => EMBEDDED_NAME.to_string(),
         }
     }
@@ -219,12 +240,13 @@ impl Library {
                 names.sort();
                 Ok(names)
             }
-            Library::Folder(root) => {
-                let mut names = Vec::new();
-                for entry in fs::read_dir(root)? {
-                    let name = entry?.file_name().to_string_lossy().into_owned();
-                    if is_skill_name(&name) && is_skill_folder(&root.join(&name)) {
-                        names.push(name);
+            Library::Folder { root, listed } => {
+                let mut names = skill_folder_names(root)?;
+                if let Some(listed) = listed {
+                    for name in skill_folder_names(listed)? {
+                        if !names.contains(&name) && declares_metadata(&listed.join(&name)) {
+                            names.push(name);
+                        }
                     }
                 }
                 names.sort();
@@ -235,7 +257,7 @@ impl Library {
 
     /// The embedded library has none: it is built from skill folders only.
     fn skipped_folders(&self) -> io::Result<Vec<PathBuf>> {
-        let Library::Folder(root) = self else {
+        let Library::Folder { root, .. } = self else {
             return Ok(Vec::new());
         };
         let mut folders = Vec::new();
@@ -253,8 +275,33 @@ impl Library {
     fn has_skill(&self, skill: &str) -> bool {
         match self {
             Library::Embedded => embedded_files().any(|(s, f, _)| s == skill && f == "SKILL.md"),
-            Library::Folder(root) => is_skill_folder(&root.join(skill)),
+            Library::Folder { .. } => self.skill_folder(skill).is_some(),
         }
+    }
+
+    /// The folder of `skill`: in the library folder, or else in the folder of
+    /// listed skills.
+    pub(crate) fn skill_folder(&self, skill: &str) -> Option<PathBuf> {
+        let Library::Folder { root, listed } = self else {
+            return None;
+        };
+        let own = root.join(skill);
+        if is_skill_folder(&own) {
+            return Some(own);
+        }
+        let listed = listed.as_ref()?.join(skill);
+        (is_skill_folder(&listed) && declares_metadata(&listed)).then_some(listed)
+    }
+
+    /// The path of the folder of `skill` from the library folder, with `/`
+    /// between its parts, when it is not the skill's name: for a listed skill,
+    /// such as `../skills/rex-pr-review`.
+    pub(crate) fn path_from_root(&self, skill: &str) -> Option<String> {
+        let Library::Folder { root, .. } = self else {
+            return None;
+        };
+        let folder = self.skill_folder(skill)?;
+        (folder != root.join(skill)).then(|| relative_path(root, &folder))
     }
 
     /// The files of one skill as `(path inside the skill, sha256)`: its
@@ -265,8 +312,8 @@ impl Library {
                 .filter(|(s, _, _)| s == skill)
                 .map(|(_, file, bytes)| (file, sha256_hex(bytes)))
                 .collect()),
-            Library::Folder(root) => {
-                let folder = root.join(skill);
+            Library::Folder { root, .. } => {
+                let folder = self.skill_folder(skill).unwrap_or_else(|| root.join(skill));
                 served_paths(&folder)?
                     .into_iter()
                     .map(|file| {
@@ -286,8 +333,8 @@ impl Library {
                 .find(|(s, f, _)| s == skill && f == file)
                 .map(|(_, _, bytes)| bytes.to_vec())
                 .ok_or(ReadError::NotFound),
-            Library::Folder(root) => {
-                let folder = root.join(skill);
+            Library::Folder { root, .. } => {
+                let folder = self.skill_folder(skill).unwrap_or_else(|| root.join(skill));
                 let unreadable = |error: io::Error| {
                     ReadError::Unreadable(format!("cannot read {skill}/{file}: {error}"))
                 };
@@ -301,50 +348,50 @@ impl Library {
     }
 }
 
-/// A real folder (not a symbolic link) that holds a real `SKILL.md`.
-fn is_skill_folder(folder: &Path) -> bool {
-    is_real_folder(folder) && has_real_skill_file(folder)
+/// `to` as a path from `from`, both canonical, with `/` between its parts.
+fn relative_path(from: &Path, to: &Path) -> String {
+    let from: Vec<_> = from.components().collect();
+    let to: Vec<_> = to.components().collect();
+    let shared = from
+        .iter()
+        .zip(&to)
+        .take_while(|(left, right)| left == right)
+        .count();
+    let mut parts = vec!["..".to_owned(); from.len() - shared];
+    parts.extend(
+        to[shared..]
+            .iter()
+            .map(|part| part.as_os_str().to_string_lossy().into_owned()),
+    );
+    parts.join("/")
 }
 
-fn is_real_folder(folder: &Path) -> bool {
-    fs::symlink_metadata(folder).is_ok_and(|meta| meta.is_dir())
-}
-
-fn has_real_skill_file(folder: &Path) -> bool {
-    fs::symlink_metadata(folder.join("SKILL.md")).is_ok_and(|meta| meta.is_file())
-}
-
-/// The served set of one skill folder: every real file below it, as a path
-/// with `/` between its parts. Hidden names and symbolic links are left out at
-/// any depth, so nothing outside the folder and nothing unhashed is served.
-fn served_paths(folder: &Path) -> io::Result<Vec<String>> {
-    let mut paths = Vec::new();
-    walk(folder, "", &mut paths)?;
-    Ok(paths)
-}
-
-fn walk(folder: &Path, prefix: &str, paths: &mut Vec<String>) -> io::Result<()> {
-    for entry in fs::read_dir(folder)? {
-        let entry = entry?;
-        let name = entry.file_name().to_string_lossy().into_owned();
-        if name.starts_with('.') {
-            continue;
-        }
-        let kind = entry.file_type()?;
-        let relative = format!("{prefix}{name}");
-        if kind.is_dir() {
-            walk(&entry.path(), &format!("{relative}/"), paths)?;
-        } else if kind.is_file() {
-            paths.push(relative);
-        }
-    }
-    Ok(())
-}
-
-/// The embedded library as `(skill, path inside the skill, bytes)`, for each
-/// skill that holds a `SKILL.md`.
+/// The embedded library as `(skill, path inside the skill, bytes)`: the
+/// skills of the plugin library, then each listed skill of the plugin that
+/// declares `metadata`, as the plugin's server entry serves them.
 fn embedded_files() -> impl Iterator<Item = (String, String, &'static [u8])> {
-    let root = Path::new(bundle::LIBRARY_ROOT);
+    let library = embedded_skills(bundle::LIBRARY_ROOT);
+    let listed = embedded_skills(bundle::SKILLS_ROOT);
+    let library_skills: Vec<&str> = library.iter().map(|(skill, _, _)| skill.as_str()).collect();
+    let joined: Vec<String> = listed
+        .iter()
+        .filter(|(skill, file, bytes)| {
+            file == "SKILL.md"
+                && !library_skills.contains(&skill.as_str())
+                && text_declares_metadata(bytes)
+        })
+        .map(|(skill, _, _)| skill.clone())
+        .collect();
+    let joined_files = listed
+        .into_iter()
+        .filter(move |(skill, _, _)| joined.contains(skill));
+    library.into_iter().chain(joined_files)
+}
+
+/// The files of one embedded root as `(skill, path inside the skill, bytes)`,
+/// for each skill that holds a `SKILL.md`.
+fn embedded_skills(root: &str) -> Vec<(String, String, &'static [u8])> {
+    let root = Path::new(root);
     let all: Vec<(String, String, &'static [u8])> = bundle::walk()
         .into_iter()
         .filter_map(|(path, bytes)| {
@@ -359,5 +406,11 @@ fn embedded_files() -> impl Iterator<Item = (String, String, &'static [u8])> {
         .map(|(skill, _, _)| skill.clone())
         .collect();
     all.into_iter()
-        .filter(move |(skill, _, _)| skills.contains(skill))
+        .filter(|(skill, _, _)| skills.contains(skill))
+        .collect()
+}
+
+fn text_declares_metadata(skill_md: &[u8]) -> bool {
+    Header::of_skill_file(&String::from_utf8_lossy(skill_md))
+        .is_some_and(|header| header.metadata().is_some())
 }

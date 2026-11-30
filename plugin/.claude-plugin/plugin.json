@@ -1,6 +1,6 @@
 {
   "name": "super-rex",
-  "version": "0.14.0",
+  "version": "0.15.0",
   "description": "Plans and runs a job with Claude Code sub-agents: skills, the agent grid, and a mod that records, gates and assembles every agent of the job",
   "author": { "name": "Shaun McDonogh" },
   "homepage": "https://github.com/coderaidershaun/super-rex",
@@ -11,7 +11,7 @@
   "mcpServers": {
     "library": {
       "command": "rex",
-      "args": ["skills", "serve", "--name", "super-rex", "--library", "${CLAUDE_PLUGIN_ROOT}/library"]
+      "args": ["skills", "serve", "--name", "super-rex", "--library", "${CLAUDE_PLUGIN_ROOT}/library", "--listed", "${CLAUDE_PLUGIN_ROOT}/skills"]
     }
   }
 }

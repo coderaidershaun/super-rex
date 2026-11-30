@@ -4,7 +4,7 @@ import type { EngineInterface } from 'claude-code'
 
 import type { Read } from './table'
 
-export const DEFAULT_SKILL_CAP = 6
+export const DEFAULT_SKILL_CAP = 3
 
 /** `file` is the repo's config file, which a cap from the repo names in its refusal. */
 export type SkillCap = { readonly cap: number; readonly from: 'session' | 'repo' | 'default'; readonly file: string }
@@ -30,7 +30,7 @@ async function repoValue($: EngineInterface, file: string): Promise<Read<unknown
   }
 }
 
-/** The cap in force: `REX_SKILL_CAP` of the session when set, else `skill_cap` of `<repo>/.rex/config.json` when the key is there, else 6. */
+/** The cap in force: `REX_SKILL_CAP` of the session when set, even when the repo sets one too, else `skill_cap` of `<repo>/.rex/config.json` when the key is there, else 3. */
 export async function skillCapOf($: EngineInterface, repo: string): Promise<Read<SkillCap>> {
   const file = `${repo.replace(/\/+$/, '')}/.rex/config.json`
   const session = await $.env.get('REX_SKILL_CAP')

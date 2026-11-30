@@ -192,7 +192,7 @@ pub struct JobBuilder<'a> {
     id: String,
     class: [Option<String>; 4],
     status: String,
-    orchestrator: Option<(String, i64)>,
+    orchestrator: Option<(String, Option<i64>)>,
     experience_recalled: Option<String>,
     created_at: String,
     request: String,
@@ -248,7 +248,14 @@ impl JobBuilder<'_> {
 
     /// The orchestrator must be in the index; see `orchestrator_that_ran`.
     pub fn orchestrator(mut self, name: &str, version: i64) -> Self {
-        self.orchestrator = Some((name.to_owned(), version));
+        self.orchestrator = Some((name.to_owned(), Some(version)));
+        self
+    }
+
+    /// An orchestrator name with no version, as a plan is stored when the
+    /// orchestrator it names is not in the index.
+    pub fn orchestrator_with_no_version(mut self, name: &str) -> Self {
+        self.orchestrator = Some((name.to_owned(), None));
         self
     }
 
@@ -261,7 +268,7 @@ impl JobBuilder<'_> {
     pub fn insert(self) -> String {
         let [work_type, size, consequence, languages] = &self.class;
         let (name, version) = match &self.orchestrator {
-            Some((name, version)) => (Some(name.as_str()), Some(*version)),
+            Some((name, version)) => (Some(name.as_str()), *version),
             None => (None, None),
         };
         self.fixture

@@ -10,7 +10,8 @@ use serde_json::Value;
 
 const EXCHANGES_FILE: &str = "fixtures/shared/libraries/exchange.json";
 
-/// The word in a recorded argv that stands for the path of the served folder.
+/// The word in a recorded argv that stands for the path of the served folder. An argument
+/// that starts with it and `/` stands for a path inside that folder.
 const FOLDER_PLACEHOLDER: &str = "<folder>";
 
 /// One recorded run of `rex skills serve`: the folder it serves, the lines a client sends on
@@ -68,9 +69,14 @@ impl Exchange {
         assert_eq!(self.argv[0], "rex", "the recorded command is rex");
         let arguments = self.argv[1..].iter().map(|argument| {
             if argument == FOLDER_PLACEHOLDER {
-                self.folder.clone().into_os_string()
-            } else {
-                argument.into()
+                return self.folder.clone().into_os_string();
+            }
+            let inside = argument
+                .strip_prefix(FOLDER_PLACEHOLDER)
+                .and_then(|rest| rest.strip_prefix('/'));
+            match inside {
+                Some(path) => self.folder.join(path).into_os_string(),
+                None => argument.into(),
             }
         });
         let mut child = Command::new(env!("CARGO_BIN_EXE_rex"))
@@ -132,7 +138,7 @@ fn rex_skills_serve_answers_each_request_of_the_shared_library_exchanges_as_the_
         .iter()
         .map(|exchange| exchange.name.as_str())
         .collect();
-    assert_eq!(names, ["local-main", "second"]);
+    assert_eq!(names, ["local-main", "second", "listed"]);
 
     for exchange in &exchanges {
         let output = exchange.run();

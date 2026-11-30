@@ -1,12 +1,13 @@
 //! `rex skills serve`: a skill library server that speaks JSON-RPC over stdin and stdout, so any MCP client can ask what a library holds.
 
+mod folder;
 pub(super) mod library;
 mod rpc;
 mod tools;
 mod vocabulary;
 
 use std::io::{self, BufRead, Write};
-use std::path::PathBuf;
+use std::path::{Path, PathBuf};
 
 use library::Libraries;
 
@@ -15,6 +16,9 @@ use library::Libraries;
 pub enum ServeError {
     #[error("library folder {} does not exist or is not a folder", path.display())]
     NoLibrary { path: PathBuf },
+
+    #[error("listed skills folder {} does not exist or is not a folder", path.display())]
+    NoListedFolder { path: PathBuf },
 
     #[error("cannot read the vocabulary file {}", path.display())]
     VocabularyRead {
@@ -35,14 +39,20 @@ pub enum ServeError {
 
 /// Serve `folders` (the embedded library when there are none) until stdin ends.
 /// `head` reports `name`, or the first folder's base name when it is `None`.
+/// The skills of `listed` join the first folder.
 ///
 /// # Errors
 /// - [`ServeError::NoLibrary`] if a folder is missing or is not a folder.
+/// - [`ServeError::NoListedFolder`] if `listed` is missing or is not a folder.
 /// - [`ServeError::VocabularyRead`] or [`ServeError::VocabularyInvalid`] if
 ///   `vocab/terms.json` beside the first folder exists but gives no version.
 /// - [`ServeError::Stdin`] or [`ServeError::Stdout`] if the pipes break.
-pub fn run(name: Option<String>, folders: &[PathBuf]) -> Result<(), ServeError> {
-    let libraries = Libraries::open(name, folders)?;
+pub fn run(
+    name: Option<String>,
+    folders: &[PathBuf],
+    listed: Option<&Path>,
+) -> Result<(), ServeError> {
+    let libraries = Libraries::open(name, folders, listed)?;
     // A broken vocabulary file would otherwise show only on the first `head`.
     libraries.vocabulary_version()?;
     warn_of_skipped_folders(&libraries);

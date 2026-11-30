@@ -106,7 +106,7 @@ Call `rex_job_plan` with corrected decision block:
 | `overrides` | One row for each row of `OVERRIDES`: `{ subject, item, value, reason }`. `none` gives `[]`. |
 
 - [ ] Mod takes skills of each task from placements that `rex_assign` recorded, + `overrides`: last decision of each item wins. `skills` + `open_when` of task row count only for task with no recorded placement.
-- [ ] Mod checks cap again. It gets each file in full + each `Open when` item from library, checks its SHA-256 against its search card, and keeps it in cache. Listed skill or repo skill: it reads the file from its folder. Refusal starts `rex_job_plan:`. It names task or file + next step. Obey it. Example: file changed after search: search again for that task with `rex_skill_search`, call `rex_assign` again, then call `rex_job_plan` again.
+- [ ] Mod checks cap again. It gets each file in full + each `Open when` item from library, checks its SHA-256 against its search card, and keeps it in cache. Listed skill with no `metadata`, or repo skill: it reads the file from its folder. Refusal starts `rex_job_plan:`. It names task or file + next step. Obey it. Example: file changed after search: search again for that task with `rex_skill_search`, call `rex_assign` again, then call `rex_job_plan` again.
 - [ ] Task row: `id` = `Task` of work breakdown. `role` = role of `ROLE TABLE` that does task. Lead is not that role.
 - [ ] `skills` = each item of `Skills` of task, as written: `<skill>` or `<skill>/<file>.md`. Can be `[]`.
 - [ ] `open_when` = one `{ skill, file, when }` for each item of `Open when`: `skill` = skill name, `file` = path of sibling file inside skill (leave it out for `SKILL.md`), `when` = case. `—` gives `[]`.
@@ -135,7 +135,7 @@ from_folder=<n>
 - [ ] One `role.` line for each role.
 - [ ] `conflict.<name>` line comes right after its role line, only IF floor overrode cap (`budget`, `duration`, or both) of that role.
 - [ ] `cap`: most skills in full for one task, as `rex_assign` gave it.
-- [ ] `manifest_files`: count of skill files that plan gives to tasks. `fetched`: files that library gave. `cached`: files that cache held. `from_folder`: files read from a folder, such as a listed skill or a repo skill.
+- [ ] `manifest_files`: count of skill files that plan gives to tasks. `fetched`: files that library gave. `cached`: files that cache held. `from_folder`: files read from a folder, such as a listed skill with no `metadata` or a repo skill.
 
 Then read `orchestration-builder/run.md`: step 8.
 

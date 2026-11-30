@@ -1,0 +1,47 @@
+# Release check of a second library: .rex/config.json names a folder of skills that rex skills serve serves, and rex_skill_search searches it in the same call as the plugin library.
+# Run with this tree's rex first on PATH and REX_STORE set to a temp folder: claude plugin eval plugin --case skill-search-second-library --ablation none --runs 1 --model sonnet --judge-model sonnet --scaffold --mocks off --allow-tools ToolSearch mcp__super-rex__rex_skill_search --no-publish
+schema_version: "1.0"
+name: skill-search-second-library
+description: A review request finds team-review of the second library in tier B and rex-pr-review of the plugin library in tier B, and both libraries answer.
+tags: [release, search, libraries]
+context:
+  scaffold_script: scaffold.sh
+execution:
+  prompt: >-
+    Load the tool mcp__super-rex__rex_skill_search with ToolSearch. Call it one
+    time, with limit 10 and this one request form in requests:
+    {"id": "R1", "facts": {"writes_code": false}, "activity": "review", "needs": ["review a pull request of another person"]}.
+    Then reply with one line for each item of the result, in the form
+    "item <skill> <library> <tier>", then one line for each library of the
+    answer, in the form "library <library> <answered>", and nothing else.
+  model: sonnet
+  max_turns: 6
+  timeout_seconds: 300
+  allowed_tools: [ToolSearch, mcp__super-rex__rex_skill_search]
+  disallowed_tools: [Agent, Bash, Write, Edit]
+runs: 1
+graders:
+  - type: tool_used
+    name: rex_skill_search was called
+    tool: mcp__super-rex__rex_skill_search
+    min: 1
+  - type: regex
+    name: the skill of the second library is found by its declared activity
+    target: last_message
+    pattern: "^item team-review second B$"
+    flags: m
+  - type: regex
+    name: the plugin library is searched in the same call
+    target: last_message
+    pattern: "^item rex-pr-review super-rex B$"
+    flags: m
+  - type: regex
+    name: the second library answered
+    target: last_message
+    pattern: "^library second true$"
+    flags: m
+  - type: regex
+    name: the plugin library answered
+    target: last_message
+    pattern: "^library super-rex true$"
+    flags: m

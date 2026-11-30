@@ -34,7 +34,9 @@ pub(super) struct Lesson {
 #[derive(Serialize)]
 pub(super) struct Group {
     pub(super) name: String,
-    pub(super) version: i64,
+    /// `None` when the newest job of the name stored no version, as a plan
+    /// does whose orchestrator is not in the index.
+    pub(super) version: Option<i64>,
     pub(super) best_match: i64,
     pub(super) runs: i64,
     pub(super) accepted: i64,
@@ -77,7 +79,7 @@ impl Spent {
 }
 
 impl Group {
-    pub(super) fn empty(paths: &StorePaths, name: String, version: i64) -> Group {
+    pub(super) fn empty(paths: &StorePaths, name: String, version: Option<i64>) -> Group {
         Group {
             path: skill_path(paths, &name),
             name,
@@ -198,7 +200,7 @@ pub(super) fn plain_lines(report: &Report) -> Vec<String> {
         lines.push(format!(
             "orchestrator name={} version={} best_match={} runs={} accepted={} missed={} cost_per_job_usd={} cache_hit={} path={}",
             group.name,
-            group.version,
+            group.version.map_or_else(|| "none".to_owned(), |version| version.to_string()),
             group.best_match,
             group.runs,
             group.accepted,

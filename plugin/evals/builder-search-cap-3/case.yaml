@@ -1,0 +1,78 @@
+# Release check of the skill flow in a real job: the decision agent searches with request forms, rex_assign places each candidate with its source, and the plan holds at most 3 skills in full for each task, the default cap.
+# Run with this tree's rex first on PATH and REX_STORE set to a temp folder, with no REX_SKILL_CAP in the shell: claude plugin eval plugin --case builder-search-cap-3 --ablation none --runs 1 --model sonnet --judge-model sonnet --scaffold --mocks off --allow-tools Bash Edit Write ToolSearch 'mcp__super-rex__*' --no-publish
+# The graders end at the plan: in the eval's sandbox on macOS, the session's Bash had no working git or cargo, so a builder may stop before it builds.
+schema_version: "1.0"
+name: builder-search-cap-3
+description: A small code request goes through rex_skill_search, rex_assign and rex_job_plan at the default cap of 3, with no cap setting and no skill named in the prompt.
+tags: [release, builder, search, cap]
+context:
+  scaffold_script: scaffold.sh
+execution:
+  prompt: >-
+    /super-rex:orchestration-builder Add a function clamp_percent to src/lib.rs
+    of this Rust crate. It takes an i64 and returns it clamped to the range 0
+    to 100. Add a unit test for it. Merge to main: no.
+  model: sonnet
+  max_turns: 200
+  timeout_seconds: 1200
+  # dontAsk refuses any agent type not listed: only the grid agents of tiers medium (Sonnet) and high (Opus) can start.
+  allowed_tools:
+    - Read
+    - Glob
+    - Grep
+    - Edit
+    - Write
+    - Bash
+    - ToolSearch
+    - TodoWrite
+    - 'mcp__super-rex__*'
+    - Agent(super-rex:model-medium-effort-low)
+    - Agent(super-rex:model-medium-effort-medium)
+    - Agent(super-rex:model-medium-effort-high)
+    - Agent(super-rex:model-medium-effort-xhigh)
+    - Agent(super-rex:model-medium-effort-max)
+    - Agent(super-rex:model-high-effort-low)
+    - Agent(super-rex:model-high-effort-medium)
+    - Agent(super-rex:model-high-effort-high)
+    - Agent(super-rex:model-high-effort-xhigh)
+    - Agent(super-rex:model-high-effort-max)
+runs: 1
+graders:
+  - type: tool_order
+    name: the job opens before it is planned
+    before: mcp__super-rex__rex_job_open
+    after: mcp__super-rex__rex_job_plan
+  - type: regex
+    name: the decision agent searched with a request form
+    target: trace
+    pattern: "rex_skill_search[\\s\\S]*\"requests\""
+  - type: regex
+    name: the search found the digest for the code task
+    target: trace
+    pattern: "rex-code-essentials"
+  - type: regex
+    name: rex_assign placed the digest from the rule of search
+    target: trace
+    pattern: "source\\.[A-Za-z0-9-]+\\.rex-code-essentials=rule"
+  - type: regex
+    name: rex_assign placed a skill from a declared match of search
+    target: trace
+    pattern: "source\\.[A-Za-z0-9-]+\\.rex-code-[a-z-]+=declared"
+  - type: regex
+    name: rex_assign answered the default cap of 3
+    target: trace
+    pattern: "cap=3[\\s\\S]*cap_from=default|cap_from=default[\\s\\S]*cap=3"
+  - type: regex
+    name: the plan was recorded at the cap of 3
+    target: trace
+    pattern: "status=planned[\\s\\S]*cap=3|cap=3[\\s\\S]*status=planned"
+  - type: regex
+    name: no task was refused for the cap
+    target: trace
+    pattern: "skills in full, got"
+    match: not_contains
+  - type: regex
+    name: no gate refused anything
+    target: trace
+    pattern: "rex gate:"
+    match: not_contains

@@ -26,6 +26,9 @@ pub struct SkillSource {
     pub library_priority: usize,
     /// The library of the earlier copy of the same name, when one hides it.
     pub shadowed_by: Option<String>,
+    /// The path of the skill folder from the library folder, when it is not
+    /// the skill's name, as for a listed skill.
+    pub folder: Option<String>,
     /// The whole text of `SKILL.md`.
     pub skill_md: String,
     /// Every served file of the folder, `SKILL.md` too, as `(path, sha256)`.
@@ -41,7 +44,7 @@ impl Index {
     /// [`SearchError::ReadFolder`] or [`SearchError::UnreadableFile`] when a
     /// library cannot be read.
     pub fn from_folders(folders: &[PathBuf]) -> Result<Index, SearchError> {
-        let libraries = Libraries::open(None, folders)?;
+        let libraries = Libraries::open(None, folders, None)?;
         Index::load(&libraries)
     }
 
@@ -67,6 +70,7 @@ impl Index {
                     path: folder_of(library, &place.skill),
                     source,
                 })?;
+            let folder = library.path_from_root(&place.skill);
             skills.push(SkillEntry::read(SkillSource {
                 name: place.skill,
                 library: library.name(),
@@ -74,6 +78,7 @@ impl Index {
                 shadowed_by: place
                     .shadowed_by
                     .map(|position| libraries.library(position).name()),
+                folder,
                 skill_md: String::from_utf8_lossy(&skill_md).into_owned(),
                 files,
             }));
@@ -84,7 +89,9 @@ impl Index {
 
 fn folder_of(library: &Library, skill: &str) -> PathBuf {
     match library {
-        Library::Folder(root) => root.join(skill),
+        Library::Folder { root, .. } => library
+            .skill_folder(skill)
+            .unwrap_or_else(|| root.join(skill)),
         Library::Embedded => PathBuf::from(library.name()).join(skill),
     }
 }
@@ -144,6 +151,7 @@ impl SkillEntry {
             library: source.library,
             library_priority: source.library_priority,
             shadowed_by: source.shadowed_by,
+            folder: source.folder,
             card: card_of(&description),
             description,
             when_to_use,
@@ -335,4 +343,27 @@ fn listed_files(raw: &Metadata) -> Vec<FileEntry> {
             })
         })
         .collect()
+}
+
+#[cfg(test)]
+mod tests {
+    use std::path::Path;
+
+    use super::*;
+
+    #[test]
+    fn the_folder_of_a_listed_skill_is_in_the_folder_of_listed_skills() {
+        let fixture = Path::new(env!("CARGO_MANIFEST_DIR")).join("tests/fixtures/skills-listed");
+        let listed = fixture.join("skills");
+        let libraries = Libraries::open(None, &[fixture.join("library")], Some(&listed))
+            .expect("the fixture opens");
+        let library = libraries.library(0);
+
+        let listed = listed.canonicalize().expect("canonical");
+        assert_eq!(
+            folder_of(library, "rex-pr-review"),
+            listed.join("rex-pr-review")
+        );
+        assert!(folder_of(library, "test-first").ends_with("library/test-first"));
+    }
 }

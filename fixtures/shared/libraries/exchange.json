@@ -1,5 +1,5 @@
 {
-  "about": "Two exchanges of rex skills serve over the folders tests/fixtures/skills-local and tests/fixtures/skills-second: the JSON-RPC lines a client sends on stdin, and the answers the server gives to the tool calls, ids 2 and up, in id order. The answer to initialize is left out, because it carries the binary's version. A Rust test runs the real server on each exchange and compares each answer with these, the text of each content block read as JSON too; the mod's kit tests answer a library from them.",
+  "about": "Three exchanges of rex skills serve over the folders tests/fixtures/skills-local, tests/fixtures/skills-second and tests/fixtures/skills-listed: the JSON-RPC lines a client sends on stdin, and the answers the server gives to the tool calls, ids 2 and up, in id order. In argv, <folder> stands for the folder, and <folder>/ for a path inside it. The exchange listed serves a library folder and a folder of listed skills, as the plugin's server entry does: the listed skill rex-pr-review declares metadata and is served; review-checklist declares none and is in no answer. The answer to initialize is left out, because it carries the binary's version. A Rust test runs the real server on each exchange and compares each answer with these, the text of each content block read as JSON too; the mod's kit tests answer a library from them.",
   "exchanges": [
     {
       "name": "local-main",
@@ -49,6 +49,33 @@
         "{\"jsonrpc\":\"2.0\",\"id\":2,\"result\":{\"content\":[{\"type\":\"text\",\"text\":\"{\\\"protocol\\\":\\\"skills/1\\\",\\\"library\\\":\\\"second\\\",\\\"version\\\":\\\"sha256:0dcbe56f847694f0ee97d047a95416b5f7b19fc68930aa6a996b5c321c4843b5\\\",\\\"skills\\\":2,\\\"vocabulary\\\":null,\\\"names\\\":[\\\"release-notes\\\",\\\"team-review\\\"],\\\"skipped\\\":[]}\"}],\"isError\":false}}",
         "{\"jsonrpc\":\"2.0\",\"id\":3,\"result\":{\"content\":[{\"type\":\"text\",\"text\":\"{\\\"index_version\\\":\\\"sha256:0dcbe56f847694f0ee97d047a95416b5f7b19fc68930aa6a996b5c321c4843b5\\\",\\\"results\\\":[{\\\"request\\\":\\\"T1\\\",\\\"items\\\":[{\\\"skill\\\":\\\"team-review\\\",\\\"library\\\":\\\"second\\\",\\\"kind\\\":\\\"method\\\",\\\"category\\\":\\\"review\\\",\\\"slot\\\":\\\"method\\\",\\\"tier\\\":\\\"B\\\",\\\"why\\\":\\\"declared: activity review\\\",\\\"card\\\":\\\"Team rules for reviewing a pull request that another person of this team wrote.\\\",\\\"placement\\\":\\\"full\\\",\\\"sha256\\\":\\\"8c729ddf73c77db9b503af399dc409d477af60d12a0da2a748560aaf31add915\\\",\\\"words\\\":13},{\\\"skill\\\":\\\"release-notes\\\",\\\"library\\\":\\\"second\\\",\\\"slot\\\":\\\"keyword\\\",\\\"tier\\\":\\\"C\\\",\\\"why\\\":\\\"keyword: need 1\\\",\\\"card\\\":\\\"How the team writes the notes of a release.\\\",\\\"confirm\\\":\\\"Is release-notes right for need 1?\\\",\\\"sha256\\\":\\\"fee86b9e55ecce6fc693f8d3e371491bc25ff2b26cb6599a158419930372e4ad\\\",\\\"words\\\":9}],\\\"more\\\":0,\\\"cursor\\\":null,\\\"gaps\\\":[],\\\"unrecognised\\\":[],\\\"dropped\\\":[]}]}\"}],\"isError\":false}}",
         "{\"jsonrpc\":\"2.0\",\"id\":4,\"result\":{\"content\":[{\"type\":\"text\",\"text\":\"{\\\"skill\\\":\\\"team-review\\\",\\\"file\\\":\\\"SKILL.md\\\",\\\"sha256\\\":\\\"8c729ddf73c77db9b503af399dc409d477af60d12a0da2a748560aaf31add915\\\",\\\"text\\\":\\\"---\\\\nname: team-review\\\\ndescription: Team rules for reviewing a pull request that another person of this team wrote.\\\\nwhen_to_use: Use when you review work that someone else wrote.\\\\nmetadata:\\\\n  kind: method\\\\n  category: review\\\\n  claims:\\\\n    activity: [review]\\\\n  placement: full\\\\n  intents:\\\\n    - review a pull request of another person\\\\n    - check a diff that a teammate wrote\\\\n    - give review findings with a severity\\\\n---\\\\n\\\\n# Team review\\\\n\\\\nRead the whole diff first. Give each finding a severity.\\\\n\\\"}\"}],\"isError\":false}}"
+      ]
+    },
+    {
+      "name": "listed",
+      "folder": "tests/fixtures/skills-listed",
+      "argv": [
+        "rex",
+        "skills",
+        "serve",
+        "--name",
+        "super-rex",
+        "--library",
+        "<folder>/library",
+        "--listed",
+        "<folder>/skills"
+      ],
+      "stdin": [
+        "{\"jsonrpc\":\"2.0\",\"id\":1,\"method\":\"initialize\",\"params\":{\"protocolVersion\":\"2025-06-18\",\"capabilities\":{},\"clientInfo\":{\"name\":\"super-rex\",\"version\":\"1\"}}}",
+        "{\"jsonrpc\":\"2.0\",\"method\":\"notifications/initialized\"}",
+        "{\"jsonrpc\":\"2.0\",\"id\":2,\"method\":\"tools/call\",\"params\":{\"name\":\"head\",\"arguments\":{\"include\":[\"names\",\"skipped\"]}}}",
+        "{\"jsonrpc\":\"2.0\",\"id\":3,\"method\":\"tools/call\",\"params\":{\"name\":\"search\",\"arguments\":{\"requests\":[{\"id\":\"T1\",\"facts\":{\"writes_code\":false},\"activity\":\"review\",\"needs\":[\"review a pull request before it merges\"]}],\"limit\":10,\"keep_hashes\":true}}}",
+        "{\"jsonrpc\":\"2.0\",\"id\":4,\"method\":\"tools/call\",\"params\":{\"name\":\"get\",\"arguments\":{\"skill\":\"rex-pr-review\",\"file\":\"SKILL.md\"}}}"
+      ],
+      "stdout": [
+        "{\"jsonrpc\":\"2.0\",\"id\":2,\"result\":{\"content\":[{\"type\":\"text\",\"text\":\"{\\\"protocol\\\":\\\"skills/1\\\",\\\"library\\\":\\\"super-rex\\\",\\\"version\\\":\\\"sha256:e89090ab6a5fc8cef8543f1d84f989db8eba090c6d14e89739c4a721f30d50b4\\\",\\\"skills\\\":2,\\\"vocabulary\\\":null,\\\"names\\\":[\\\"rex-pr-review\\\",\\\"test-first\\\"],\\\"skipped\\\":[]}\"}],\"isError\":false}}",
+        "{\"jsonrpc\":\"2.0\",\"id\":3,\"result\":{\"content\":[{\"type\":\"text\",\"text\":\"{\\\"index_version\\\":\\\"sha256:e89090ab6a5fc8cef8543f1d84f989db8eba090c6d14e89739c4a721f30d50b4\\\",\\\"results\\\":[{\\\"request\\\":\\\"T1\\\",\\\"items\\\":[{\\\"skill\\\":\\\"rex-pr-review\\\",\\\"library\\\":\\\"super-rex\\\",\\\"kind\\\":\\\"method\\\",\\\"category\\\":\\\"review\\\",\\\"slot\\\":\\\"method\\\",\\\"tier\\\":\\\"B\\\",\\\"why\\\":\\\"declared: activity review\\\",\\\"card\\\":\\\"Review of one pull request by an agent that wrote none of it, with proven findings and a verdict.\\\",\\\"placement\\\":\\\"full\\\",\\\"sha256\\\":\\\"71595dbe322adacc032e7502e3db9938206e9d9859fd4f310675720b39506f77\\\",\\\"words\\\":14}],\\\"more\\\":0,\\\"cursor\\\":null,\\\"gaps\\\":[],\\\"unrecognised\\\":[],\\\"dropped\\\":[]}]}\"}],\"isError\":false}}",
+        "{\"jsonrpc\":\"2.0\",\"id\":4,\"result\":{\"content\":[{\"type\":\"text\",\"text\":\"{\\\"skill\\\":\\\"rex-pr-review\\\",\\\"file\\\":\\\"SKILL.md\\\",\\\"sha256\\\":\\\"71595dbe322adacc032e7502e3db9938206e9d9859fd4f310675720b39506f77\\\",\\\"text\\\":\\\"---\\\\nname: rex-pr-review\\\\ndescription: Review of one pull request by an agent that wrote none of it, with proven findings and a verdict.\\\\nwhen_to_use: Use when a person or agent asks to review a pull request or a branch.\\\\nuser-invocable: true\\\\nmetadata:\\\\n  kind: method\\\\n  category: review\\\\n  claims:\\\\n    activity: [review]\\\\n  placement: full\\\\n  intents:\\\\n    - review a pull request that another agent wrote\\\\n    - review a branch range before it merges\\\\n    - give proven findings with a verdict\\\\n---\\\\n\\\\n# Pull request review\\\\n\\\\nRead the diff. Prove each finding. Give PASS or FIX.\\\\n\\\"}\"}],\"isError\":false}}"
       ]
     }
   ]

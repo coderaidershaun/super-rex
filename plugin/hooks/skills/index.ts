@@ -11,7 +11,7 @@ import { manifestEntry, plannedText } from './planned'
 import { nameProblem } from './resolve'
 import type { SkillPlaces } from './resolve'
 import { newestCard, pinnedText, readSource, shownHex, startWalk, walkOrder } from './sources'
-import type { Asked, SourceFile, Walk } from './sources'
+import type { Asked, SourceFile, SourceRead, Walk } from './sources'
 
 export { hashText, resolveSkill } from './resolve'
 
@@ -72,6 +72,24 @@ const TAIL = 'name a skill of plugin/skills, plugin/library, .rex/skills or .cla
 function missingText(name: string, asked: string, file: string, holds: readonly string[]): string {
   const head = `rex_skill: no skill ${name} holds ${file}, got ${name}/${asked}`
   return holds.length === 0 ? `${head}; ${TAIL}` : `${head}; call it again with a file of ${name}: ${holds.join(', ')}`
+}
+
+/**
+ * The refusal for a skill that an earlier place holds than the named library:
+ * the fix names the place whose copy is served. The mod never asks the named
+ * library, so the text says that library holds the skill only when a search of
+ * the job returned it from there.
+ */
+function shadowedText(job: RexJob | undefined, name: string, file: string, read: Extract<SourceRead, { readonly kind: 'shadowed' }>): string {
+  const isHeldByNamed = newestCard(job, name, read.library) !== undefined
+  const head = isHeldByNamed
+    ? `rex_skill: ${name} of library ${read.library} is shadowed by ${name} of library ${read.by}, which comes first in the order of libraries, got library ${read.library}`
+    : `rex_skill: ${name} is held by library ${read.by}, which comes first in the order of libraries, got library ${read.library}`
+  if (read.holds === null) {
+    return `${head}; call it again with library ${read.by}`
+  }
+  const files = read.holds.length === 0 ? 'SKILL.md' : read.holds.join(', ')
+  return `${head}; ${name} of ${read.by} holds no ${file}: call it again with library ${read.by} and a file of ${name}: ${files}`
 }
 
 /** `unanswered` names a library that did not answer, which the lookup passed by to serve the file from a later folder. */
@@ -182,6 +200,9 @@ async function fromSource($: EngineInterface, job: RexJob | undefined, walk: Wal
     }
     case 'missing':
       return { ok: false, deny: missingText(name, asked, file, read.holds) }
+    case 'shadowed':
+      await fail($, { kind: 'bad-argument', tool: 'rex_skill', argument: 'library', value: read.library })
+      return { ok: false, deny: shadowedText(job, name, file, read) }
     case 'outside':
       await fail($, { kind: 'bad-argument', tool: 'rex_skill', argument: 'name', value: path })
       return { ok: false, deny: `rex_skill: ${path} leads outside its skill folder, got ${read.landed ?? 'a path that leads nowhere'}; ${TAIL}` }

@@ -33,6 +33,13 @@ export type Unanswered = { readonly library: string; readonly reason: string }
 export type SourceRead =
   | { readonly kind: 'found'; readonly file: SourceFile; readonly unanswered: Unanswered | null }
   | { readonly kind: 'missing'; readonly holds: readonly string[] }
+  /**
+   * `by`, a place earlier in the order than the library the caller named,
+   * holds the skill, so the named library is not asked and none of its files
+   * is served; whether it holds the skill is not known here. `holds` lists the
+   * files of `by`'s copy when it lacks the file; null when it has it.
+   */
+  | { readonly kind: 'shadowed'; readonly library: string; readonly by: string; readonly holds: readonly string[] | null }
   | { readonly kind: 'outside'; readonly landed: string | null }
   | { readonly kind: 'not-text'; readonly path: string }
   | { readonly kind: 'broken'; readonly library: string; readonly said: string; readonly own: string }
@@ -259,7 +266,8 @@ export async function readSource($: EngineInterface, walk: Walk, asked: Asked, n
   const one = askedLibrary(asked, order.libraries, name)
   let missing: SourceRead = { kind: 'missing', holds: [] }
   let isMissingSeen = false
-  let isHeldByOwn = false
+  let holder: RexLibrary | null = null
+  let shadowedNamed: string | null = null
   let unanswered: Extract<SourceRead, { readonly kind: 'no-answer' }> | null = null
   for (const library of order.libraries) {
     const folder = folderOf(library)
@@ -268,8 +276,9 @@ export async function readSource($: EngineInterface, walk: Walk, asked: Asked, n
       continue
     }
     if (library.place === 'outside') {
-      isHeldByOwn ||= await isInPluginLibrary($, order.libraries, walk.places.pluginRoot, name)
-      if (isHeldByOwn) {
+      holder ??= await pluginLibraryHolding($, order.libraries, walk.places.pluginRoot, name)
+      if (holder !== null) {
+        shadowedNamed = one === library.name ? library.name : shadowedNamed
         continue
       }
     }
@@ -280,7 +289,7 @@ export async function readSource($: EngineInterface, walk: Walk, asked: Asked, n
     if (read === 'lacks-file') {
       return { kind: 'missing', holds: [] }
     }
-    isHeldByOwn ||= folder !== null
+    holder ??= folder === null ? null : library
     if (read.kind === 'no-answer' && silent === 'ask-later-folders') {
       unanswered = read
       continue
@@ -296,14 +305,24 @@ export async function readSource($: EngineInterface, walk: Walk, asked: Asked, n
       isMissingSeen = true
     }
   }
+  if (shadowedNamed !== null && holder !== null) {
+    return shadowedRead($, shadowedNamed, holder, walk.places.pluginRoot, name, file)
+  }
   return unanswered ?? missing
 }
 
-/** True when the plugin library is in the order and the folder its server serves holds the skill, the same test that search uses to shadow a later library's skill. */
-async function isInPluginLibrary($: EngineInterface, libraries: readonly RexLibrary[], pluginRoot: string, name: string): Promise<boolean> {
+/** The plugin library when it is in the order and the folder its server serves holds the skill, the same test that search uses to shadow a later library's skill; else null. */
+async function pluginLibraryHolding($: EngineInterface, libraries: readonly RexLibrary[], pluginRoot: string, name: string): Promise<RexLibrary | null> {
   const house = libraries.find(library => library.place === 'house')
   const dir = house === undefined ? null : heldIn(house, pluginRoot)
-  return dir !== null && (await $.fs.exists(`${dir}/${name}/SKILL.md`))
+  return house !== undefined && dir !== null && (await $.fs.exists(`${dir}/${name}/SKILL.md`)) ? house : null
+}
+
+/** The named library's copy is shadowed by `holder`'s; the files of `holder`'s copy are listed when it lacks the file, so the caller can name one that it has. */
+async function shadowedRead($: EngineInterface, named: string, holder: RexLibrary, pluginRoot: string, name: string, file: string): Promise<SourceRead> {
+  const dir = heldIn(holder, pluginRoot)
+  const lookup = dir === null ? null : await readInFolder($, { source: 'plugin', dir }, name, file)
+  return { kind: 'shadowed', library: named, by: holder.name, holds: lookup?.kind === 'found' ? null : lookup?.kind === 'missing' ? lookup.holds : [] }
 }
 
 /**

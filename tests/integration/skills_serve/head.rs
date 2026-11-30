@@ -72,23 +72,32 @@ fn with_no_library_the_embedded_one_is_served() {
     let head = server.head();
 
     assert_eq!(head["library"], "super-rex");
-    assert_eq!(head["skills"], 25);
+    assert_eq!(head["skills"], 26);
     assert_eq!(head["vocabulary"], "2");
 }
 
 #[test]
-fn a_folder_copy_of_the_plugin_library_has_the_embedded_version() {
+fn a_folder_copy_of_the_plugin_library_and_its_listed_skills_has_the_embedded_version() {
     let temp = tempfile::tempdir().unwrap();
     let library = temp.path().join("library");
+    let listed = temp.path().join("skills");
     let plugin = Path::new(env!("CARGO_MANIFEST_DIR")).join("plugin");
     copy_tree(&plugin.join("library"), &library);
+    copy_tree(&plugin.join("skills"), &listed);
     copy_tree(&plugin.join("vocab"), &temp.path().join("vocab"));
     fs::write(library.join("rex-code-tdd/.DS_Store"), "junk").unwrap();
     fs::create_dir_all(library.join(".hidden-skill")).unwrap();
     fs::write(library.join(".hidden-skill/SKILL.md"), "hidden").unwrap();
 
     let embedded = head_of_embedded();
-    let copy = head_of(&library);
+    let mut server = Server::start_with(&[
+        "--library".as_ref(),
+        library.as_os_str(),
+        "--listed".as_ref(),
+        listed.as_os_str(),
+    ]);
+    server.initialize();
+    let copy = server.head();
     assert_eq!(copy["version"], embedded["version"]);
     assert_eq!(copy["skills"], embedded["skills"]);
 }

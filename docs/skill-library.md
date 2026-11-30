@@ -9,13 +9,14 @@ This guide shows how to make a folder of skills in your own repo searchable in t
 5. Test your headers with `rex skills search`, and publish a static index with `rex skills index` if you want one.
 6. Name the library in `.rex/config.json` of each repo whose SuperRex jobs must use it (section 8).
 
-**You need a `rex` that has the new commands.** Run `rex skills --help`. If it lists `serve`, `search` and `index`, your `rex` is new enough. A binary of this release still prints `rex 0.14.0`, so the version number does not tell you. Section 8 also needs a `head` that takes `include: ["names", "skipped"]` (section 5). A `rex` from before that change refuses both with `bad_arguments`, and the mod then knows neither the skills nor the left-out folders of the library.
+**You need `rex` 0.15.0 or later.** Run `rex --version`. A `rex` of 0.14.0 or earlier has none of `rex skills serve`, `search` and `index`: `rex skills --help` lists only `list` and `check`. Section 8 also needs a `head` that takes `include: ["names", "skipped"]` (section 5), which 0.15.0 has.
 
 ## 1. How SuperRex lays out its library
 
 | Path | What it holds |
 | --- | --- |
 | `plugin/library/` | The library: 25 skill folders. Each folder has a `SKILL.md`, and some have other files. |
+| `plugin/skills/` | The 8 skills that Claude Code lists as commands of the plugin. The library server also serves each of them whose header declares a `metadata` map. Today that is only `rex-pr-review`, so the server serves 26 skills. |
 | `plugin/vocab/terms.json` | The shared vocabulary, version `2`: each term that a `metadata` map may use. |
 | `plugin/vocab/aliases.json` | The alias table, version `2`: free words that a search maps onto a term, such as `p99` onto `latency`. |
 | `plugin/.claude-plugin/plugin.json` | The plugin manifest. Its `mcpServers` entry starts the library server (section 5). |
@@ -256,6 +257,7 @@ The server reads one JSON-RPC message for each line on stdin and writes one answ
 | --- | --- |
 | `--library <path>` | A folder of skill folders. Give it more than once for several folders. When two folders hold a skill of the same name, the first folder wins for the whole skill. With no `--library`, the server serves the library built into the binary. |
 | `--name <name>` | The name that `head` and each search item report. Left out, it is the base name of the first folder (`skills` here), or `super-rex` for the built-in library. |
+| `--listed <path>` | A folder of skills that Claude Code lists, such as `plugin/skills/` of SuperRex. Each skill in it whose header declares a `metadata` map is served as a skill of the first `--library` folder. A skill with no map is in no answer. When the library folder holds a skill of the same name, the library folder wins. It needs `--library`, and `rex skills search` and `rex skills index` take it too. |
 
 The server reads the folders again on each call, so a changed file shows at once. A folder directly inside a served folder that holds no `SKILL.md` is left out. The server says so once on stderr when it starts, one line for each such folder, and `head` with `"skipped"` names it:
 
@@ -309,7 +311,7 @@ Run from `team-repo/`, with the input file `session.jsonl`:
 
 ```console
 $ rex skills serve --name team --library skills < session.jsonl
-{"jsonrpc":"2.0","id":1,"result":{"protocolVersion":"2025-06-18","capabilities":{"tools":{}},"serverInfo":{"name":"super-rex-skills","version":"0.14.0"}}}
+{"jsonrpc":"2.0","id":1,"result":{"protocolVersion":"2025-06-18","capabilities":{"tools":{}},"serverInfo":{"name":"super-rex-skills","version":"0.15.0"}}}
 {"jsonrpc":"2.0","id":2,"result":{"content":[{"type":"text","text":"{\"protocol\":\"skills/1\",\"library\":\"team\",\"version\":\"sha256:fd5bcba6d91ad638e974438ea6bd72358cdd2166ef9dd263383f94d307b9f826\",\"skills\":3,\"vocabulary\":\"2\"}"}],"isError":false}}
 {"jsonrpc":"2.0","id":3,"result":{"content":[{"type":"text","text":"{\"skill\":\"py-unit-tests\",\"file\":\"fixtures.md\",\"sha256\":\"fd80949bce1f9843a74b65de0a40c1a8f6099248d1ae27b6f335de6e931abcbb\",\"text\":\"# Fixtures\\n\\n- Put shared setup in a pytest fixture in `conftest.py`.\\n- Give each fixture the narrowest scope that works.\\n\"}"}],"isError":false}}
 {"jsonrpc":"2.0","id":4,"result":{"content":[{"type":"text","text":"{\"code\":\"not_found\",\"message\":\"no file \\\"missing.md\\\" in skill \\\"py-unit-tests\\\"\"}"}],"isError":true}}
@@ -325,12 +327,12 @@ The SuperRex plugin declares the server in `plugin/.claude-plugin/plugin.json`, 
 "mcpServers": {
   "library": {
     "command": "rex",
-    "args": ["skills", "serve", "--name", "super-rex", "--library", "${CLAUDE_PLUGIN_ROOT}/library"]
+    "args": ["skills", "serve", "--name", "super-rex", "--library", "${CLAUDE_PLUGIN_ROOT}/library", "--listed", "${CLAUDE_PLUGIN_ROOT}/skills"]
   }
 }
 ```
 
-Claude Code puts the plugin's folder in place of `${CLAUDE_PLUGIN_ROOT}`, so the server serves the installed plugin's `library/` folder, with `vocab/terms.json` beside it. Another MCP client starts the same command for your folder: `rex skills serve --name <name> --library <path>`.
+Claude Code puts the plugin's folder in place of `${CLAUDE_PLUGIN_ROOT}`, so the server serves the installed plugin's `library/` folder, with `vocab/terms.json` beside it, and `rex-pr-review` of its `skills/` folder, the one listed skill that declares a `metadata` map. `head` answers 26 skills. Another MCP client starts the same command for your folder: `rex skills serve --name <name> --library <path>`.
 
 **CAUTION: Claude Code runs the first `rex` on your PATH.** If that `rex` has no `skills serve`, the library server does not start, and Claude Code shows only `status: failed` for it, with no message. Install a `rex` that has `skills serve` first on PATH. `rex doctor --plugin <plugin folder>` starts the server as the manifest declares it and reports this case. Run it inside a Git repo: outside one, `rex doctor` prints `error: no Git repository found at or above ...` and exits 1.
 
@@ -801,7 +803,7 @@ Every tool that searches or reads a skill uses one order. A skill of an earlier 
 | 1 | `local-main` | `.rex/skills/` of the main checkout |
 | 2 | `local-worktree` | `.rex/skills/` of the job's worktree |
 | 3 | `super-rex` | the plugin library |
-| 4 | `super-rex-listed` | the listed skills of the plugin (`orchestration-builder` and others). Read, never searched. |
+| 4 | `super-rex-listed` | the listed skills of the plugin (`orchestration-builder` and others). Read, never searched here. A listed skill that declares a `metadata` map, today only `rex-pr-review`, is searched and read as a skill of `super-rex`, row 3. |
 | 5 | the config's libraries | in the order of the config |
 | 6 | `local-project` | `.claude/skills/` of the main checkout |
 | 7 | `local-user` | `~/.claude/skills/` |
@@ -824,7 +826,7 @@ How the mod tells whether a library holds a skill:
 
 **A file that the first place lacks.** The rule holds for every file of the skill. Once a local folder or the plugin library holds a skill, no outside library is asked for any of its files, and a file that such a place lacks is never taken from an outside library. An outside library that holds a skill and lacks the file ends the lookup: the mod asks it once for `SKILL.md` of that skill, and when that is there, the lookup is refused and goes to no later library. Only a place of the plugin's or the person's own passes a file that its skill lacks on to the next such place. If a fork has only `SKILL.md` and the skill is told to read `mocking.md`, the plugin library still gives `mocking.md`. The text of `SKILL.md` stays the fork's.
 
-The refusal for such a file is `rex_skill: no skill <name> holds <file>, got <name>/<file>; call it again with a file of <name>: <the files it holds>`, or, when no folder lists files of the skill (an outside library holds it), `rex_skill: no skill <name> holds <file>, got <name>/<file>; name a skill of plugin/skills, plugin/library, .rex/skills or .claude/skills`. In `rex_job_plan` it is `rex_job_plan: no skill <name> holds <file>, got <name>/<file>; name a skill that rex_skill_search returned, or one of .rex/skills, plugin/skills or .claude/skills`, and no plan is recorded. The same rule keeps a cached file of an outside library's card out of a plan once a folder or the plugin library holds that skill. `rex_skill` with `library` naming an outside library, for a skill that the plugin library holds, is refused with the first text without a call to any library.
+The refusal for such a file is `rex_skill: no skill <name> holds <file>, got <name>/<file>; call it again with a file of <name>: <the files it holds>`, or, when no folder lists files of the skill (an outside library holds it), `rex_skill: no skill <name> holds <file>, got <name>/<file>; name a skill of plugin/skills, plugin/library, .rex/skills or .claude/skills`. In `rex_job_plan` it is `rex_job_plan: no skill <name> holds <file>, got <name>/<file>; name a skill that rex_skill_search returned, or one of .rex/skills, plugin/skills or .claude/skills`, and no plan is recorded. The same rule keeps a cached file of an outside library's card out of a plan once a folder or the plugin library holds that skill. `rex_skill` with `library` naming an outside library, for a skill that the plugin library or a fork holds, is refused without a call to any library: `rex_skill: rex-code-tdd is held by library super-rex, which comes first in the order of libraries, got library second; call it again with library super-rex`. The mod does not ask the named library, so only when a search of the job returned the skill from that library does the refusal say its copy is shadowed: `rex_skill: rex-code-tdd of library second is shadowed by rex-code-tdd of library super-rex, which comes first in the order of libraries, got library second; call it again with library super-rex`. When the place that holds the skill lacks the file, the fix also names the files it holds: `…; rex-code-tdd of super-rex holds no extra.md: call it again with library super-rex and a file of rex-code-tdd: SKILL.md`.
 
 **The known limit.** A hosted library whose `head` lists no `names` holds only the skills that its own answer to the call gives. A skill of that library that this call did not return does not hide a copy in a later library. On a later page, such a library that has no more pages is not searched, so it holds none there, and a later library's skill of the same name can show. A `rex skills serve` library always answers `names`.
 
@@ -944,5 +946,5 @@ A library also answers `head`, `search` and `get` (section 5), and may publish `
 
 ## 9. What this release does not do yet
 
-- The listed skills of the plugin, such as `orchestration-builder`, are read but not searched.
+- The listed skills of the plugin that declare no `metadata` map, such as `orchestration-builder`, are read but not searched. Only `rex-pr-review` declares one.
 - A hosted library that answers no `names` holds only the skills of its own answer to the call (section 8.7). While such a library is pinned and held, a lookup that asks every library in order for a skill with no search card is refused at that library, so a skill of `local-project` or `local-user` after it is not read until you set the pin, or the library answers `names`.

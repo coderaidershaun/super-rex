@@ -1,4 +1,4 @@
-// Proves that rex_skill and rex_job_plan shadow a skill as a whole across libraries: a file that the skill's own place lacks never comes from an outside library's skill of the same name.
+// Proves that rex_skill and rex_job_plan shadow a skill as a whole across libraries: a file that the skill's own place lacks never comes from an outside library's skill of the same name, and rex_skill names the place that shadows a library the caller named.
 import { expect, test } from 'claude-code/testing'
 
 import type { RexLibrary } from '../../types'
@@ -16,6 +16,7 @@ const HOUSE: RexLibrary = { name: 'super-rex', server: 'plugin:super-rex:library
 const SECOND: RexLibrary = { name: 'second', server: 'second-skills' }
 const THIRD: RexLibrary = { name: 'third', server: 'third-skills' }
 const TAIL = 'name a skill of plugin/skills, plugin/library, .rex/skills or .claude/skills'
+const HELD = 'rex_skill: rex-code-tdd is held by library super-rex, which comes first in the order of libraries, got library second'
 
 /** Answers each call by the library on its server; the house library answers every other server name. */
 function servers(house: Library, others: { readonly [server: string]: Library }): (call: McpCall) => McpAnswer | Promise<McpAnswer> {
@@ -67,11 +68,52 @@ test('a file that a plugin skill or a fork lacks is never served from an outside
   })
 
   expect([pluginSkill.result.deny, pluginSkill.calls]).toEqual([`rex_skill: no skill rex-code-tdd holds extra.md, got rex-code-tdd/extra.md; ${TAIL}`, ['plugin:super-rex:library get rex-code-tdd/extra.md']])
-  expect([named.result.deny, named.calls]).toEqual([`rex_skill: no skill rex-code-tdd holds extra.md, got rex-code-tdd/extra.md; ${TAIL}`, []])
+  expect([named.result.deny, named.calls]).toEqual([`${HELD}; rex-code-tdd of super-rex holds no extra.md: call it again with library super-rex and a file of rex-code-tdd: SKILL.md`, []])
   expect([fork.result.deny, fork.calls]).toEqual(['rex_skill: no skill my-fork holds extra.md, got my-fork/extra.md; call it again with a file of my-fork: SKILL.md', ['plugin:super-rex:library get my-fork/extra.md']])
   expect([servedBy(forkFromPlugin.result), forkFromPlugin.calls]).toEqual([['plugin', 'super-rex', 'house spike, rust\n'], ['plugin:super-rex:library get rex-code-spike/rust.md']])
   expect(planned.deny).toBe('rex_job_plan: no skill rex-code-tdd holds extra.md, got rex-code-tdd/extra.md; name a skill that rex_skill_search returned, or one of .rex/skills, plugin/skills or .claude/skills')
   expect(session.book().jobs[0]?.plan).toBeNull()
+  expect(callsOf(session.mcpCalls).filter(call => call.startsWith(SECOND.server))).toEqual([])
+})
+
+test('rex_skill that names an outside library for a skill the plugin library or a fork holds is refused with the library that shadows it, and the fix it gives serves the file', async ($, on) => {
+  const house = library({ 'rex-code-tdd/SKILL.md': 'house tdd\n' })
+  const second = library({ 'rex-code-tdd/SKILL.md': 'OUTSIDE TDD\n', 'my-fork/SKILL.md': 'OUTSIDE FORK\n', 'my-fork/extra.md': 'OUTSIDE EXTRA\n' }, { server: SECOND.server, head: {} })
+  cache(on)
+  files(on, { 'plugin:library/rex-code-tdd/SKILL.md': 'house tdd\n', [`${ROOT}/.rex/skills/my-fork/SKILL.md`]: 'the fork\n' })
+  useLibraries(on, [HOUSE, SECOND])
+  const session = world(on, { seed: seededBook(), processAnswer: processes(), mcpAnswer: servers(house, { [SECOND.server]: second }) })
+  await $.session.start(START)
+
+  const shadowed = await $.tool.call({ tool: SKILL, name: 'rex-code-tdd', library: 'second' })
+  const fixed = await $.tool.call({ tool: SKILL, name: 'rex-code-tdd', library: 'super-rex' })
+  const forked = await $.tool.call({ tool: SKILL, name: 'my-fork', file: 'extra.md', library: 'second' })
+  const forkFixed = await $.tool.call({ tool: SKILL, name: 'my-fork', library: 'local-main' })
+
+  expect(shadowed.deny).toBe(`${HELD}; call it again with library super-rex`)
+  expect(servedBy(fixed)).toEqual(['plugin', 'super-rex', 'house tdd\n'])
+  expect(forked.deny).toBe('rex_skill: my-fork is held by library local-main, which comes first in the order of libraries, got library second; my-fork of local-main holds no extra.md: call it again with library local-main and a file of my-fork: SKILL.md')
+  expect(servedBy(forkFixed)).toEqual(['main', undefined, 'the fork\n'])
+  expect(callsOf(session.mcpCalls).filter(call => call.startsWith(SECOND.server))).toEqual([])
+})
+
+test('rex_skill says the named library holds a shadowed skill only when a search of the job returned it from there, and else names only the place that holds it', async ($, on) => {
+  const house = library({ 'rex-code-tdd/SKILL.md': 'house tdd\n', 'rex-code-spike/SKILL.md': 'house spike\n' })
+  const second = library({ 'team-review/SKILL.md': 'second review\n', 'rex-code-spike/SKILL.md': 'OUTSIDE SPIKE\n' }, { server: SECOND.server, head: {} })
+  const card = candidateOf({ skill: 'rex-code-spike', tier: 'B', slot: 'method', placement: 'full', sha256: 'c'.repeat(64) }, 'second', 0)
+  const seed = seededBook()
+  const searched = [{ call: 'c9', request: 'T1', candidates: [card], continues: false, by: 'decision-maker' }] as const
+  cache(on)
+  files(on, { 'plugin:library/rex-code-tdd/SKILL.md': 'house tdd\n', 'plugin:library/rex-code-spike/SKILL.md': 'house spike\n' })
+  useLibraries(on, [HOUSE, SECOND])
+  const session = world(on, { seed: { ...seed, jobs: seed.jobs.map(job => ({ ...job, searched })) }, processAnswer: processes(), mcpAnswer: servers(house, { [SECOND.server]: second }) })
+  await $.session.start(START)
+
+  const notHeld = await $.tool.call({ tool: SKILL, name: 'rex-code-tdd', library: 'second' })
+  const searchedThere = await $.tool.call({ tool: SKILL, name: 'rex-code-spike', library: 'second' })
+
+  expect(notHeld.deny).toBe(`${HELD}; call it again with library super-rex`)
+  expect(searchedThere.deny).toBe('rex_skill: rex-code-spike of library second is shadowed by rex-code-spike of library super-rex, which comes first in the order of libraries, got library second; call it again with library super-rex')
   expect(callsOf(session.mcpCalls).filter(call => call.startsWith(SECOND.server))).toEqual([])
 })
 

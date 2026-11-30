@@ -27,7 +27,7 @@ Settle which skills this job uses. Search finds them: you fill one request form 
 - Gap skill: Skill for one language. It covers what Rust gives by default and that language does not. Name: `rex-gap-<language>` (`## Output`).
 - Skill assignment: `orchestration-builder/stages/1-skills/assign.md`. How each task gets its skills. Its words: request form, candidate, tier, choice, add, cap, placement, source.
 - Override: change of a placement that `rex_assign` recorded, OR skill given after it, with reason. Row of `OVERRIDES`.
-- Skill library: 25 skills of plugin `super-rex`. Claude Code does not list them. `rex_skill_search` finds them. Agents read them with `rex_skill`.
+- Skill library: 25 skills of plugin `super-rex`. Claude Code does not list them. `rex_skill_search` finds them + `rex-pr-review`, listed skill with `metadata`: 26 skills. Agents read them with `rex_skill`.
 - Repo skill: skill in `.rex/skills/<name>/` of `HOME_DIR`: job-written, gap skill, or fork that feedback made. `rex_skill` finds it before a skill of same name in plugin.
 - Skill file: file of a skill. Text names it `<skill>/<file>.md`, or `<skill>` for its `SKILL.md`. Read it with `rex_skill`: `name` = `<skill>`, `file` = `<file>.md`.
 - `HOME_DIR`: Absolute path of main checkout root of home repo: repo that holds store (`.rex/`) and repo skills of job. IF your shell is in Git worktree of home repo, THEN `HOME_DIR` = parent folder of `git rev-parse --path-format=absolute --git-common-dir`.
@@ -40,7 +40,7 @@ From builder: request, classification, recall output, job ID. Output of `rex ski
 ## Step 1 — List skills
 
 Run `rex skills list` in `HOME_DIR`. Git worktree can lack `.rex/skills/`: Git ignores it in some repos.
-It prints one block of six lines for each skill, in three folders: `.claude/skills/` of repo, repo skills (`.rex/skills/`, `source=library`), and user skill folder of Claude Code (`~/.claude/skills/`). It does not list skill library of plugin: `rex_skill_search` finds each skill of it. Search does not find a skill of this list: give it to a task under `add` of `rex_assign`.
+It prints one block of six lines for each skill, in three folders: `.claude/skills/` of repo, repo skills (`.rex/skills/`, `source=library`), and user skill folder of Claude Code (`~/.claude/skills/`). It does not list skill library of plugin: `rex_skill_search` finds each skill of it. Search finds them too. Skill with no `metadata`: only by keyword match of a need. Not returned: `add` it.
 
 ```
 name=<name>

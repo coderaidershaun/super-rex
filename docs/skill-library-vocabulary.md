@@ -413,8 +413,8 @@ A topic file outside the table carries the case that its skill's router text giv
 
 ### 6.6 Open items
 
-- **Q7:** row `pr-review` (C27), section 6.1.
-- **Text that says the library holds 24 skills.** The library holds 25 now. `plugin/skills/orchestration-builder/SKILL.md`, `plugin/skills/orchestration-builder/stages/1-skills/stage.md`, `plugin/skills/rex-rules/SKILL.md` and `README.md` still say 24. They are outside WP2 and belong to the skill text of WP8 (section 9.9).
+- **Q7:** row `pr-review` (C27), section 6.1. Closed in 0.15.0: `rex-pr-review` declares a `metadata` map with the claims of choice 11, and the plugin's library server serves it from `plugin/skills/` (`rex skills serve --listed`), so search finds it for a review.
+- **Text with the old count of library skills.** Closed in 0.15.0. The library, `plugin/library/`, holds 25 skills, and `plugin/skills/orchestration-builder/SKILL.md`, `plugin/skills/orchestration-builder/stages/1-skills/stage.md`, `plugin/skills/rex-rules/SKILL.md` and `README.md` say 25. The plugin's library server serves 26: those 25 and `rex-pr-review`.
 - **No map is not a finding.** `rex skills check` gives no finding for a library skill whose header has no `metadata` map. A fitness test that each skill of `plugin/library/` has one would keep the 25 maps from being lost.
 - **No term was missing.** Every claim, scope key, kind and category of the 25 headers is a term of `plugin/vocab/terms.json` version 1, and of version 2, which removed no term.
 

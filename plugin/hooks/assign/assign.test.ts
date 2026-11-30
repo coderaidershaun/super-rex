@@ -1,4 +1,4 @@
-// Proves rex_assign through the engine in the world of the record 2 seam: the cap at 3 and at the default 6, a language file of a chosen skill, the record and the rex_status lines, the decision events against the shared batch, the role lines, the callers, and the seam to rex_job_plan.
+// Proves rex_assign through the engine in the world of the record 2 seam: the cap at the default 3, at 3 and at 6 from the session or the repo, a language file of a chosen skill, the record and the rex_status lines, the decision events against the shared batch, the role lines, the callers, and the seam to rex_job_plan.
 import { expect, test } from 'claude-code/testing'
 
 import { CONFIG_OFF, CONFIG_ON, ROOT, START_MS, world } from '../book/kit'
@@ -28,7 +28,7 @@ const ROLE = { role: 'engineer', intelligence: 'high', reliability: 'high', cons
 const OMS_STDOUT = String(jsonField(RECORD_2, 'oms_stdout'))
 
 function capLines(cap: '3' | '6'): readonly string[] {
-  return cap === '3' ? ['cap=3', 'cap_from=session'] : ['cap=6', 'cap_from=default']
+  return ['cap=' + cap, 'cap_from=session']
 }
 
 test('rex_assign refuses four skills in full for one task at a cap of 3', async ($, on) => {
@@ -42,9 +42,9 @@ test('rex_assign refuses four skills in full for one task at a cap of 3', async 
   expect(refused.deny).toBe(OVER_THE_CAP)
   expect(session.book().jobs[0]?.decisions).toEqual([])
   expect(session.calls.filter(call => call.argv[1] === 'oms')).toEqual([])
-  env.setCap(null)
+  env.setCap('6')
   const taken = await $.tool.call({ tool: ASSIGN, ...assignCall({ choices: FOUR_IN_FULL }) })
-  expect([lineOf(taken, 'cap'), lineOf(taken, 'cap_from'), lineOf(taken, 'task.T2.skills')]).toEqual(['6', 'default', 'rex-code-essentials,rex-code-tdd,rex-code-tdd/rust.md,rex-code-failure-policy,rex-code-tests-unit-testing'])
+  expect([lineOf(taken, 'cap'), lineOf(taken, 'cap_from'), lineOf(taken, 'task.T2.skills')]).toEqual(['6', 'session', 'rex-code-essentials,rex-code-tdd,rex-code-tdd/rust.md,rex-code-failure-policy,rex-code-tests-unit-testing'])
 })
 
 test('rex_assign takes three skills in full and the fourth as open-when at a cap of 3', async ($, on) => {
@@ -72,7 +72,7 @@ test('rex_assign takes three skills in full and the fourth as open-when at a cap
 
   const atThree = await $.tool.call({ tool: ASSIGN, ...assignCall({ choices: FOURTH_OPEN_WHEN }) })
   const recorded = session.book().jobs[0]?.decisions.length
-  env.setCap(null)
+  env.setCap('6')
   const atSix = await $.tool.call({ tool: ASSIGN, ...assignCall({ choices: FOURTH_OPEN_WHEN }) })
 
   expect(linesOf(atThree)).toEqual([...capLines('3'), ...tail])
@@ -80,21 +80,21 @@ test('rex_assign takes three skills in full and the fourth as open-when at a cap
   expect([recorded, session.book().jobs[0]?.decisions.length]).toEqual([9, 9])
 })
 
-test('rex_assign takes four skills in full at the default cap of 6', async ($, on) => {
+test('rex_assign refuses four skills in full with no cap setting, at the default cap of 3, and takes them with REX_SKILL_CAP=6', async ($, on) => {
   const env = assignFiles(on, { cap: null })
   files(on, {})
   const session = world(on, { config: CONFIG_OFF, seed: worldBook() })
   await $.session.start(START)
 
-  const taken = await $.tool.call({ tool: ASSIGN, ...assignCall({ choices: FOUR_IN_FULL }) })
-  env.setCap('3')
   const refused = await $.tool.call({ tool: ASSIGN, ...assignCall({ choices: FOUR_IN_FULL }) })
+  env.setCap('6')
+  const taken = await $.tool.call({ tool: ASSIGN, ...assignCall({ choices: FOUR_IN_FULL }) })
 
   expect(linesOf(taken).slice(0, 3)).toEqual([...capLines('6'), 'task.T2.skills=rex-code-essentials,rex-code-tdd,rex-code-tdd/rust.md,rex-code-failure-policy,rex-code-tests-unit-testing'])
   const decisions = session.book().jobs[0]?.decisions ?? []
   expect(decisions.filter(decision => decision.item === 'skill').map(decision => decision.value)).toEqual(['rex-code-essentials', 'rex-code-tdd', 'rex-code-failure-policy', 'rex-code-tests-unit-testing'])
   expect(decisions.filter(decision => decision.item.startsWith('language.')).map(decision => decision.item)).toEqual(['language.rex-code-tdd/rust.md'])
-  expect(refused.deny).toBe(OVER_THE_CAP)
+  expect(refused.deny).toBe(OVER_THE_CAP.replace('(REX_SKILL_CAP of this session)', '(the default)'))
 })
 
 test('a language file of a chosen skill is placed in full on a language match, is absent on no match, and is not counted', async ($, on) => {
@@ -105,7 +105,7 @@ test('a language file of a chosen skill is placed in full on a language match, i
   const both = { tasks: [...assignCall().tasks, ...assignCall({ id: 'T3', request: 'T2', langs: ['ts'] }).tasks], roles: [] }
 
   const atThree = await $.tool.call({ tool: ASSIGN, ...both })
-  env.setCap(null)
+  env.setCap('6')
   const atSix = await $.tool.call({ tool: ASSIGN, ...both })
 
   for (const [result, cap] of [
@@ -290,22 +290,34 @@ test('the Decisions view shows each recorded placement with its source and reaso
   expect(rows).toContain(`0gaq820001 task:T2 language.rex-code-tdd/rust.md=rust · declared: declared by rex-code-tdd: language rust`)
 })
 
-test('the cap comes from REX_SKILL_CAP, else skill_cap of the repo, else 6, and a bad value of either is refused', async ($, on) => {
+test('the cap comes from REX_SKILL_CAP, which wins over skill_cap of the repo, else skill_cap, else 3, and a bad value of either is refused', async ($, on) => {
   const env = assignFiles(on, { cap: 'three' })
   files(on, {})
-  const config = '{ "version": 1, "storage": "off", "depth": 4, "jobs_from_sdk": true, "min_claude_code": "2.1.323", "skill_cap": 3 }'
+  const config = '{ "version": 1, "storage": "off", "depth": 4, "jobs_from_sdk": true, "min_claude_code": "2.1.323", "skill_cap": 6 }'
   const session = world(on, { config, seed: worldBook() })
   await $.session.start(START)
 
   const badSession = await $.tool.call({ tool: ASSIGN, ...assignCall() })
+  env.setCap('3')
+  const sessionWins = await $.tool.call({ tool: ASSIGN, ...assignCall({ choices: FOUR_IN_FULL }) })
   env.setCap(null)
-  const fromRepo = await $.tool.call({ tool: ASSIGN, ...assignCall({ choices: FOUR_IN_FULL }) })
-  const repoTaken = await $.tool.call({ tool: ASSIGN, ...assignCall() })
+  const repoTaken = await $.tool.call({ tool: ASSIGN, ...assignCall({ choices: FOUR_IN_FULL }) })
 
   expect(badSession.deny).toBe('rex_assign: REX_SKILL_CAP must be a whole number from 1 to 99, got "three"; set it to 3, or unset it')
-  expect(fromRepo.deny).toBe(OVER_THE_CAP.replace('(REX_SKILL_CAP of this session)', `(skill_cap of ${ROOT}/.rex/config.json)`))
-  expect(linesOf(repoTaken).slice(0, 2)).toEqual(['cap=3', 'cap_from=repo'])
-  expect(session.book().jobs[0]?.decisions.length).toBe(9)
+  expect(sessionWins.deny).toBe(OVER_THE_CAP)
+  expect(linesOf(repoTaken).slice(0, 2)).toEqual(['cap=6', 'cap_from=repo'])
+  expect(session.book().jobs[0]?.decisions.filter(decision => decision.item === 'skill').map(decision => decision.value)).toEqual(['rex-code-essentials', 'rex-code-tdd', 'rex-code-failure-policy', 'rex-code-tests-unit-testing'])
+})
+
+test('a plan of four skills in full with skill_cap 3 in the repo config is refused with the repo named', async ($, on) => {
+  assignFiles(on, { cap: null })
+  files(on, {})
+  world(on, { config: '{ "version": 1, "storage": "off", "skill_cap": 3 }', seed: worldBook() })
+  await $.session.start(START)
+
+  const refused = await $.tool.call({ tool: ASSIGN, ...assignCall({ choices: FOUR_IN_FULL }) })
+
+  expect(refused.deny).toBe(OVER_THE_CAP.replace('(REX_SKILL_CAP of this session)', `(skill_cap of ${ROOT}/.rex/config.json)`))
 })
 
 test('a skill_cap of the repo that is not a whole number from 1 to 99 is refused', async ($, on) => {

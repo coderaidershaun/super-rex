@@ -16,7 +16,7 @@ One home of how each task gets its skills. Decision agent fills one request form
 - Chain: newest call of `rex_skill_search` for a request with no `cursor`, + its later calls with `cursor`. Current chain gives default placements, and each tier C candidate of it needs an answer. A candidate of an older chain, or of a search of challenger, gets a place only IF a choice names it.
 - Choice: decision of agent on one candidate or declared item: `full`, `open-when`, or `no`, with reason.
 - Add: skill that no search returned, with placement + reason. Recorded as `override`.
-- Cap: most skills in full for one task row. Mod gives it in `cap=` line of `rex_assign` and `rex_job_plan`. Language files + `Open when` items do not count. Before first `rex_assign` call, no tool gives it. Session (`REX_SKILL_CAP`) or repo (`skill_cap` of `.rex/config.json`) can set it, ELSE mod default. First answer of `rex_assign` gives it. Refusal over cap names it.
+- Cap: most skills in full for one task row. Mod gives it in `cap=` line of `rex_assign` and `rex_job_plan`. Language files + `Open when` items do not count. Before first `rex_assign` call, no tool gives it. Session (`REX_SKILL_CAP`) or repo (`skill_cap` of `.rex/config.json`) can set it, ELSE mod default 3. IF both set it, THEN session value wins. First answer of `rex_assign` gives it. Refusal over cap names it.
 - Placement: in full = `Skills`. Open when = `Open when`, with case. Left out = `no`.
 - Source: `rule` (rule row or tier A), `declared` (tier B, or declared item), `keyword` (tier C), `override` (add, overlay, or override of `rex_job_plan`).
 - Overlay: `.rex/assign.json` of `HOME_DIR`. It adds or removes skills for this repo. Only `rex-feedback` edits it.
@@ -80,7 +80,7 @@ For each request. Then for each task, count skills in full against cap. Before f
 - [ ] `place: no` on tier C candidate that a skill in full also declares as `Open when` item: removes that declared item too.
 - [ ] Declared item: code places it `Open when`, with case of card. Choice changes it: `full` (skill only, counts for cap), `open-when` with other case, OR `no`. Topic file of skill stays `open-when`.
 - [ ] Language file of skill in full: code gives it in full IF its language is in `langs`. It does not count for cap.
-- [ ] Skill that task needs and that no search returned (skill of `rex skills list`, listed skill such as `rex-pr-review`): `add` with reason. Never `add` a candidate of its own request: give it a choice.
+- [ ] Skill that task needs and that no search returned (skill of `rex skills list`, listed skill such as `rex-simplify`): `add` with reason. Never `add` a candidate of its own request: give it a choice.
 - [ ] IF skills in full > cap, THEN move least used skill to `open-when` with its case. IF task needs them all in each step, THEN split task into passes: pass rule of `orchestration-builder/stages/2-work-breakdown/stage.md`.
 - [ ] Reason = what in task needs it: file, step, or outcome. Write reason for `no` also. Challenger reads each reason.
 
@@ -154,7 +154,5 @@ Change of a recorded placement, OR new skill after `rex_assign`:
 A person starts these, OR builder reads their files by path: `orchestration-builder`, `rex-deliver`, `rex-feedback`, `rex-grill-me`. No task gets them.
 
 `rex-rules`: router for session with no builder. It sends that session to search. No task gets it.
-
-`rex-pr-review`: listed skill. Search does not return it. Each task or role that reviews work that it did not write gets it under `add`.
 
 `rex-simplify`: makes content clear and short for a person. Task that writes document or report for a person can get it under `add`.

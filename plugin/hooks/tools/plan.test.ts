@@ -182,12 +182,13 @@ const START = { cwd: ROOT, surface: 'terminal', isInteractive: true } as const
 const OTHER_JOB = '0gaq820002'
 const OVER_THE_CAP =
   'rex_job_plan: task T2 has 4 skills in full, got rex-code-essentials, rex-code-tdd, rex-code-failure-policy, rex-code-tests-unit-testing; the cap is 3 (REX_SKILL_CAP of this session): move 1 of them to open-when with its case, or split the task into passes that run in sequence'
+const OVER_THE_DEFAULT_CAP = OVER_THE_CAP.replace('(REX_SKILL_CAP of this session)', '(the default)')
 const POLICY_IN_FULL = { subject: 'task:T2', item: 'skill', value: 'rex-code-failure-policy', reason: 'every step reads outside input' }
 const UNIT_IN_FULL = { subject: 'task:T2', item: 'skill', value: 'rex-code-tests-unit-testing', reason: 'the parser gets unit tests' }
 const UNIT_OPEN_WHEN = { subject: 'task:T2', item: 'open_when.rex-code-tests-unit-testing', value: 'you add a pure helper', reason: 'the parser gets unit tests' }
 
-test('rex_job_plan refuses four skills in full for one task at a cap of 3, and takes them at the default cap of 6', async ($, on) => {
-  const env = assignFiles(on)
+test('rex_job_plan refuses four skills in full for one task with no cap setting, at the default cap of 3, and takes them with REX_SKILL_CAP=6', async ($, on) => {
+  const env = assignFiles(on, { cap: null })
   const held = cache(on)
   files(on, FOLDER_TREE)
   const session = world(on, { config: CONFIG_ON, seed: decidedBook('on'), processAnswer: processes(2), mcpAnswer: library().answer })
@@ -195,10 +196,10 @@ test('rex_job_plan refuses four skills in full for one task at a cap of 3, and t
 
   const refused = await $.tool.call({ tool: PLAN, ...PLAN_CALL, overrides: [POLICY_IN_FULL, UNIT_IN_FULL] })
 
-  expect(refused.deny).toBe(OVER_THE_CAP)
+  expect(refused.deny).toBe(OVER_THE_DEFAULT_CAP)
   expect(session.calls.filter(call => call.argv[1] === 'oms')).toHaveLength(1)
   expect([getsOf(session.mcpCalls), held.writes, session.book().jobs[0]?.plan, events(session, 'decision'), events(session, 'job.plan')]).toEqual([[], [], null, [], []])
-  env.setCap(null)
+  env.setCap('6')
   const taken = await $.tool.call({ tool: PLAN, ...PLAN_CALL, overrides: [POLICY_IN_FULL, UNIT_IN_FULL] })
   expect([lineOf(taken, 'status'), lineOf(taken, 'cap'), lineOf(taken, 'manifest_files')]).toEqual(['planned', '6', '9'])
   expect(session.book().jobs[0]?.plan?.tasks[0]?.skills).toEqual(['rex-code-essentials', 'rex-code-tdd', 'rex-code-tdd/rust.md', 'rex-code-failure-policy', 'rex-code-tests-unit-testing'])
@@ -206,6 +207,24 @@ test('rex_job_plan refuses four skills in full for one task at a cap of 3, and t
     ['skill', 'rex-code-failure-policy'],
     ['skill', 'rex-code-tests-unit-testing'],
   ])
+})
+
+test('rex_job_plan takes four skills in full for one task with skill_cap 6 in the repo config, and REX_SKILL_CAP=3 of the session wins over it', async ($, on) => {
+  const env = assignFiles(on, { cap: null })
+  cache(on)
+  files(on, FOLDER_TREE)
+  const config = '{ "version": 1, "storage": "off", "depth": 4, "jobs_from_sdk": true, "min_claude_code": "2.1.323", "skill_cap": 6 }'
+  const session = world(on, { config, seed: decidedBook(), processAnswer: processes(2), mcpAnswer: library().answer })
+  await $.session.start(START)
+
+  env.setCap('3')
+  const refused = await $.tool.call({ tool: PLAN, ...PLAN_CALL, overrides: [POLICY_IN_FULL, UNIT_IN_FULL] })
+  env.setCap(null)
+  const taken = await $.tool.call({ tool: PLAN, ...PLAN_CALL, overrides: [POLICY_IN_FULL, UNIT_IN_FULL] })
+
+  expect(refused.deny).toBe(OVER_THE_CAP)
+  expect([lineOf(taken, 'status'), lineOf(taken, 'cap'), lineOf(taken, 'manifest_files')]).toEqual(['planned', '6', '9'])
+  expect(session.book().jobs[0]?.plan?.tasks[0]?.skills).toEqual(['rex-code-essentials', 'rex-code-tdd', 'rex-code-tdd/rust.md', 'rex-code-failure-policy', 'rex-code-tests-unit-testing'])
 })
 
 test('rex_job_plan takes three skills in full and the fourth as open-when at a cap of 3', async ($, on) => {
@@ -218,7 +237,7 @@ test('rex_job_plan takes three skills in full and the fourth as open-when at a c
 
   const atThree = await $.tool.call({ tool: PLAN, ...PLAN_CALL, overrides })
   const atThreeTask = session.book().jobs[0]?.plan?.tasks[0]
-  env.setCap(null)
+  env.setCap('6')
   const atSix = await $.tool.call({ tool: PLAN, ...PLAN_CALL, overrides, amend: true })
 
   expect([lineOf(atThree, 'status'), lineOf(atThree, 'cap'), lineOf(atSix, 'status'), lineOf(atSix, 'cap')]).toEqual(['planned', '3', 'planned', '6'])
@@ -234,7 +253,7 @@ test('rex_job_plan takes three skills in full and the fourth as open-when at a c
   }
 })
 
-test('rex_job_plan refuses four skills in full of a task that rex_assign placed nothing for at a cap of 3, and takes them at the default cap of 6', async ($, on) => {
+test('rex_job_plan refuses four skills in full of a task that rex_assign placed nothing for at a cap of 3, and takes them with REX_SKILL_CAP=6', async ($, on) => {
   const env = assignFiles(on)
   cache(on)
   files(on, FOLDER_TREE)
@@ -244,7 +263,7 @@ test('rex_job_plan refuses four skills in full of a task that rex_assign placed 
   const call = { ...PLAN_CALL, tasks: [{ id: 'T9', role: 'engineer', skills: four, open_when: [] }] }
 
   const refused = await $.tool.call({ tool: PLAN, ...call })
-  env.setCap(null)
+  env.setCap('6')
   const taken = await $.tool.call({ tool: PLAN, ...call })
 
   expect(refused.deny).toBe(OVER_THE_CAP.replace('task T2', 'task T9'))
@@ -252,8 +271,8 @@ test('rex_job_plan refuses four skills in full of a task that rex_assign placed 
   expect(session.book().jobs[0]?.plan?.tasks).toEqual([{ id: 'T9', role: 'engineer', skills: four, openWhen: [] }])
 })
 
-test('rex_job_plan refuses four skills in full that rex_assign recorded at the default cap of 6 once the cap is set to 3', async ($, on) => {
-  const env = assignFiles(on, { cap: null })
+test('rex_job_plan refuses four skills in full that rex_assign recorded at a cap of 6 once the cap is set to 3', async ($, on) => {
+  const env = assignFiles(on, { cap: '6' })
   cache(on)
   files(on, FOLDER_TREE)
   const session = world(on, { config: CONFIG_OFF, seed: worldBook(), processAnswer: processes(2), mcpAnswer: library().answer })
@@ -266,7 +285,7 @@ test('rex_job_plan refuses four skills in full that rex_assign recorded at the d
 
   env.setCap('3')
   const refused = await $.tool.call({ tool: PLAN, ...PLAN_CALL })
-  env.setCap(null)
+  env.setCap('6')
   const taken = await $.tool.call({ tool: PLAN, ...PLAN_CALL })
 
   expect(lineOf(assigned, 'cap')).toBe('6')
@@ -300,7 +319,7 @@ test('rex_job_plan works once, takes the grid agent from rex oms and records the
   const second = await $.tool.call({ tool: 'mcp__super-rex__rex_job_plan', ...TDD_PLAN })
   const amended = await $.tool.call({ tool: 'mcp__super-rex__rex_job_plan', ...TDD_PLAN, amend: true })
 
-  expect(resultText(planned)).toBe(`job=${JOB}\nstatus=planned\norchestrator=orchestration-builder 0.8.0\nrole.engineer=super-rex:model-xhigh-effort-max\ncap=6\nmanifest_files=2\nfetched=2\ncached=0\nfrom_folder=0\n`)
+  expect(resultText(planned)).toBe(`job=${JOB}\nstatus=planned\norchestrator=orchestration-builder 0.8.0\nrole.engineer=super-rex:model-xhigh-effort-max\ncap=3\nmanifest_files=2\nfetched=2\ncached=0\nfrom_folder=0\n`)
   expect(second.deny).toBe(`rex_job_plan: job ${JOB} has a plan already, got a second plan; call it with amend: true to replace the rows it names`)
   expect([lineOf(amended, 'role.engineer'), lineOf(amended, 'fetched'), lineOf(amended, 'cached')]).toEqual(['super-rex:model-xhigh-effort-max', '0', '2'])
   expect(calls.map(call => call.argv)).toEqual([OMS.argv, OMS.argv])

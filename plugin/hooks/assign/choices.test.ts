@@ -312,7 +312,7 @@ test("an open-when candidate placed with no choice whose card gives no why gets 
   const status = await $.tool.call({ tool: STATUS })
 
   expect(linesOf(assigned)).toEqual([
-    'cap=6',
+    'cap=3',
     'cap_from=default',
     'task.T1.skills=none',
     'task.T1.open_when.team-review=the task needs team-review of library second',

@@ -52,16 +52,26 @@ IF everything is in-process, THEN contract test, not integration.
 
 ```
 tests/
-├── integration.rs         # entry crate. `mod integration;`
 └── integration/
-    ├── mod.rs             # `pub mod coinbase_ws_feed; pub mod kraken_rest; ...`
+    ├── main.rs            # test target `integration`. Only `mod` lines.
     ├── README.md          # ← real-funds runbooks live here
     ├── coinbase_ws_feed.rs
     ├── kraken_rest.rs
     └── postgres_roundtrip.rs
 ```
 
-Cargo gotcha: top-level `tests/*.rs` is one crate. Subdir needs entry file.
+Cargo gotcha: each `.rs` directly under `tests/` = own test target. Each `tests/<folder>/main.rs` = own test target too. Files beside `main.rs` = modules of that target.
+
+`tests/integration/main.rs`:
+```rust
+mod coinbase_ws_feed;
+mod kraken_rest;
+mod postgres_roundtrip;
+```
+
+Run: `cargo test --test integration`.
+
+- [ ] No `tests/integration.rs`. No `tests/integration/mod.rs`. IF both exist, THEN build fails with `error[E0761]`.
 
 ## In scope — what you MUST test
 
@@ -111,7 +121,7 @@ IF you write an integration test and want its shape, THEN read `rex-code-tests-i
 
 ## Checklist
 
-- [ ] Test lives in `tests/integration/<source>.rs`
+- [ ] Test lives in `tests/integration/<source>.rs`, with a `mod <source>;` line in `tests/integration/main.rs`
 - [ ] Hits real outside world (or sandbox of it)
 - [ ] Anticipates time, serialization, failure modes
 - [ ] Sandbox by default. `REX_PROD_API=true` gates prod

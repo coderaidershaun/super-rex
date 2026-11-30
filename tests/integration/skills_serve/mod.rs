@@ -4,6 +4,7 @@
 mod errors;
 mod exchange;
 mod head;
+mod listed;
 mod plugin_library;
 mod protocol;
 mod served_set;

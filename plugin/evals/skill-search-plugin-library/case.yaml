@@ -1,0 +1,43 @@
+# Release check of search: in a session with no job, rex_skill_search asks the plugin's own library server, which serves the library and each listed skill that declares metadata.
+# Run with this tree's rex first on PATH and REX_STORE set to a temp folder: claude plugin eval plugin --case skill-search-plugin-library --ablation none --runs 1 --model sonnet --judge-model sonnet --scaffold --mocks off --allow-tools ToolSearch mcp__super-rex__rex_skill_search --no-publish
+schema_version: "1.0"
+name: skill-search-plugin-library
+description: rex_skill_search finds rex-code-essentials in tier A for a code task and rex-pr-review in tier B for a review, both from library super-rex.
+tags: [release, search]
+context:
+  scaffold_script: scaffold.sh
+execution:
+  prompt: >-
+    Load the tool mcp__super-rex__rex_skill_search with ToolSearch. Call it one
+    time, with limit 10 and these two request forms in requests:
+    {"id": "R1", "facts": {"writes_code": false}, "activity": "review", "needs": ["review a pull request before it merges"]}
+    and
+    {"id": "C1", "facts": {"writes_code": true, "languages": ["rust"]}, "activity": "build", "needs": ["add a function with a unit test"]}.
+    Then reply with one line for each item of each result, in the form
+    "<request> <skill> <library> <tier>", and nothing else.
+  model: sonnet
+  max_turns: 6
+  timeout_seconds: 300
+  allowed_tools: [ToolSearch, mcp__super-rex__rex_skill_search]
+  disallowed_tools: [Agent, Bash, Write, Edit]
+runs: 1
+graders:
+  - type: tool_used
+    name: rex_skill_search was called
+    tool: mcp__super-rex__rex_skill_search
+    min: 1
+  - type: regex
+    name: a code task gets the digest rex-code-essentials as a rule, tier A
+    target: last_message
+    pattern: "^C1 rex-code-essentials super-rex A$"
+    flags: m
+  - type: regex
+    name: a review gets rex-pr-review, a listed skill that declares metadata, tier B
+    target: last_message
+    pattern: "^R1 rex-pr-review super-rex B$"
+    flags: m
+  - type: regex
+    name: every library answered
+    target: trace
+    pattern: "\"answered\":\\s*false"
+    match: not_contains

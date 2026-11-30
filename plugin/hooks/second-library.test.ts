@@ -72,7 +72,7 @@ test('a second library served by rex skills serve is searched with the plugin li
     ['super-rex', true],
     ['second', true],
   ])
-  expect(linesOf(assigned)).toEqual(['cap=6', 'cap_from=default', 'task.T1.skills=team-review', 'task.T1.left_out=release-notes', 'source.T1.team-review=declared', 'source.T1.release-notes=keyword'])
+  expect(linesOf(assigned)).toEqual(['cap=3', 'cap_from=default', 'task.T1.skills=team-review', 'task.T1.left_out=release-notes', 'source.T1.team-review=declared', 'source.T1.release-notes=keyword'])
   expect([lineOf(planned, 'status'), lineOf(planned, 'manifest_files'), lineOf(planned, 'fetched'), lineOf(planned, 'cached'), lineOf(planned, 'from_folder')]).toEqual(['planned', '1', '1', '0', '0'])
   expect(session.book().jobs[0]?.plan?.manifest).toEqual([{ skill: 'team-review', file: 'SKILL.md', hash: `sha256:${TEAM_REVIEW_HEX}`, source: 'plugin', library: 'second' }])
   expect(held.has(TEAM_REVIEW_HEX)).toBe(true)

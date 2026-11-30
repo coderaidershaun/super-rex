@@ -112,6 +112,7 @@ async function oneFile($: EngineInterface, job: RexJob, walk: Walk, libraries: r
     case 'pinned':
       return refusal(pinnedText(read, job.repo), { kind: 'library-pinned', tool: TOOL, library: read.library, pin: read.pin, seen: read.seen })
     case 'missing':
+    case 'shadowed':
     case 'outside':
       return refusal(`no skill ${named.skill} holds ${named.file}, got ${path}; name a skill that rex_skill_search returned, or one of .rex/skills, plugin/skills or .claude/skills`, {
         kind: 'bad-argument',

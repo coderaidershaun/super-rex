@@ -219,3 +219,45 @@ fn a_job_missing_one_field_is_similar_on_two_others() {
         ]
     );
 }
+
+#[test]
+fn a_similar_job_whose_orchestrator_has_no_version_is_recalled_with_version_none() {
+    let mut fixture = Fixture::new();
+    fixture
+        .add_job(JOB_A)
+        .class("feature", "small", "low", "rust")
+        .status("delivered")
+        .orchestrator_with_no_version("hand-made")
+        .insert();
+    fixture
+        .add_job(JOB_B)
+        .class("feature", "small", "low", "rust")
+        .insert();
+
+    let run = fixture.rex(&["recall", JOB_B]);
+
+    assert_eq!(run.code, 0, "{}", run.stderr);
+    let path = fixture
+        .paths
+        .orchestrators
+        .join("hand-made")
+        .join("SKILL.md");
+    assert_eq!(
+        run.stdout_lines()[3..5],
+        [
+            "orchestrators=1".to_owned(),
+            format!(
+                "orchestrator name=hand-made version=none best_match=4 runs=1 accepted=0 missed=0 cost_per_job_usd=none cache_hit=none path={}",
+                path.display()
+            ),
+        ]
+    );
+    let json = fixture.rex(&["recall", JOB_B, "--json"]);
+    assert_eq!(json.code, 0, "{}", json.stderr);
+    assert!(
+        json.stdout
+            .contains(r#""name":"hand-made","version":null,"#),
+        "{}",
+        json.stdout
+    );
+}

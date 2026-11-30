@@ -20,7 +20,7 @@ IF brief of builder job has a `<skills>` block, THEN read those skills. Do not u
 
 ## Words
 
-- Skill library: 25 skills of plugin `super-rex`. Search finds them. Read with `rex_skill`.
+- Skill library: 25 skills of plugin `super-rex`. Search finds them + `rex-pr-review`, listed skill with `metadata`: 26 skills. Read with `rex_skill`.
 - Request form: one search request for your task. Fields: `id`, `facts` (`writes_code`, `languages`), `activity`, `touches`, `must_have`, `artefacts`, `needs` (free text, max 3), `evidence` (`{ term, quote }` for each tick).
 - Candidate: skill that search gives: `item` of result. Tier `A` = rule, `B` = declared match, `C` = keyword match.
 - Skill file: file of a skill. Text names it `<skill>/<file>.md`, or `<skill>` for its `SKILL.md`. `rex_skill`: `name` = `<skill>`, `file` = `<file>.md` (default `SKILL.md`).
@@ -37,7 +37,7 @@ IF brief of builder job has a `<skills>` block, THEN read those skills. Do not u
 6. Candidate of tier `C`: answer its `confirm` question yourself. Read it only IF answer = yes.
 7. `open_when` items + `files` of a candidate: read one only IF work reaches its case.
 8. IF language is not Rust, THEN search gives gap skill `rex-gap-<language>` of that language as tier `A`, IF it exists. Read it. A `gaps` entry for that language = no gap skill exists.
-9. Run `rex skills list` in `HOME_DIR`. It prints each skill of repo and of user, which search does not find: `description`, `when_to_use`, `source`, and `path` of its `SKILL.md`. IF a skill fits your need, THEN read it.
+9. Run `rex skills list` in `HOME_DIR`. It prints each skill of repo and of user: `description`, `when_to_use`, `source`, and `path` of its `SKILL.md`. Search finds these skills too. It finds a skill with no `metadata` only IF a need matches words of its name, of first 30 words of its `description`, or of its `when_to_use`. IF a skill fits your need, THEN read it.
 10. Read sibling file when a `SKILL.md` that you read sends you there.
 11. IF you start sub-agent, THEN first read `rex-agent-prompting/SKILL.md`, then its tier file for model of that agent. Obey them in brief.
 
