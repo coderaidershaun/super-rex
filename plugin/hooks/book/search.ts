@@ -1,5 +1,5 @@
-// Pure changes of what a job learned from its skill libraries: each library's version when the job opened, and the record of each rex_skill_search call, each with its event for the binary.
-import type { RexBook, RexJobLibrary, RexJson } from '../../types'
+// Pure changes of what a job learned from its skill libraries: each library's version when the job opened, and the record of each rex_skill_search call with its cards, each with its event for the binary.
+import type { RexBook, RexCandidate, RexJobLibrary, RexJson, RexSearchedRequest } from '../../types'
 import { findJob, queued, replaceJob } from './events'
 
 /** One library as one search call reached it. */
@@ -38,6 +38,10 @@ export type SearchRecord = {
   readonly cursor: string | null
   readonly libraries: readonly SearchLibrary[]
   readonly requests: readonly SearchRequest[]
+  /** Who searched; only the chains of the builder and the decision-maker give a task its candidates. */
+  readonly by: NonNullable<RexSearchedRequest['by']>
+  /** The cards of each request whole, in the order and with the ranks of its `candidates`; the book keeps them, and the event does not carry them. */
+  readonly cards: readonly { readonly request: string; readonly candidates: readonly RexCandidate[] }[]
 }
 
 /** Keeps the versions on the job, so a second open answers them again, and queues one `job.library` event for each library. */
@@ -54,9 +58,10 @@ export function jobLibrariesIn(book: RexBook, jobId: string, libraries: readonly
 }
 
 /**
- * Names the call `search-<n>-<random>`, the n-th of the job in this book, and
- * queues its `search.record` event. The random part keeps the name unique in
- * the job when a resume in a new session puts the job back with no count.
+ * Names the call `search-<n>-<random>`, the n-th of the job in this book, keeps
+ * the cards of each request on the job, and queues its `search.record` event.
+ * The random part keeps the name unique in the job when a resume in a new
+ * session puts the job back with no count.
  */
 export function searchRecordIn(book: RexBook, jobId: string, agentId: string, record: SearchRecord, at: number, random: string): { readonly book: RexBook; readonly call: string } {
   const job = findJob(book, jobId)
@@ -65,7 +70,8 @@ export function searchRecordIn(book: RexBook, jobId: string, agentId: string, re
   }
   const count = (job.searchCalls ?? 0) + 1
   const call = `search-${String(count)}-${random}`
-  const counted = replaceJob(book, jobId, old => ({ ...old, searchCalls: count, updatedAt: at }))
+  const searched: readonly RexSearchedRequest[] = record.cards.map(one => ({ call, request: one.request, candidates: one.candidates, continues: record.cursor !== null, by: record.by }))
+  const counted = replaceJob(book, jobId, old => ({ ...old, searchCalls: count, searched: [...(old.searched ?? []), ...searched], updatedAt: at }))
   const data = { agent_id: agentId, call, limit: record.limit, cursor: record.cursor, libraries: record.libraries, requests: record.requests }
   return { book: queued(counted, at, 'search.record', agentId, jobId, data), call }
 }

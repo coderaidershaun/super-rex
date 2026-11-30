@@ -92,7 +92,9 @@ export const MATCHING_REQUEST = {
   ],
 } as const
 
-export type FakeItem = { readonly skill: string; readonly tier: 'A' | 'B' | 'C'; readonly card?: string }
+export type FakeOpenWhen = { readonly skill?: string; readonly file?: string; readonly when: string }
+
+export type FakeItem = { readonly skill: string; readonly tier: 'A' | 'B' | 'C'; readonly card?: string; readonly open_when?: readonly FakeOpenWhen[] }
 
 /** A library that answers `search` from a list, `limit` items a page, with the offset as its cursor, as the real server pages. */
 export function pagedLibrary(name: string, items: readonly FakeItem[]): (call: McpCall) => McpAnswer {
@@ -101,7 +103,16 @@ export function pagedLibrary(name: string, items: readonly FakeItem[]): (call: M
     const cursor = call.args['cursor']
     const start = typeof cursor === 'string' ? Number(cursor.slice(1)) : 0
     const requests = Array.isArray(call.args['requests']) ? call.args['requests'] : []
-    const page = items.slice(start, start + limit).map(item => ({ skill: item.skill, library: name, slot: 'rule', tier: item.tier, why: `rule: ${item.skill}`, card: item.card ?? `The card of ${item.skill}.`, sha256: `${item.skill}-hash` }))
+    const page = items.slice(start, start + limit).map(item => ({
+      skill: item.skill,
+      library: name,
+      slot: 'rule',
+      tier: item.tier,
+      why: `rule: ${item.skill}`,
+      card: item.card ?? `The card of ${item.skill}.`,
+      sha256: `${item.skill}-hash`,
+      ...(item.open_when === undefined ? {} : { open_when: item.open_when }),
+    }))
     const next = start + limit < items.length ? `o${String(start + limit)}` : null
     const results = requests.map((request: unknown) => ({
       request: typeof request === 'object' && request !== null ? Reflect.get(request, 'id') : '',

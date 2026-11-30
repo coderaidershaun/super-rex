@@ -1,16 +1,15 @@
-//! What the record tests share: a repo whose store has the base schema and real
-//! rows, and reads of a store's tables, rows and schema that compare whole.
+//! What the record tests share: repos whose stores are as an older rex left them,
+//! with a row in every table, and reads of a store that compare it whole.
 
 use std::collections::{BTreeMap, BTreeSet};
 use std::fs;
-use std::path::{Path, PathBuf};
+use std::path::PathBuf;
 
 use rusqlite::Connection;
 use rusqlite::types::Value as Cell;
-use serde_json::json;
 use super_rex::store::{Store, StorePaths};
 
-use crate::store_jobs::fixture::{SESSION, event, ingest, rex, stdout_of, storage_on};
+use crate::store_jobs::fixture::storage_on;
 
 /// The tables that `record_version` 1 adds.
 pub const RECORD_TABLES: [&str; 7] = [
@@ -23,7 +22,13 @@ pub const RECORD_TABLES: [&str; 7] = [
     "search_dropped",
 ];
 
+/// The job of the shared example batch.
 pub const JOB: &str = "0gaq820001";
+
+const SCHEMA: &str = include_str!("../../../src/store/schema.sql");
+const RECORD_ONE: &str = include_str!("../../../src/store/record.sql");
+const BASE_ROWS: &str = include_str!("../../fixtures/store/base-rows.sql");
+const RECORD_ONE_ROWS: &str = include_str!("../../fixtures/store/record-1-rows.sql");
 
 /// A temp repo with storage on and its store.
 pub struct World {
@@ -33,13 +38,24 @@ pub struct World {
 }
 
 impl World {
-    /// A repo whose store this rex made, so it has the record tables.
+    /// A repo whose store this rex made, so it has the whole record.
     pub fn new() -> World {
+        let world = World::without_store();
+        drop(Store::create(&StorePaths::locate(&world.repo).unwrap()).unwrap());
+        world
+    }
+
+    /// A repo whose store is at record version 1 with a row in every table.
+    pub fn at_record_one() -> World {
+        World::from_sql(&[SCHEMA, RECORD_ONE, BASE_ROWS, RECORD_ONE_ROWS])
+    }
+
+    fn without_store() -> World {
         let temp = tempfile::tempdir().unwrap();
         let repo = temp.path().canonicalize().unwrap();
         fs::create_dir(repo.join(".git")).unwrap();
         let paths = StorePaths::locate(&repo).unwrap();
-        drop(Store::create(&paths).unwrap());
+        fs::create_dir_all(&paths.orchestrators).unwrap();
         storage_on(&repo);
         World {
             _temp: temp,
@@ -48,62 +64,50 @@ impl World {
         }
     }
 
+    /// A store made by `scripts` in order, with the settings rex gives a
+    /// store and a writer, so a row that breaks a rule of the schema fails here.
+    fn from_sql(scripts: &[&str]) -> World {
+        let world = World::without_store();
+        let conn = world.conn();
+        conn.execute_batch(
+            "PRAGMA journal_mode = WAL; PRAGMA foreign_keys = ON; PRAGMA recursive_triggers = ON;",
+        )
+        .unwrap();
+        for script in scripts {
+            conn.execute_batch(script).unwrap();
+        }
+        drop(conn);
+        world.settle();
+        world
+    }
+
     pub fn conn(&self) -> Connection {
         Connection::open(&self.db).unwrap()
     }
-}
 
-/// A store as rex of the base left it, with the job of the shared example
-/// batch and rows in several tables: made by this rex, then the record tables
-/// and their key removed.
-pub fn base_store_with_rows() -> World {
-    let world = World::new();
-    for batch in [
-        "fixtures/shared/ingest/batch-open-stream.json",
-        "fixtures/shared/ingest/batch-example.json",
-    ] {
-        let bytes = fs::read(Path::new(env!("CARGO_MANIFEST_DIR")).join(batch)).unwrap();
-        stdout_of(rex(&world.repo, &["ingest"]).write_stdin(bytes));
-    }
-    let options = json!(["yes", "no"]);
-    ingest(
-        &world.repo,
-        SESSION,
-        1,
-        &[
-            event(
-                "session.start",
-                "2026-11-13T20:00:00.000Z",
-                None,
-                json!({ "claude_code": "2.1.323", "plugin": "0.14.0", "storage": "on" }),
-            ),
-            event(
-                "skill.open",
-                "2026-11-13T20:00:02.000Z",
-                Some(JOB),
-                json!({ "agent_id": "a1", "skill": "rex-code-tdd", "file": "SKILL.md",
-                        "hash": "sha256:00", "how": "rex_skill" }),
-            ),
-            event(
-                "question.ask",
-                "2026-11-13T20:00:03.000Z",
-                Some(JOB),
-                json!({ "id": "q1", "tree": null, "question": "Merge?", "options": options,
-                        "recommendation": "yes", "category": "merge", "merge_for": null }),
-            ),
-        ],
-    );
-    remove_record(&world.conn());
-    world
-}
-
-fn remove_record(conn: &Connection) {
-    for table in RECORD_TABLES.iter().rev() {
-        conn.execute_batch(&format!("DROP TABLE IF EXISTS {table};"))
+    /// Moves every page that waits in the log into `rex.db`, so the bytes of
+    /// that one file are the whole store.
+    pub fn settle(&self) {
+        self.conn()
+            .execute_batch("PRAGMA wal_checkpoint(TRUNCATE);")
             .unwrap();
     }
-    conn.execute("DELETE FROM meta WHERE key = 'record_version'", [])
-        .unwrap();
+
+    /// The bytes of `rex.db`, which are the whole store only while nothing
+    /// waits in the log beside it.
+    pub fn store_bytes(&self) -> Vec<u8> {
+        let log = self.db.with_extension("db-wal");
+        if log.exists() {
+            assert_eq!(fs::metadata(&log).unwrap().len(), 0, "the log is empty");
+        }
+        fs::read(&self.db).unwrap()
+    }
+}
+
+/// A store as rex of the base left it, with no record tables and a row in
+/// every table.
+pub fn base_store_with_rows() -> World {
+    World::from_sql(&[SCHEMA, BASE_ROWS])
 }
 
 /// A Git repo with a `.rex/rex.db` made by `sql`, and the path of that file.
@@ -167,4 +171,71 @@ pub fn schema_of(conn: &Connection) -> BTreeSet<(String, String, Option<String>)
         .unwrap()
         .collect::<Result<_, _>>()
         .unwrap()
+}
+
+/// The column names of each table, in the order of the table.
+pub fn columns_of_every_table(conn: &Connection) -> BTreeMap<String, Vec<String>> {
+    let mut all = BTreeMap::new();
+    for table in table_names(conn) {
+        let mut statement = conn
+            .prepare("SELECT name FROM pragma_table_info(?1) ORDER BY cid")
+            .unwrap();
+        let columns = statement
+            .query_map([&table], |row| row.get(0))
+            .unwrap()
+            .collect::<Result<_, _>>()
+            .unwrap();
+        all.insert(table, columns);
+    }
+    all
+}
+
+/// Every row of each table of `columns`, read by those columns alone in rowid
+/// order, so a store can be compared with itself after it gained columns.
+pub fn rows_by_columns(
+    conn: &Connection,
+    columns: &BTreeMap<String, Vec<String>>,
+) -> BTreeMap<String, Vec<Vec<Cell>>> {
+    let mut all = BTreeMap::new();
+    for (table, names) in columns {
+        let mut statement = conn
+            .prepare(&format!(
+                "SELECT {} FROM {table} ORDER BY rowid",
+                names.join(", ")
+            ))
+            .unwrap();
+        let rows: Vec<Vec<Cell>> = statement
+            .query_map([], |row| {
+                (0..names.len()).map(|index| row.get(index)).collect()
+            })
+            .unwrap()
+            .collect::<Result<_, _>>()
+            .unwrap();
+        all.insert(table.clone(), rows);
+    }
+    all
+}
+
+/// `before` as it must read once the store is at record version `version`:
+/// the same rows, with that one value of `meta` changed, or added as the last row.
+pub fn at_record_version(
+    before: &BTreeMap<String, Vec<Vec<Cell>>>,
+    version: &str,
+) -> BTreeMap<String, Vec<Vec<Cell>>> {
+    let mut expected = before.clone();
+    let meta = expected.get_mut("meta").unwrap();
+    let key = Cell::Text("record_version".into());
+    let value = Cell::Text(version.into());
+    match meta.iter_mut().find(|row| row[0] == key) {
+        Some(row) => row[1] = value,
+        None => meta.push(vec![key, value]),
+    }
+    expected
+}
+
+pub fn broken_references(conn: &Connection) -> i64 {
+    conn.query_row("SELECT COUNT(*) FROM pragma_foreign_key_check", [], |row| {
+        row.get(0)
+    })
+    .unwrap()
 }

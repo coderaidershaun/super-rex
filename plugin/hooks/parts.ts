@@ -99,6 +99,8 @@ export type BriefFile = {
   readonly source: RexSkillSource
   readonly hash: string
   readonly text: string
+  /** The library that gave the text, as the plan's manifest names it; null for a folder's file. */
+  readonly library: string | null
 }
 
 /** `spawn` is absent when `rex_skill` with no name hands an agent its missing assembly. */

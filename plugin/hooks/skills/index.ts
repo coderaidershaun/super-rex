@@ -1,23 +1,30 @@
 // Serves skill files by name through rex_skill, so no agent reads a skill by a path that changes with each plugin version.
+// A file of the job's plan comes from the cache; any other comes from its source, and a library's file whose hash differs from its card is served marked changed.
 import type { EngineInterface, On, ToolCallResult } from 'claude-code'
 
-import type { RexBook, RexJob } from '../../types'
+import type { RexBook, RexJob, RexSkillSource } from '../../types'
+import { cardHash } from '../assign/cards'
 import { fail, isOpen, readBook, recordSkillOpen } from '../book/index'
 import type { Parts, ToolEntry } from '../parts'
-import { findSkill, nameProblem } from './resolve'
+import { cacheText } from './cache'
+import { manifestEntry, plannedText } from './planned'
+import { nameProblem } from './resolve'
 import type { SkillPlaces } from './resolve'
+import { libraryFor, newestCard, readSource } from './sources'
+import type { SourceFile } from './sources'
 
 export { hashText, resolveSkill } from './resolve'
 
 export const SKILL_TOOL: ToolEntry = {
   name: 'rex_skill',
   description:
-    'Reads one file of a skill by its name: SKILL.md, or another .md file inside the skill. Answers skill, file, source and hash, then a blank line and the text. With no name: the skills block, tier text and Return block your brief is missing.',
+    'Reads one file of a skill by its name: SKILL.md, or another .md file inside the skill. Answers skill, file, source, library_unanswered (when the library did not answer and a folder gave the file), library (for a file a library gave) and hash, and changed=yes when the file differs from the one your job searched, then a blank line and the text. With no name: the skills block, tier text and Return block your brief is missing.',
   inputSchema: {
     type: 'object',
     properties: {
       name: { type: 'string', description: 'The skill name, such as rex-code-tdd.' },
       file: { type: 'string', description: 'A .md file inside the skill; default SKILL.md.' },
+      library: { type: 'string', description: 'The library that rex_skill_search named for the skill; default super-rex.' },
     },
   },
   isDeferred: false,
@@ -59,10 +66,108 @@ function fileInSkill(name: string, file: string): string {
   return name !== '' && file.startsWith(`${name}/`) ? file.slice(name.length + 1) : file
 }
 
+const TAIL = 'name a skill of plugin/skills, plugin/library, .rex/skills or .claude/skills'
+
 /** The refusal for a file the skill does not hold: the files it does hold, so the next call names one. */
 function missingText(name: string, asked: string, file: string, holds: readonly string[]): string {
   const head = `rex_skill: no skill ${name} holds ${file}, got ${name}/${asked}`
-  return holds.length === 0 ? `${head}; name a skill of plugin/skills, plugin/library or .rex/skills` : `${head}; call it again with a file of ${name}: ${holds.join(', ')}`
+  return holds.length === 0 ? `${head}; ${TAIL}` : `${head}; call it again with a file of ${name}: ${holds.join(', ')}`
+}
+
+/** `unanswered` names a library that did not answer, which the lookup passed by to serve the file from a later folder. */
+type Served = {
+  readonly skill: string
+  readonly file: string
+  readonly source: RexSkillSource
+  readonly library: string | null
+  readonly hash: string
+  readonly text: string
+  readonly isChanged: boolean
+  readonly unanswered: string | null
+}
+
+function servedOf(found: SourceFile, isChanged: boolean): Served {
+  return { skill: found.skill, file: found.file, source: found.source, library: found.library, hash: `sha256:${found.hex}`, text: found.text, isChanged, unanswered: null }
+}
+
+/** A library's text that was read again or on demand goes to the cache under its own fingerprint; the answer stands even when the cache cannot be written. */
+async function cacheServed($: EngineInterface, repo: string, found: SourceFile): Promise<void> {
+  if (found.library === null) {
+    return
+  }
+  const written = await cacheText($, repo, found.hex, found.text)
+  if (!written.ok) {
+    await fail($, { kind: 'cache-failed', tool: 'rex_skill', skill: found.skill, file: found.file, reason: written.reason })
+  }
+}
+
+type Lookup = { readonly ok: true; readonly served: Served } | { readonly ok: false; readonly deny: string }
+
+/** What a call asks for: `asked` is the file as the caller spelled it, `file` the file inside the skill. */
+type Wanted = { readonly name: string; readonly asked: string; readonly file: string; readonly library: string | null }
+
+/** A file of the plan: the cached copy, else its source again; a source that now gives other text is served marked changed, and the plan stays as it is. */
+async function fromPlan($: EngineInterface, job: RexJob, places: SkillPlaces, wanted: Wanted): Promise<Lookup | null> {
+  if (manifestEntry(job, wanted.name, wanted.file) === undefined) {
+    return null
+  }
+  const planned = await plannedText($, job, places, wanted.name, wanted.file)
+  switch (planned.kind) {
+    case 'cached':
+    case 'rebuilt': {
+      const { entry } = planned
+      return { ok: true, served: { skill: entry.skill, file: entry.file, source: entry.source, library: entry.library ?? null, hash: entry.hash, text: planned.text, isChanged: false, unanswered: null } }
+    }
+    case 'changed':
+      await cacheServed($, job.repo, planned.found)
+      return { ok: true, served: servedOf(planned.found, true) }
+    case 'failed':
+      return null
+    default:
+      return assertNever(planned)
+  }
+}
+
+function assertNever(value: never): never {
+  throw new Error(`unhandled planned file: ${JSON.stringify(value)}`)
+}
+
+/** A file from its source in the shared order; a library's file is compared with the newest card of the job. */
+async function fromSource($: EngineInterface, job: RexJob | undefined, places: SkillPlaces, wanted: Wanted): Promise<Lookup> {
+  const { name, asked, file } = wanted
+  const library = await libraryFor($, job, name, wanted.library)
+  // A listed skill has no library copy, so while the library does not answer it is still read from its folder; a file the job holds a fingerprint for is not.
+  const known = newestCard(job, name, library?.name ?? null)
+  const isExpected = (job !== undefined && manifestEntry(job, name, file) !== undefined) || (known !== undefined && cardHash(known.card, file) !== null)
+  const read = await readSource($, places, library, name, file, isExpected ? 'refuse' : 'ask-later-folders')
+  const path = `${name}/${file}`
+  switch (read.kind) {
+    case 'found': {
+      const card = read.file.library === null ? undefined : newestCard(job, name, read.file.library)
+      const expected = card === undefined ? null : cardHash(card.card, file)
+      await cacheServed($, places.repo, read.file)
+      if (read.unanswered !== null) {
+        await fail($, { kind: 'library-get-failed', tool: 'rex_skill', library: read.unanswered.library, skill: name, file, reason: read.unanswered.reason })
+      }
+      return { ok: true, served: { ...servedOf(read.file, expected !== null && expected !== read.file.hex), unanswered: read.unanswered?.library ?? null } }
+    }
+    case 'missing':
+      return { ok: false, deny: missingText(name, asked, file, read.holds) }
+    case 'outside':
+      await fail($, { kind: 'bad-argument', tool: 'rex_skill', argument: 'name', value: path })
+      return { ok: false, deny: `rex_skill: ${path} leads outside its skill folder, got ${read.landed ?? 'a path that leads nowhere'}; ${TAIL}` }
+    case 'not-text':
+      await fail($, { kind: 'bad-argument', tool: 'rex_skill', argument: 'name', value: path })
+      return { ok: false, deny: `rex_skill: ${read.path} is not plain UTF-8 text, got a byte order mark or a broken byte; save it as UTF-8 with no byte order mark` }
+    case 'broken':
+      await fail($, { kind: 'library-broken', tool: 'rex_skill', library: read.library, skill: name, file })
+      return { ok: false, deny: `rex_skill: library ${read.library} answered ${path} with sha256 ${read.said}, got text whose sha256 is ${read.own}; the library is broken: tell the person` }
+    case 'no-answer':
+      await fail($, { kind: 'library-get-failed', tool: 'rex_skill', library: read.library, skill: name, file, reason: read.reason })
+      return { ok: false, deny: `rex_skill: library ${read.library} did not answer get for ${path}, got ${read.reason}; call rex_skill again` }
+    default:
+      return assertNever(read)
+  }
 }
 
 async function serveSkill($: EngineInterface, event: { readonly agentId?: string; readonly [key: string]: unknown }): Promise<ToolCallResult> {
@@ -74,19 +179,31 @@ async function serveSkill($: EngineInterface, event: { readonly agentId?: string
     await fail($, { kind: 'bad-argument', tool: 'rex_skill', argument: 'name', value: `${name}/${asked}` })
     return { deny: `rex_skill: ${problem}, got ${name}/${asked}; call it with a skill name such as rex-code-tdd and a file such as SKILL.md` }
   }
+  const library = event['library'] === undefined ? null : textOf(event['library'], String(event['library']))
   const book = await readBook($)
-  const places = await skillPlaces($, jobOfCaller(book, event.agentId))
-  const lookup = await findSkill($, places, name, file)
-  if (lookup.kind === 'missing') {
-    return { deny: missingText(name, asked, file, lookup.holds) }
+  const job = jobOfCaller(book, event.agentId)
+  if (library !== null && (await libraryFor($, job, name, library)) === null) {
+    await fail($, { kind: 'bad-argument', tool: 'rex_skill', argument: 'library', value: library })
+    return { deny: `rex_skill: no library ${library}, got library ${library}; leave library out, or name super-rex` }
   }
-  if (lookup.kind === 'outside') {
-    await fail($, { kind: 'bad-argument', tool: 'rex_skill', argument: 'name', value: `${name}/${file}` })
-    return { deny: `rex_skill: ${name}/${file} leads outside its skill folder, got ${lookup.landed ?? 'a path that leads nowhere'}; name a skill of plugin/skills, plugin/library or .rex/skills` }
+  const places = await skillPlaces($, job)
+  const wanted: Wanted = { name, asked, file, library }
+  const looked = (job === undefined ? null : await fromPlan($, job, places, wanted)) ?? (await fromSource($, job, places, wanted))
+  if (!looked.ok) {
+    return { deny: looked.deny }
   }
-  const found = lookup.skill
-  await recordSkillOpen($, event.agentId ?? 'main', { skill: found.skill, file: found.file, hash: found.hash, how: 'rex_skill' })
-  return { result: `skill=${found.skill}\nfile=${found.file}\nsource=${found.source}\nhash=${found.hash}\n\n${found.text}` }
+  const found = looked.served
+  await recordSkillOpen($, event.agentId ?? 'main', { skill: found.skill, file: found.file, hash: found.hash, how: 'rex_skill', library: found.library, changed: found.isChanged })
+  const lines = [
+    `skill=${found.skill}`,
+    `file=${found.file}`,
+    `source=${found.source}`,
+    ...(found.unanswered === null ? [] : [`library_unanswered=${found.unanswered}`]),
+    ...(found.library === null ? [] : [`library=${found.library}`]),
+    `hash=${found.hash}`,
+    ...(found.isChanged ? ['changed=yes'] : []),
+  ]
+  return { result: `${lines.join('\n')}\n\n${found.text}` }
 }
 
 export function register(on: On, parts: Parts): void {

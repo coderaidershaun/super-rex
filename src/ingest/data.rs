@@ -48,9 +48,13 @@ text_enum!(stored MergeSource {
     Question = "question", Policy = "policy",
 });
 text_enum!(stored DecisionSource {
-    Rule = "rule", DecisionAgent = "decision-agent", Override = "override", Plan = "plan",
+    Rule = "rule", Declared = "declared", Keyword = "keyword", DecisionAgent = "decision-agent",
+    Override = "override", Plan = "plan",
 });
-text_enum!(stored SkillSource { Main = "main", Plugin = "plugin", User = "user", Worktree = "worktree" });
+text_enum!(stored SkillSource {
+    Main = "main", Plugin = "plugin", User = "user", Worktree = "worktree", Project = "project",
+});
+text_enum!(stored ItemOrigin { Declared = "declared", Added = "added" });
 text_enum!(DoneCheck {
     Fetched = "fetched", Merged = "merged", BaseCurrent = "base_current",
     BranchesGone = "branches_gone", WorktreesGone = "worktrees_gone",
@@ -64,7 +68,7 @@ text_enum!(stored Lint { Pass = "pass", PassedMarked = "passed-marked" });
 text_enum!(EndReason {
     Answer = "answer", Aborted = "aborted", Refusal = "refusal", Error = "error", Lost = "lost",
 });
-text_enum!(stored OpenHow { Attached = "attached", RexSkill = "rex_skill", Read = "read" });
+text_enum!(stored OpenHow { Attached = "attached", RexSkill = "rex_skill" });
 text_enum!(stored Category { Merge = "merge", Scope = "scope", Spend = "spend", Other = "other" });
 text_enum!(stored AnswerSource {
     Dialog = "dialog", Pane = "pane", Command = "command", Mod = "mod",
@@ -155,23 +159,23 @@ pub(super) struct JobOpen {
 #[derive(Debug, Deserialize)]
 #[serde(deny_unknown_fields)]
 pub(super) struct OpenWhen {
-    #[serde(rename = "skill")]
-    pub(super) _skill: String,
-    #[serde(rename = "file")]
-    pub(super) _file: Option<String>,
+    pub(super) skill: String,
+    pub(super) file: Option<String>,
     #[serde(rename = "when")]
     pub(super) _when: String,
+    #[serde(default)]
+    pub(super) origin: Option<ItemOrigin>,
 }
 
 #[derive(Debug, Deserialize)]
 #[serde(deny_unknown_fields)]
 pub(super) struct Task {
-    #[serde(rename = "id")]
-    pub(super) _id: String,
+    pub(super) id: String,
     pub(super) role: String,
+    /// Each skill the task has in full and, as `<skill>/<file>`, each
+    /// language file of one.
     pub(super) skills: Vec<String>,
-    #[serde(rename = "open_when")]
-    pub(super) _open_when: Vec<OpenWhen>,
+    pub(super) open_when: Vec<OpenWhen>,
 }
 
 #[derive(Debug, Deserialize)]
@@ -195,6 +199,8 @@ pub(super) struct ManifestEntry {
     pub(super) file: String,
     pub(super) hash: String,
     pub(super) source: SkillSource,
+    #[serde(default)]
+    pub(super) library: Option<String>,
 }
 
 #[derive(Debug, Deserialize)]
@@ -212,6 +218,8 @@ pub(super) struct JobPlan {
 pub(super) struct JobAmend {
     pub(super) tasks: Vec<Task>,
     pub(super) roles: Vec<Role>,
+    #[serde(default)]
+    pub(super) manifest: Vec<ManifestEntry>,
 }
 
 #[derive(Debug, Deserialize)]
@@ -290,6 +298,20 @@ pub(super) struct Decision {
     pub(super) reason: String,
     pub(super) table_version: Option<String>,
     pub(super) overlay_version: Option<String>,
+    #[serde(default)]
+    pub(super) candidate: Option<CandidateRef>,
+    #[serde(default)]
+    pub(super) declared_by: Option<String>,
+}
+
+/// The place of a candidate in the searches of the decision's job: the call,
+/// the request of that call, and the 0-based rank in its answer.
+#[derive(Debug, Deserialize)]
+#[serde(deny_unknown_fields)]
+pub(super) struct CandidateRef {
+    pub(super) call: String,
+    pub(super) request: String,
+    pub(super) rank: u64,
 }
 
 #[derive(Debug, Deserialize)]
@@ -356,6 +378,10 @@ pub(super) struct SkillOpen {
     pub(super) file: String,
     pub(super) hash: String,
     pub(super) how: OpenHow,
+    #[serde(default)]
+    pub(super) library: Option<String>,
+    #[serde(default)]
+    pub(super) changed: Option<bool>,
 }
 
 #[derive(Debug, Deserialize)]

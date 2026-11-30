@@ -1,17 +1,15 @@
-//! The job events of a batch: open, plan, amend, close, and the answers, limits,
-//! marks, owners and decisions that change a job's row.
+//! The job events of a batch: open, close, and the answers, limits, marks,
+//! owners and decisions that change a job's row.
 
 use rusqlite::{ErrorCode, OptionalExtension, params};
 
 use super::batch::Event;
 use super::data::{
-    CloseStatus, Decision, JobAmend, JobClose, JobLimit, JobOpen, JobPlan, Level, Mark,
-    MergeAnswer, Rating, Rebind, Role, Task,
+    CandidateRef, CloseStatus, Decision, JobClose, JobLimit, JobOpen, Level, Mark, MergeAnswer,
+    Rebind,
 };
 use super::{Apply, IngestError};
-use crate::oms::{self, Inputs};
 use crate::store::integer::signed;
-use crate::store::orchestrator;
 use crate::store::status::{self, Closed, Event as StatusEvent};
 use crate::store::{JobId, StoreError};
 
@@ -68,65 +66,6 @@ impl Apply<'_> {
             )
             .map_err(StoreError::from)?;
         Ok(())
-    }
-
-    pub(super) fn job_plan(&self, event: &Event, data: &JobPlan) -> Result<(), IngestError> {
-        let job = event.job()?;
-        self.move_status(event, job, StatusEvent::Plan)?;
-        let orchestrator = self.orchestrator_version(&data.orchestrator)?;
-        let skills = comma_list(data.tasks.iter().flat_map(|task| task.skills.iter()));
-        self.update_job(
-            event,
-            "UPDATE job SET breakdown = ?2, orchestrator_name = ?3, orchestrator_version = ?4,
-                            skills = ?5, updated_at = ?6
-             WHERE id = ?1",
-            params![
-                job.as_str(),
-                data.breakdown,
-                data.orchestrator,
-                orchestrator,
-                skills,
-                event.at
-            ],
-        )?;
-        self.upsert_roles(event, job, &data.roles, &data.tasks)?;
-        for entry in &data.manifest {
-            self.tx
-                .execute(
-                    "INSERT INTO manifest (job_id, skill, file, hash, source) VALUES (?1, ?2, ?3, ?4, ?5)
-                     ON CONFLICT (job_id, skill, file) DO UPDATE SET hash = excluded.hash, source = excluded.source",
-                    params![job.as_str(), entry.skill, entry.file, entry.hash, entry.source.as_str()],
-                )
-                .map_err(StoreError::from)?;
-        }
-        Ok(())
-    }
-
-    /// Replaces the rows of the roles the amendment names and keeps the rest.
-    pub(super) fn job_amend(&self, event: &Event, data: &JobAmend) -> Result<(), IngestError> {
-        let job = event.job()?;
-        self.upsert_roles(event, job, &data.roles, &data.tasks)?;
-        let role_skills: Vec<Option<String>> = {
-            let mut statement = self
-                .tx
-                .prepare("SELECT skills FROM role WHERE job_id = ?1")
-                .map_err(StoreError::from)?;
-            let rows = statement
-                .query_map([job.as_str()], |row| row.get(0))
-                .map_err(StoreError::from)?;
-            rows.collect::<Result<_, _>>().map_err(StoreError::from)?
-        };
-        let skills = comma_list(
-            role_skills
-                .iter()
-                .flatten()
-                .flat_map(|list| list.split(',')),
-        );
-        self.update_job(
-            event,
-            "UPDATE job SET skills = ?2, updated_at = ?3 WHERE id = ?1",
-            params![job.as_str(), skills, event.at],
-        )
     }
 
     pub(super) fn job_close(&self, event: &Event, data: &JobClose) -> Result<(), IngestError> {
@@ -247,10 +186,14 @@ impl Apply<'_> {
     /// The first decision of an assignment is kept; a second of one id is the same answer.
     pub(super) fn decision(&self, event: &Event, data: &Decision) -> Result<(), IngestError> {
         let job = event.job()?;
+        let candidate = match &data.candidate {
+            Some(named) => Some(self.candidate_id(event, job, &data.assignment_id, named)?),
+            None => None,
+        };
         let inserted = self.tx.execute(
             "INSERT INTO decision (assignment_id, job_id, subject, item, value, source, reason,
-                                   table_version, overlay_version, at)
-             VALUES (?1, ?2, ?3, ?4, ?5, ?6, ?7, ?8, ?9, ?10)
+                                   table_version, overlay_version, at, candidate_id, declared_by)
+             VALUES (?1, ?2, ?3, ?4, ?5, ?6, ?7, ?8, ?9, ?10, ?11, ?12)
              ON CONFLICT (assignment_id) DO NOTHING",
             params![
                 data.assignment_id,
@@ -263,100 +206,47 @@ impl Apply<'_> {
                 data.table_version,
                 data.overlay_version,
                 event.at,
+                candidate,
+                data.declared_by,
             ],
         );
         fits(event, inserted, || format!("no job {job} in the store"))?;
         Ok(())
     }
 
-    /// Writes one row for each role, with what the selection function gives for
-    /// the job's preferences and the role's ratings, and the skills of its tasks.
-    /// The agent is the one the plugin chose, which a cap of a master may hold
-    /// below the function's; the rest is the function's own, so the record and
-    /// the function never disagree.
-    fn upsert_roles(
+    /// The row of the candidate that a decision names, which a search of the
+    /// same job must have stored before the decision arrives.
+    fn candidate_id(
         &self,
         event: &Event,
         job: &JobId,
-        roles: &[Role],
-        tasks: &[Task],
-    ) -> Result<(), IngestError> {
-        let prefs: Option<(Option<String>, Option<String>, Option<String>)> = self
+        assignment_id: &str,
+        named: &CandidateRef,
+    ) -> Result<i64, IngestError> {
+        let found: Option<i64> = self
             .tx
             .query_row(
-                "SELECT pref_duration, pref_budget, pref_autonomy FROM job WHERE id = ?1",
-                [job.as_str()],
-                |row| Ok((row.get(0)?, row.get(1)?, row.get(2)?)),
+                "SELECT candidate.id
+                 FROM search_call AS call
+                 JOIN search_request AS request ON request.call_id = call.id
+                 JOIN search_candidate AS candidate ON candidate.request_id = request.id
+                 WHERE call.job_id = ?1 AND call.call = ?2 AND request.request = ?3
+                   AND candidate.rank = ?4",
+                params![job.as_str(), named.call, named.request, signed(named.rank)],
+                |row| row.get(0),
             )
             .optional()
             .map_err(StoreError::from)?;
-        let Some((duration, budget, autonomy)) = prefs else {
-            return Err(event.does_not_fit(format!("no job {job} in the store")));
-        };
-        for role in roles {
-            let inputs = Inputs {
-                duration: stored_level(duration.as_deref()),
-                budget: stored_level(budget.as_deref()),
-                autonomy: stored_level(autonomy.as_deref()),
-                intelligence: rating(role.intelligence),
-                reliability: rating(role.reliability),
-                consequence: rating(role.consequence),
-                verification: rating(role.verification),
-            };
-            let chosen = oms::select(inputs);
-            let rules: Vec<&str> = chosen.rules.iter().map(|rule| rule.id()).collect();
-            let conflict: Vec<&str> = chosen.conflict.iter().map(|cap| cap.name()).collect();
-            let conflict = if conflict.is_empty() {
-                "none".to_owned()
-            } else {
-                conflict.join(",")
-            };
-            let skills = comma_list(
-                tasks
-                    .iter()
-                    .filter(|task| task.role == role.role)
-                    .flat_map(|task| task.skills.iter()),
-            );
-            self.tx
-                .execute(
-                    "INSERT INTO role (job_id, role, in_duration, in_budget, in_autonomy,
-                                       in_intelligence, in_reliability, in_consequence,
-                                       in_verification, agent, demand, rules, conflict,
-                                       oms_version, skills, source)
-                     VALUES (?1, ?2, ?3, ?4, ?5, ?6, ?7, ?8, ?9, ?10, ?11, ?12, ?13, ?14, ?15, 'plan')
-                     ON CONFLICT (job_id, role) DO UPDATE SET
-                         in_intelligence = excluded.in_intelligence,
-                         in_reliability = excluded.in_reliability,
-                         in_consequence = excluded.in_consequence,
-                         in_verification = excluded.in_verification,
-                         agent = excluded.agent, demand = excluded.demand, rules = excluded.rules,
-                         conflict = excluded.conflict, oms_version = excluded.oms_version,
-                         skills = excluded.skills",
-                    params![
-                        job.as_str(),
-                        role.role,
-                        duration,
-                        budget,
-                        autonomy,
-                        rating_text(role.intelligence),
-                        rating_text(role.reliability),
-                        rating_text(role.consequence),
-                        rating_text(role.verification),
-                        role.grid_agent,
-                        chosen.demand.to_string(),
-                        rules.join(","),
-                        conflict,
-                        signed(role.oms_version),
-                        skills,
-                    ],
-                )
-                .map_err(StoreError::from)?;
-        }
-        Ok(())
+        found.ok_or_else(|| {
+            event.does_not_fit(format!(
+                "decision {assignment_id} names candidate {}/{}/{}, which no search of job {job} stored",
+                named.call, named.request, named.rank
+            ))
+        })
     }
 
     /// Moves the job's status by the one transition table, at the event's time.
-    fn move_status(
+    pub(super) fn move_status(
         &self,
         event: &Event,
         job: &JobId,
@@ -371,18 +261,8 @@ impl Apply<'_> {
         }
     }
 
-    /// The version of the orchestrator folder `name` in the library, indexed
-    /// now; `None` when the library has no such folder.
-    fn orchestrator_version(&self, name: &str) -> Result<Option<i64>, IngestError> {
-        if !self.orchestrators.join(name).is_dir() {
-            return Ok(None);
-        }
-        let indexed = orchestrator::index(self.tx, self.orchestrators, name, self.describe)?;
-        Ok(Some(indexed.version))
-    }
-
     /// Runs `sql` on the job of `event`, and refuses the event when no job has its ID.
-    fn update_job(
+    pub(super) fn update_job(
         &self,
         event: &Event,
         sql: &str,
@@ -430,30 +310,5 @@ pub(super) fn comma_list<S: AsRef<str>>(names: impl IntoIterator<Item = S>) -> O
         None
     } else {
         Some(names.join(","))
-    }
-}
-
-fn rating(rating: Rating) -> Option<oms::Level> {
-    match rating {
-        Rating::Low => Some(oms::Level::Low),
-        Rating::Medium => Some(oms::Level::Medium),
-        Rating::High => Some(oms::Level::High),
-        Rating::None => None,
-    }
-}
-
-fn rating_text(rating: Rating) -> Option<&'static str> {
-    match rating {
-        Rating::None => None,
-        other => Some(other.as_str()),
-    }
-}
-
-fn stored_level(text: Option<&str>) -> Option<oms::Level> {
-    match text? {
-        "low" => Some(oms::Level::Low),
-        "medium" => Some(oms::Level::Medium),
-        "high" => Some(oms::Level::High),
-        _ => None,
     }
 }

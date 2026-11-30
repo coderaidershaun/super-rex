@@ -56,11 +56,11 @@ test('a merge done is a merged delivery of the job and one merge.done event', ()
 
 test('a skill opened is kept on its run once and sent as skill.open', () => {
   const book = bookWithJobAndRun()
-  const open = { skill: 'rex-code-tdd', file: 'mocking.md', hash: 'sha256:00', how: 'rex_skill' } as const
+  const open = { skill: 'rex-code-tdd', file: 'mocking.md', hash: 'sha256:00', how: 'rex_skill', library: 'super-rex', changed: false } as const
   const opened = skillOpenIn(skillOpenIn(book, 'a1', open, START_MS + 1), 'a1', open, START_MS + 2)
 
   expect(opened.runs[0]?.skillsOpened).toEqual(['rex-code-tdd/mocking.md'])
-  expect(opened.ingest?.queue.at(-1)).toMatchObject({ kind: 'skill.open', agent: 'a1', job: '0gaq820001', data: { agent_id: 'a1', skill: 'rex-code-tdd', file: 'mocking.md', hash: 'sha256:00', how: 'rex_skill' } })
+  expect(opened.ingest?.queue.at(-1)).toMatchObject({ kind: 'skill.open', agent: 'a1', job: '0gaq820001', data: { agent_id: 'a1', skill: 'rex-code-tdd', file: 'mocking.md', hash: 'sha256:00', how: 'rex_skill', library: 'super-rex', changed: false } })
 })
 
 test('a run keeps its output file, which its end then names', () => {

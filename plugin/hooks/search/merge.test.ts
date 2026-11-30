@@ -47,10 +47,13 @@ test('a gap of a need stays only when every library reports it; a gap of a skill
 
 test('a cursor reads back as it was written, and anything else reads as no cursor', () => {
   const places = { house: { cursor: 'c1.3.x.y', skip: 0 }, pool: { cursor: null, skip: 2 } }
-  const text = encodeCursor('T1', places)
-  expect(JSON.parse(atob(text))).toEqual({ v: 1, requests: { T1: { libraries: { house: 'c1.3.x.y', pool: null }, skip: { house: 0, pool: 2 } } } })
-  expect(decodeCursor(text)).toEqual({ T1: places })
-  expect([decodeCursor('nonsense'), decodeCursor(btoa('{"v":2,"requests":{}}')), decodeCursor(btoa('{"v":1,"requests":{"T1":{"libraries":{"a":1},"skip":{}}}}'))]).toEqual([null, null, null])
+  const seen = ['0123456789ab']
+  const text = encodeCursor('T1', places, seen)
+  expect(JSON.parse(atob(text))).toEqual({ v: 2, requests: { T1: { libraries: { house: 'c1.3.x.y', pool: null }, skip: { house: 0, pool: 2 }, seen } } })
+  expect(decodeCursor(text)).toEqual({ T1: { places, seen } })
+  const versionOne = btoa('{"v":1,"requests":{"T1":{"libraries":{"a":null},"skip":{}}}}')
+  const badSeen = btoa('{"v":2,"requests":{"T1":{"libraries":{"a":null},"skip":{},"seen":["xyz"]}}}')
+  expect([decodeCursor('nonsense'), decodeCursor(btoa('{"v":2,"requests":{}}')), decodeCursor(btoa('{"v":2,"requests":{"T1":{"libraries":{"a":1},"skip":{},"seen":[]}}}')), decodeCursor(versionOne), decodeCursor(badSeen)]).toEqual([null, null, null, null, null])
 })
 
 test('a library that answers out of tier order loses no item and shows none twice over pages of one', () => {

@@ -1,4 +1,5 @@
 // Finds a skill by name in the folders an agent may read skills from, in a fixed order, and gives its text with the hash of its bytes.
+// The plan, briefs and rex_skill read the same folders one at a time through readInFolder, in the order of their own sources.
 import type { EngineInterface } from 'claude-code'
 
 import type { RexSkillSource } from '../../types'
@@ -23,24 +24,34 @@ export type SkillPlaces = {
   readonly home: string | null
 }
 
-type Folder = { readonly source: RexSkillSource; readonly dir: string }
+export type Folder = { readonly source: RexSkillSource; readonly dir: string }
+
+/** The `.rex/skills` folders of a caller: the main checkout, then its job's worktree when it has one. */
+export function repoFolders(places: SkillPlaces): readonly Folder[] {
+  const main: Folder = { source: 'main', dir: `${places.repo}/.rex/skills` }
+  return places.worktree === null ? [main] : [main, { source: 'worktree', dir: `${places.worktree}/.rex/skills` }]
+}
+
+/** The folders after a library: the plugin's listed skills, the repo's `.claude/skills`, then the person's own. */
+export function laterFolders(places: SkillPlaces): readonly Folder[] {
+  const folders: Folder[] = [
+    { source: 'plugin', dir: `${places.pluginRoot}/skills` },
+    { source: 'project', dir: `${places.repo}/.claude/skills` },
+  ]
+  return places.home === null ? folders : [...folders, { source: 'user', dir: `${places.home}/.claude/skills` }]
+}
 
 /**
  * The main checkout first, so a skill a feedback edit changed there is not
  * hidden by an older copy a job's worktree holds; the worktree then serves
  * only skills the main checkout does not have, which are the ones its job
- * wrote. Then the plugin's own skills and library, then the person's own.
+ * wrote. Then the plugin's own skills and library, then the repo's and the
+ * person's own. The fixed files of a brief before its plan and the tier text
+ * are read through this order, with no library call.
  */
 export function skillFolders(places: SkillPlaces): readonly Folder[] {
-  const folders: Folder[] = [{ source: 'main', dir: `${places.repo}/.rex/skills` }]
-  if (places.worktree !== null) {
-    folders.push({ source: 'worktree', dir: `${places.worktree}/.rex/skills` })
-  }
-  folders.push({ source: 'plugin', dir: `${places.pluginRoot}/skills` }, { source: 'plugin', dir: `${places.pluginRoot}/library` })
-  if (places.home !== null) {
-    folders.push({ source: 'user', dir: `${places.home}/.claude/skills` })
-  }
-  return folders
+  const [listed, ...rest] = laterFolders(places)
+  return [...repoFolders(places), ...(listed === undefined ? [] : [listed]), { source: 'plugin', dir: `${places.pluginRoot}/library` }, ...rest]
 }
 
 /** Null when the name and file are safe to look up inside a skill folder, else what is wrong. */
@@ -52,7 +63,7 @@ export function nameProblem(name: string, file: string): string | null {
   return isInside ? null : 'file must be a relative .md path inside the skill, with no ..'
 }
 
-function bytesOf(base64: string): Uint8Array {
+export function bytesOf(base64: string): Uint8Array {
   const binary = atob(base64)
   const bytes = new Uint8Array(binary.length)
   for (let index = 0; index < binary.length; index += 1) {
@@ -124,28 +135,36 @@ export async function findSkill($: EngineInterface, places: SkillPlaces, name: s
     return MISSING
   }
   for (const folder of skillFolders(places)) {
-    if (!(await $.fs.exists(`${folder.dir}/${name}/SKILL.md`))) {
-      continue
+    const lookup = await readInFolder($, folder, name, file)
+    if (lookup !== null) {
+      return lookup
     }
-    const path = `${folder.dir}/${name}/${file}`
-    const root = await realPathOf($, folder.dir)
-    const skillDir = await realPathOf($, `${folder.dir}/${name}`)
-    if (!(await $.fs.exists(path))) {
-      const isInside = root !== undefined && skillDir !== undefined && isBelow(skillDir, root)
-      return isInside ? { kind: 'missing', holds: await mdFilesOf($, skillDir, '', LIST_DEPTH) } : MISSING
-    }
-    const landed = await realPathOf($, path)
-    if (root === undefined || skillDir === undefined || landed === undefined || !isBelow(skillDir, root) || !isBelow(landed, skillDir)) {
-      return { kind: 'outside', landed: landed ?? null }
-    }
-    // HAZARD: a folder on the resolved path that is swapped for a link between
-    // the check above and this read is still followed. Reading the resolved
-    // path, not the one asked for, keeps that gap as small as it can be here.
-    const read = await $.fs.read(landed, { as: 'bytes' })
-    const bytes = bytesOf(read.base64)
-    return { kind: 'found', skill: { skill: name, file, source: folder.source, path: landed, hash: await sha256Of(bytes), text: new TextDecoder().decode(bytes) } }
   }
   return MISSING
+}
+
+/** The skill as one folder holds it; null when the folder has no SKILL.md of that name, so the next folder is asked. The name must have passed `nameProblem`. */
+export async function readInFolder($: EngineInterface, folder: Folder, name: string, file: string): Promise<SkillLookup | null> {
+  if (!(await $.fs.exists(`${folder.dir}/${name}/SKILL.md`))) {
+    return null
+  }
+  const path = `${folder.dir}/${name}/${file}`
+  const root = await realPathOf($, folder.dir)
+  const skillDir = await realPathOf($, `${folder.dir}/${name}`)
+  if (!(await $.fs.exists(path))) {
+    const isInside = root !== undefined && skillDir !== undefined && isBelow(skillDir, root)
+    return isInside ? { kind: 'missing', holds: await mdFilesOf($, skillDir, '', LIST_DEPTH) } : MISSING
+  }
+  const landed = await realPathOf($, path)
+  if (root === undefined || skillDir === undefined || landed === undefined || !isBelow(skillDir, root) || !isBelow(landed, skillDir)) {
+    return { kind: 'outside', landed: landed ?? null }
+  }
+  // HAZARD: a folder on the resolved path that is swapped for a link between
+  // the check above and this read is still followed. Reading the resolved
+  // path, not the one asked for, keeps that gap as small as it can be here.
+  const read = await $.fs.read(landed, { as: 'bytes' })
+  const bytes = bytesOf(read.base64)
+  return { kind: 'found', skill: { skill: name, file, source: folder.source, path: landed, hash: await sha256Of(bytes), text: new TextDecoder().decode(bytes) } }
 }
 
 /** The skill file, or null when no folder holds it or it leads outside its skill folder. */

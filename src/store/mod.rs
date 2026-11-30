@@ -12,7 +12,7 @@ pub mod status;
 
 pub use error::{Accepts, Place, Reason, StoreError, Tried};
 pub use job_id::{JobId, JobIdError};
-pub(crate) use migrate::add_record;
+pub(crate) use migrate::apply_record;
 pub use migrate::{Migrated, RecordMigrated};
 pub use paths::StorePaths;
 
@@ -25,6 +25,8 @@ const SCHEMA: &str = include_str!("schema.sql");
 /// The record of skill libraries and searches: tables added inside version 2,
 /// marked by the `record_version` key of `meta`.
 const RECORD: &str = include_str!("record.sql");
+/// The step from record version 1 to 2. It runs once on a store, never twice.
+const RECORD_2: &str = include_str!("record-2.sql");
 const SCHEMA_VERSION: i64 = 2;
 
 /// How long a writer waits for another writer before it fails with
@@ -52,12 +54,15 @@ pub struct Store {
 
 impl Store {
     /// Makes the store for `rex init`, or opens it if it is already made. A
-    /// store already at version 2 is left exactly as it was, so this is safe to
-    /// run twice.
+    /// version 2 store gets the steps of the record that it lacks; one that
+    /// has them all is left exactly as it was, so this is safe to run twice.
     ///
     /// # Errors
     /// - [`StoreError::VersionOne`] if the store must be migrated first.
     /// - [`StoreError::NewerSchema`] if the file has a newer schema.
+    /// - [`StoreError::UnknownRecordVersion`] if the store holds a record this
+    ///   rex does not know, and [`StoreError::RecordStep`] if a step of the
+    ///   record fails; nothing is written.
     /// - [`StoreError::Io`] if a folder cannot be made.
     /// - [`StoreError::Sqlite`] if SQLite fails.
     pub fn create(paths: &StorePaths) -> Result<Store, StoreError> {
@@ -83,11 +88,11 @@ impl Store {
         match schema_version(&tx, paths)? {
             0 => tx
                 .execute_batch(SCHEMA)
-                .and_then(|()| tx.execute_batch(RECORD))
                 .map_err(StoreError::sqlite(&paths.db))?,
             SCHEMA_VERSION => {}
             found => return Err(other_version(paths, found)),
         }
+        apply_record(&tx, &paths.db)?;
         tx.commit().map_err(StoreError::sqlite(&paths.db))?;
         Ok(Store {
             conn,

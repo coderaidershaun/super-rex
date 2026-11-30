@@ -263,18 +263,30 @@ export function lintAttemptIn(book: RexBook, attempt: RexLintAttempt): LintAttem
   return { book: { ...book, lintAttempts: [...book.lintAttempts, attempt] }, stored: null }
 }
 
+/** `attached`: the brief carried the file; `rex_skill`: the agent opened it itself. `library` names the library that gave the text, null for a folder's file; `changed` is true when its hash differs from the card or the manifest the job holds. */
 export type SkillOpen = {
   readonly skill: string
   readonly file: string
   readonly hash: string
-  readonly how: 'attached' | 'rex_skill' | 'read'
+  readonly how: 'attached' | 'rex_skill'
+  readonly library: string | null
+  readonly changed: boolean
 }
 
+function withName(names: readonly string[] | undefined, name: string): readonly string[] {
+  const own = names ?? []
+  return own.includes(name) ? own : [...own, name]
+}
+
+/** Every open goes to `skillsOpened`, which the live view reads; an open with rex_skill also goes to `rexSkillOpens`, which the close report reads. */
 export function skillOpenIn(book: RexBook, agentId: string, open: SkillOpen, at: number): RexBook {
   const run = findRun(book, agentId)
   const name = `${open.skill}/${open.file}`
-  const opened = run === undefined || run.skillsOpened.includes(name) ? book : replaceRun(book, agentId, old => ({ ...old, skillsOpened: [...old.skillsOpened, name] }))
-  return queued(opened, at, 'skill.open', agentId, run?.job ?? null, { agent_id: agentId, skill: open.skill, file: open.file, hash: open.hash, how: open.how })
+  const opened =
+    run === undefined
+      ? book
+      : replaceRun(book, agentId, old => ({ ...old, skillsOpened: withName(old.skillsOpened, name), ...(open.how === 'rex_skill' ? { rexSkillOpens: withName(old.rexSkillOpens, name) } : {}) }))
+  return queued(opened, at, 'skill.open', agentId, run?.job ?? null, { agent_id: agentId, skill: open.skill, file: open.file, hash: open.hash, how: open.how, library: open.library, changed: open.changed })
 }
 
 export function runOutputIn(book: RexBook, agentId: string, file: string): RexBook {

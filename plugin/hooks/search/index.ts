@@ -2,7 +2,8 @@
 // A worker of a job does not search: it reports the skill it lacks. A session with no open job may search, and nothing is recorded.
 import type { EngineInterface, On, ToolCallResult } from 'claude-code'
 
-import type { RexBook, RexJob, RexJson, RexLibrary } from '../../types'
+import type { RexBook, RexJob, RexJson, RexLibrary, RexSearchedRequest } from '../../types'
+import { candidateOf } from '../assign/cards'
 import { fail, isOpen, readBook, recordSearch } from '../book/index'
 import type { SearchRequest } from '../book/index'
 import type { Parts } from '../parts'
@@ -11,7 +12,7 @@ import { callerIn } from '../tools/caller'
 import { isRefused } from '../tools/args'
 import { toolFailed } from '../tools/index'
 import { callLibrary, shownReason } from './call'
-import { decodeCursor, encodeCursor } from './cursor'
+import { decodeCursor, encodeCursor, keysSeen, shortHash } from './cursor'
 import type { SearchCursor } from './cursor'
 import { readRepoFacts } from './facts'
 import type { Fetch } from './fetch'
@@ -20,7 +21,7 @@ import { agentFacts, evidenceOf, searchArgs, sentForm, TOOL } from './form'
 import type { JsonObject, SearchArgs } from './form'
 import { framedResult, outsideNote, shownIndexVersion, withoutHashes } from './frame'
 import { HOUSE_LIBRARY, librariesOf } from './libraries'
-import { mergePage } from './merge'
+import { mergePage, pageKeys } from './merge'
 import type { MergedPage } from './merge'
 import { SEARCH_TOOL } from './entry'
 
@@ -29,7 +30,9 @@ export { SEARCH_TOOL }
 /** The roles of a job's sub-agents that choose its skills; every other sub-agent works with the skills its brief names. */
 const SEARCH_ROLES = ['decision-maker', 'decision-challenger'] as const
 
-type Access = { readonly kind: 'record'; readonly job: RexJob; readonly agentId: string } | { readonly kind: 'answer' } | { readonly kind: 'refuse'; readonly text: string }
+type Searcher = NonNullable<RexSearchedRequest['by']>
+
+type Access = { readonly kind: 'record'; readonly job: RexJob; readonly agentId: string; readonly by: Searcher } | { readonly kind: 'answer' } | { readonly kind: 'refuse'; readonly text: string }
 
 function workerRefusal(job: RexJob, role: string | null): string {
   return [
@@ -47,12 +50,12 @@ function accessOf(book: RexBook, agentId: string | undefined): Access {
     return { kind: 'answer' }
   }
   if (caller.kind === 'builder') {
-    return { kind: 'record', job, agentId: agentId ?? 'main' }
+    return { kind: 'record', job, agentId: agentId ?? 'main', by: 'builder' }
   }
   const run = book.runs.find(each => each.agentId === agentId)
   const role = run?.role ?? (job.plan === null ? (PRE_PLAN_ROLES.find(each => each === run?.task) ?? null) : null)
-  const isDecisionAgent = SEARCH_ROLES.some(each => each === role)
-  return isDecisionAgent ? { kind: 'record', job, agentId: agentId ?? 'main' } : { kind: 'refuse', text: workerRefusal(job, role) }
+  const searcher = SEARCH_ROLES.find(each => each === role)
+  return searcher === undefined ? { kind: 'refuse', text: workerRefusal(job, role) } : { kind: 'record', job, agentId: agentId ?? 'main', by: searcher }
 }
 
 /** The vocabulary of each library, from `head` with the terms; an outside library's terms are its text, so they are marked as data. */
@@ -148,11 +151,20 @@ async function serveSearch($: EngineInterface, event: { readonly agentId?: strin
   if (fetched.passedOn !== null) {
     return { deny: `${TOOL}: ${fetched.passedOn}; IF the code is bad_cursor or stale_cursor, THEN search again without the cursor, ELSE correct the request form` }
   }
-  const merged = args.requests.map(request => ({ id: request.id, page: mergePage(fetched.pages.get(request.id) ?? [], args.limit) }))
-  const results: RexJson[] = merged.map(one => framedResult(one.id, one.page, Object.keys(one.page.places).length === 0 ? null : encodeCursor(one.id, one.page.places)))
+  const results: RexJson[] = []
+  const merged: { readonly id: string; readonly page: MergedPage }[] = []
+  for (const request of args.requests) {
+    const pages = fetched.pages.get(request.id) ?? []
+    const seen = cursor?.[request.id]?.seen ?? []
+    const page = mergePage(pages, args.limit, await keysSeen(pageKeys(pages), seen))
+    const nextSeen = [...seen, ...(await Promise.all(page.shownKeys.map(shortHash)))]
+    merged.push({ id: request.id, page })
+    results.push(framedResult(request.id, page, Object.keys(page.places).length === 0 ? null : encodeCursor(request.id, page.places, nextSeen)))
+  }
   if (access.kind === 'record') {
     const requests = merged.map(one => recordedRequest(one.id, forms.get(one.id) ?? {}, args, one.page, facts.isCapped))
-    await recordSearch($, access.job.id, access.agentId, { limit: args.limit, cursor: args.cursor, libraries: recordedLibraries(fetched), requests })
+    const cards = merged.map(one => ({ request: one.id, candidates: one.page.shown.map((shown, rank) => candidateOf(shown.item, shown.library, rank)) }))
+    await recordSearch($, access.job.id, access.agentId, { limit: args.limit, cursor: args.cursor, libraries: recordedLibraries(fetched), requests, by: access.by, cards })
   }
   return { result: JSON.stringify({ results, libraries: shownLibraries(fetched) }) }
 }

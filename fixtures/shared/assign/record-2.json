@@ -1,0 +1,256 @@
+{
+  "about": "The world of the record 2 seam: the cards one search of task T2 returned, the texts each library file and folder holds, the overlay, and the calls of rex_assign, rex_job_plan and rex_skill whose events batch-record-2.json holds. The mod kit tests of rex_assign, rex_job_plan, the brief and rex_skill build these events from it, and the binary stores the batch.",
+  "job": "0gaq820001",
+  "call": "c2",
+  "request": "T2",
+  "by": "decision-maker",
+  "continues": false,
+  "cap": "3",
+  "cards": [
+    {
+      "skill": "rex-code-essentials",
+      "library": "super-rex",
+      "kind": "rule",
+      "category": "coding-standards",
+      "slot": "rule",
+      "tier": "A",
+      "why": "rule: writes_code=true",
+      "card": "One page of the coding rules every code task follows.",
+      "placement": "full",
+      "sha256": "3f38987cb8f96c76cefa6a8b70fe667ce5f2b47753406ea6f0da0d8c116bcc7b",
+      "open_when": [
+        {
+          "skill": "rex-code-ergonomics",
+          "when": "you design a public API, names, types or signatures, and this page is not enough"
+        }
+      ]
+    },
+    {
+      "skill": "rex-code-tdd",
+      "library": "super-rex",
+      "kind": "method",
+      "category": "testing",
+      "slot": "method",
+      "tier": "B",
+      "why": "declared: activity build",
+      "card": "Build a feature test first, one red test at a time.",
+      "placement": "full",
+      "sha256": "f7e424ec7fb6519e10855d98195e8f4a44e43e417504610e2137872833af5854",
+      "files": [
+        {
+          "path": "rust.md",
+          "role": "language",
+          "language": "rust",
+          "sha256": "3b9593cf8c114c136db7f70231a08341bc7daa6dde69ccd3e147e60d8613a12e"
+        }
+      ],
+      "open_when": [
+        {
+          "file": "mocking.md",
+          "when": "a test crosses to an outside API or database, depends on time or randomness, or crosses the file system"
+        }
+      ]
+    },
+    {
+      "skill": "rex-code-failure-policy",
+      "library": "super-rex",
+      "kind": "rule",
+      "category": "coding-standards",
+      "slot": "rule",
+      "tier": "B",
+      "why": "declared: touches outside-input",
+      "card": "What a system does after an error.",
+      "placement": "full",
+      "sha256": "31d1a4c0f8e5d886c412f843e444ea22299af7b3f66208602f3f7293071e8706"
+    },
+    {
+      "skill": "rex-code-tests-unit-testing",
+      "library": "super-rex",
+      "kind": "rule",
+      "category": "testing",
+      "slot": "keyword",
+      "tier": "C",
+      "why": "keyword: unit test",
+      "card": "Rules for an inline unit test of a pure function.",
+      "placement": "full",
+      "sha256": "d983b4c81b26f06e5a98ab71d0a7f2193267d572ffd498ea907c5d0ac5f63ced",
+      "confirm": "Do you write an inline unit test of a pure function?"
+    }
+  ],
+  "texts": {
+    "rex-code-essentials/SKILL.md": "# rex-code-essentials\n",
+    "rex-code-tdd/SKILL.md": "# rex-code-tdd\n",
+    "rex-code-tdd/rust.md": "# rex-code-tdd, rust\n",
+    "rex-code-tdd/mocking.md": "# rex-code-tdd, mocking\n",
+    "rex-code-failure-policy/SKILL.md": "# rex-code-failure-policy\n",
+    "rex-code-tests-unit-testing/SKILL.md": "# rex-code-tests-unit-testing\n",
+    "rex-code-ergonomics/SKILL.md": "# rex-code-ergonomics\n",
+    "rex-code-spike/SKILL.md": "# rex-code-spike\n"
+  },
+  "changed": {
+    "rex-code-tests-unit-testing/SKILL.md": "# rex-code-tests-unit-testing, changed after the search\n"
+  },
+  "folders": {
+    "plugin/skills/rex-pr-review/SKILL.md": "# rex-pr-review\n",
+    ".claude/skills/house-style/SKILL.md": "# house-style\n"
+  },
+  "overlay": "{\n  \"format\": 2,\n  \"add\": [\n    { \"skill\": \"rex-code-spike\", \"placement\": \"open-when\", \"when\": \"you rest on an approach that is not proven\", \"for\": \"writes-code\", \"reason\": \"this repo spikes every unproven crate\" }\n  ],\n  \"remove\": []\n}\n",
+  "assign": {
+    "tasks": [
+      {
+        "id": "T2",
+        "role": "engineer",
+        "writes_code": true,
+        "langs": [
+          "rust"
+        ],
+        "choices": [
+          {
+            "skill": "rex-code-failure-policy",
+            "place": "open-when",
+            "when": "you handle a library answer that failed",
+            "reason": "only the fetch step reads outside input"
+          },
+          {
+            "skill": "rex-code-tests-unit-testing",
+            "place": "no",
+            "confirm": "no",
+            "reason": "the task writes no unit test"
+          }
+        ],
+        "add": [
+          {
+            "skill": "rex-pr-review",
+            "place": "open-when",
+            "when": "you review your own diff before the report",
+            "reason": "a listed skill that no search returns"
+          }
+        ]
+      }
+    ],
+    "roles": []
+  },
+  "assign_lines": [
+    "cap=3",
+    "cap_from=session",
+    "task.T2.skills=rex-code-essentials,rex-code-tdd,rex-code-tdd/rust.md",
+    "task.T2.open_when.rex-code-failure-policy=you handle a library answer that failed",
+    "task.T2.open_when.rex-code-ergonomics=you design a public API, names, types or signatures, and this page is not enough",
+    "task.T2.open_when.rex-code-tdd/mocking.md=a test crosses to an outside API or database, depends on time or randomness, or crosses the file system",
+    "task.T2.open_when.rex-pr-review=you review your own diff before the report",
+    "task.T2.open_when.rex-code-spike=you rest on an approach that is not proven",
+    "task.T2.left_out=rex-code-tests-unit-testing",
+    "source.T2.rex-code-essentials=rule",
+    "source.T2.rex-code-tdd=declared",
+    "source.T2.rex-code-tdd/rust.md=declared",
+    "source.T2.rex-code-failure-policy=declared",
+    "source.T2.rex-code-ergonomics=rule",
+    "source.T2.rex-code-tdd/mocking.md=declared",
+    "source.T2.rex-pr-review=override",
+    "source.T2.rex-code-spike=override",
+    "source.T2.rex-code-tests-unit-testing=keyword"
+  ],
+  "oms_stdout": "{\"agent\":\"model-high-effort-high\",\"demand\":\"model-high-effort-high\",\"rules\":[\"T1\",\"T2\",\"T3\",\"E1\"],\"conflict\":[],\"inputs\":\"--H-HMM\",\"version\":2}",
+  "plan": {
+    "orchestrator": "contract-first-units",
+    "breakdown": "| T2 | engineer |",
+    "tasks": [
+      {
+        "id": "T2",
+        "role": "engineer",
+        "skills": [],
+        "open_when": []
+      }
+    ],
+    "roles": [
+      {
+        "role": "engineer",
+        "intelligence": "high",
+        "reliability": "high",
+        "consequence": "medium",
+        "verification": "medium"
+      }
+    ]
+  },
+  "plan_lines": [
+    "job=0gaq820001",
+    "status=planned",
+    "orchestrator=contract-first-units",
+    "role.engineer=super-rex:model-high-effort-high",
+    "cap=3",
+    "manifest_files=8",
+    "fetched=7",
+    "cached=0",
+    "from_folder=1"
+  ],
+  "amend": {
+    "amend": true,
+    "orchestrator": "contract-first-units",
+    "breakdown": "| T2 | engineer |",
+    "tasks": [
+      {
+        "id": "T2",
+        "role": "engineer",
+        "skills": [],
+        "open_when": []
+      }
+    ],
+    "roles": [],
+    "overrides": [
+      {
+        "subject": "task:T2",
+        "item": "open_when.house-style",
+        "value": "you name a public type",
+        "reason": "the repo's own naming rules"
+      }
+    ]
+  },
+  "amend_lines": [
+    "job=0gaq820001",
+    "status=planned",
+    "orchestrator=contract-first-units",
+    "role.engineer=super-rex:model-high-effort-high",
+    "cap=3",
+    "manifest_files=9",
+    "fetched=0",
+    "cached=8",
+    "from_folder=1"
+  ],
+  "worker": {
+    "agent": "a1",
+    "task": "T2",
+    "role": "engineer",
+    "attached": [
+      "rex-code-essentials/SKILL.md",
+      "rex-code-tdd/SKILL.md",
+      "rex-code-tdd/rust.md"
+    ]
+  },
+  "opens": [
+    {
+      "agent": "a1",
+      "name": "rex-code-tdd",
+      "file": "mocking.md",
+      "lines": [
+        "skill=rex-code-tdd",
+        "file=mocking.md",
+        "source=plugin",
+        "library=super-rex",
+        "hash=sha256:205f3ddbc6fdeff63596897bc837eb26b71583746766999a1b79833f725d37e8"
+      ]
+    },
+    {
+      "agent": "a1",
+      "name": "rex-code-tests-unit-testing",
+      "file": "SKILL.md",
+      "lines": [
+        "skill=rex-code-tests-unit-testing",
+        "file=SKILL.md",
+        "source=plugin",
+        "library=super-rex",
+        "hash=sha256:9de8d6931f3b57ad2508cb03d951c7f693219eb7a9ff13d1014a6173c02323fd",
+        "changed=yes"
+      ]
+    }
+  ]
+}

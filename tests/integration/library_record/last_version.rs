@@ -3,7 +3,7 @@
 
 use serde_json::json;
 
-use super::record_ingest::{SEARCH_RECORD, shared_batch};
+use super::record_ingest::{EXAMPLE, OPEN_STREAM, SEARCH_RECORD, shared_batch};
 use super::support::{World, base_store_with_rows};
 use crate::store_jobs::fixture::{SESSION, event, ingest, job_open, rex, stderr_of, stdout_of};
 
@@ -14,8 +14,14 @@ fn last_version(world: &World, library: &str) -> String {
     ))
 }
 
-fn send_search_record(world: &World) {
-    stdout_of(rex(&world.repo, &["ingest"]).write_stdin(shared_batch(SEARCH_RECORD).to_string()));
+/// A store that holds the job of the shared example batch with the libraries
+/// it opened with and its search.
+fn store_with_the_search_record() -> World {
+    let world = World::new();
+    for batch in [OPEN_STREAM, EXAMPLE, SEARCH_RECORD] {
+        stdout_of(rex(&world.repo, &["ingest"]).write_stdin(shared_batch(batch).to_string()));
+    }
+    world
 }
 
 #[test]
@@ -30,8 +36,7 @@ fn a_store_with_no_record_answers_none() {
 
 #[test]
 fn the_version_a_job_recorded_is_answered_and_a_library_with_none_is_none() {
-    let world = base_store_with_rows();
-    send_search_record(&world);
+    let world = store_with_the_search_record();
 
     assert_eq!(
         last_version(&world, "super-rex"),
@@ -53,8 +58,7 @@ fn the_version_a_job_recorded_is_answered_and_a_library_with_none_is_none() {
 
 #[test]
 fn the_newest_version_of_any_job_wins() {
-    let world = base_store_with_rows();
-    send_search_record(&world);
+    let world = store_with_the_search_record();
     let later = "0gaq820002";
     let library = |version: &str, at: &str| {
         event(
@@ -68,7 +72,7 @@ fn the_newest_version_of_any_job_wins() {
     ingest(
         &world.repo,
         SESSION,
-        4,
+        1,
         &[
             event(
                 "job.open",

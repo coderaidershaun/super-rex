@@ -32,6 +32,14 @@ pub enum IngestError {
     #[error("ingest refused: wrong secret for session {session} stream {stream}")]
     WrongSecret { session: String, stream: String },
 
+    /// The store could not be moved to record version `to`, so the batch was
+    /// not looked at. `reason` is SQLite's own text.
+    #[error(
+        "ingest refused: the step to record version {to} failed on {}: {reason}, so nothing was changed; run rex migrate, which counts the rows that block it",
+        db.display()
+    )]
+    RecordStep { db: PathBuf, to: u8, reason: String },
+
     #[error("ingest refused: storage is off in .rex/config.json")]
     StorageOff,
 
@@ -59,8 +67,9 @@ pub enum IngestError {
 }
 
 impl CommandError for IngestError {
-    /// What the plugin does next: it halts its sending on a conflict, with no
-    /// store, or when storage is off; makes a new stream after a wrong secret;
+    /// What the plugin does next: it halts its sending on a conflict, on a
+    /// store that cannot be moved to the newest record, with no store, or when
+    /// storage is off; makes a new stream after a wrong secret;
     /// sends again after a failure of the store; and halts on a refused batch,
     /// whose events it cannot change.
     fn failure_class(&self) -> FailureClass {
@@ -69,6 +78,7 @@ impl CommandError for IngestError {
             | IngestError::Gap { .. }
             | IngestError::DoesNotFit { .. } => FailureClass::Reject,
             IngestError::Conflict { .. }
+            | IngestError::RecordStep { .. }
             | IngestError::StorageOff
             | IngestError::NoStore { .. }
             | IngestError::ConfigUnreadable { .. } => FailureClass::Halt,
@@ -85,7 +95,8 @@ impl CommandError for IngestError {
             IngestError::Malformed { .. }
             | IngestError::Gap { .. }
             | IngestError::Conflict { .. }
-            | IngestError::DoesNotFit { .. } => 2,
+            | IngestError::DoesNotFit { .. }
+            | IngestError::RecordStep { .. } => 2,
             IngestError::WrongSecret { .. } => 3,
             IngestError::StorageOff | IngestError::NoStore { .. } => 4,
             IngestError::ConfigUnreadable { .. } | IngestError::Read { .. } => 1,
@@ -100,12 +111,25 @@ impl CommandError for IngestError {
             | IngestError::Gap { .. }
             | IngestError::Conflict { .. }
             | IngestError::DoesNotFit { .. }
+            | IngestError::RecordStep { .. }
             | IngestError::WrongSecret { .. }
             | IngestError::StorageOff
             | IngestError::NoStore { .. } => true,
             IngestError::ConfigUnreadable { .. } | IngestError::Read { .. } => false,
             IngestError::Store(error) => error.is_bare_line(),
             IngestError::Rex(error) => error.is_bare_line(),
+        }
+    }
+}
+
+impl IngestError {
+    /// The error of moving the store to the newest record, as `rex ingest`
+    /// reports it: a step that failed says to run `rex migrate`, which counts
+    /// the rows that block it.
+    pub(super) fn from_record(error: StoreError) -> IngestError {
+        match error {
+            StoreError::RecordStep { db, to, reason } => IngestError::RecordStep { db, to, reason },
+            other => IngestError::Store(other),
         }
     }
 }
@@ -120,6 +144,15 @@ mod tests {
     fn each_refusal_has_the_exit_code_of_its_class() {
         let cases = [
             (IngestError::Conflict { seq: 7 }, 2, FailureClass::Halt),
+            (
+                IngestError::RecordStep {
+                    db: PathBuf::from("/r/.rex/rex.db"),
+                    to: 2,
+                    reason: "FOREIGN KEY constraint failed".into(),
+                },
+                2,
+                FailureClass::Halt,
+            ),
             (
                 IngestError::Gap {
                     expected: 5,

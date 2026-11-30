@@ -54,7 +54,12 @@ async function decide($: EngineInterface, event: AgentSpawnInput, origin: string
     }
   }
   const role = roleFor(book, job, task, event.subagentType, event.parentAgentId)
-  const files = await briefFiles($, job, task, role, event.subagentType)
+  const read = await briefFiles($, job, task, role, event.subagentType)
+  if (!read.ok) {
+    await fail($, { kind: 'cache-failed', tool: 'agent.spawn', skill: read.skill, file: read.file, reason: read.reason })
+    return { kind: 'deny', text: read.text }
+  }
+  const files = read.files
   const outputFile = outputFileOf(book, job, role, pendingFiles)
   const ctx: BriefContext = { book, job, run: null, spawn: event, role, task, files, outputFile }
   const grid = gridOf(event.subagentType)
@@ -82,7 +87,7 @@ async function recordAssembly($: EngineInterface, event: AgentSpawnInput, agentI
   })
   await setRunOutput($, agentId, assembly.outputFile)
   for (const file of assembly.files) {
-    await recordSkillOpen($, agentId, { skill: file.skill, file: file.file, hash: file.hash, how: 'attached' })
+    await recordSkillOpen($, agentId, { skill: file.skill, file: file.file, hash: file.hash, how: 'attached', library: file.library, changed: false })
   }
 }
 
@@ -124,7 +129,12 @@ async function lateAssembly($: EngineInterface, agentId: string | undefined, par
     return { deny: `rex_skill: with no name it gives a job's agent the brief parts it is missing, got ${agentId ?? 'main'} with no job; call it with a skill name` }
   }
   const facts = lateFacts(run)
-  const files = await briefFiles($, job, facts.task, facts.role, facts.agentType)
+  const read = await briefFiles($, job, facts.task, facts.role, facts.agentType)
+  if (!read.ok) {
+    await fail($, { kind: 'cache-failed', tool: 'rex_skill', skill: read.skill, file: read.file, reason: read.reason })
+    return { deny: read.text }
+  }
+  const files = read.files
   const outputFile = run.outputFile ?? outputFileOf(book, job, facts.role, pendingFiles)
   const ctx: BriefContext = { book, job, run, spawn: null, role: facts.role, task: facts.task, files, outputFile }
   const text = assembled(parts.entries().filter(part => LATE_PARTS.has(part.name)), ctx, null)

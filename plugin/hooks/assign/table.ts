@@ -1,4 +1,4 @@
-// The assignment table as data: its rows, their atomic criteria and placement, read from the plugin's table.json and changed by a repo's .rex/assign.json.
+// The rule rows of the plugin's table.json and a repo's .rex/assign.json of format 2, read as data: what code decides from a task's facts, and the skills a repo adds or removes with a reason.
 // Both files come from outside the code, so each is checked here and a bad one is a refusal with the problem seen, never a guess.
 
 /** A criterion that code decides from the facts the caller gave about a task, so nobody is asked. */
@@ -7,7 +7,7 @@ export type CriterionRule = { readonly kind: 'writes-code' } | { readonly kind: 
 export type Criterion = {
   readonly id: string
   readonly text: string
-  readonly rule: CriterionRule | null
+  readonly rule: CriterionRule
 }
 
 /** A file inside a skill other than its SKILL.md; it is always an open-when item, with its own case or the criterion that fit. */
@@ -17,35 +17,49 @@ export type SiblingFile = {
   readonly case: string | null
 }
 
-export type Placement = 'read-first' | 'open-when' | 'ask'
-
 export type Row = {
   readonly id: string
   readonly work: string
-  readonly priority: number
   readonly scope: 'code' | 'any'
-  readonly placement: Placement
+  readonly placement: 'read-first' | 'open-when'
   readonly criteria: readonly Criterion[]
   readonly skills: readonly string[]
   readonly files: readonly SiblingFile[]
 }
 
-/** The table in force for one job: the plugin's rows with the repo's overlay applied, and the hash of each file. */
 export type AssignTable = {
-  readonly cap: number
   readonly rows: readonly Row[]
   readonly tableVersion: string
-  readonly overlayVersion: string | null
 }
 
-export type Read<T> = { readonly ok: true; readonly value: T } | { readonly ok: false; readonly problem: string }
+/** Which tasks an overlay's add is for: every task, each task that writes code, or each task of one role. */
+export type OverlayFor = { readonly kind: 'every-task' } | { readonly kind: 'writes-code' } | { readonly kind: 'role'; readonly role: string }
 
-/** The criterion id of the second question of a row whose placement is `ask`: does the task need the row in each step. */
-export const EACH_STEP = 'each-step'
+export type OverlayAdd = {
+  readonly skill: string
+  readonly file: string | null
+  readonly placement: 'full' | 'open-when'
+  readonly when: string | null
+  readonly for: OverlayFor
+  readonly reason: string
+}
+
+export type OverlayRemove = { readonly skill: string; readonly reason: string }
+
+export type Overlay = {
+  readonly add: readonly OverlayAdd[]
+  readonly remove: readonly OverlayRemove[]
+  readonly overlayVersion: string
+}
+
+export type OverlayRead = { readonly kind: 'overlay'; readonly overlay: Overlay } | { readonly kind: 'format-1' } | { readonly kind: 'broken'; readonly problem: string }
+
+export type Read<T> = { readonly ok: true; readonly value: T } | { readonly ok: false; readonly problem: string }
 
 /** The text that stands for each language in a skill name, as in `rex-gap-{language}`. */
 export const LANGUAGE = '{language}'
 
+const FORMAT = 2
 const ID = /^[a-z0-9][a-z0-9-]*$/
 const SKILL = /^[a-z0-9][a-z0-9{}-]*$/
 const FILE = /^[A-Za-z0-9._-]+(?:\/[A-Za-z0-9._-]+)*\.md$/
@@ -74,10 +88,7 @@ function listOf(fields: Fields, key: string, at: string): Read<readonly unknown[
   return Array.isArray(value) ? { ok: true, value } : fail(`${at}.${key} must be a list, got ${seen(value)}`)
 }
 
-function ruleOf(value: unknown, at: string): Read<CriterionRule | null> {
-  if (value === undefined || value === null) {
-    return { ok: true, value: null }
-  }
+function ruleOf(value: unknown, at: string): Read<CriterionRule> {
   if (value === 'writes-code' || value === 'language-not-rust') {
     return { ok: true, value: { kind: value } }
   }
@@ -96,9 +107,7 @@ function criterionOf(value: unknown, at: string): Read<Criterion> {
   const text = textOf(fields, 'text', at)
   const rule = ruleOf(fields['rule'], at)
   if (!id.ok) return id
-  if (!ID.test(id.value) || id.value === EACH_STEP) {
-    return fail(`${at}.id must be lower-case words with hyphens and not ${EACH_STEP}, got ${seen(id.value)}`)
-  }
+  if (!ID.test(id.value)) return fail(`${at}.id must be lower-case words with hyphens, got ${seen(id.value)}`)
   if (!text.ok) return text
   if (!rule.ok) return rule
   return { ok: true, value: { id: id.value, text: text.value, rule: rule.value } }
@@ -140,16 +149,15 @@ function rowOf(value: unknown, at: string): Read<Row> {
   }
   const id = textOf(fields, 'id', at)
   const work = textOf(fields, 'work', at)
-  const { priority, scope, placement } = fields
+  const { scope, placement } = fields
   const criteria = listOf(fields, 'criteria', at)
   const skills = listOf(fields, 'skills', at)
   const files = listOf(fields, 'files', at)
   if (!id.ok) return id
   if (!ID.test(id.value)) return fail(`${at}.id must be lower-case words with hyphens, got ${seen(id.value)}`)
   if (!work.ok) return work
-  if (typeof priority !== 'number' || !Number.isSafeInteger(priority) || priority < 0) return fail(`${at}.priority must be a whole number from 0, got ${seen(priority)}`)
   if (scope !== 'code' && scope !== 'any') return fail(`${at}.scope must be code or any, got ${seen(scope)}`)
-  if (placement !== 'read-first' && placement !== 'open-when' && placement !== 'ask') return fail(`${at}.placement must be read-first, open-when or ask, got ${seen(placement)}`)
+  if (placement !== 'read-first' && placement !== 'open-when') return fail(`${at}.placement must be read-first or open-when, got ${seen(placement)}`)
   if (!criteria.ok) return criteria
   if (!skills.ok) return skills
   if (!files.ok) return files
@@ -164,20 +172,7 @@ function rowOf(value: unknown, at: string): Read<Row> {
   const readFiles = each(files.value, `${at}.files`, fileOf)
   if (!readFiles.ok) return readFiles
   if (skills.value.length === 0 && readFiles.value.length === 0) return fail(`${at} gives no skill and no file`)
-  return {
-    ok: true,
-    value: { id: id.value, work: work.value, priority, scope, placement, criteria: readCriteria.value, skills: skills.value.map(String), files: readFiles.value },
-  }
-}
-
-function rowsOf(fields: Fields, at: string): Read<readonly Row[]> {
-  const rows = listOf(fields, 'rows', at)
-  if (!rows.ok) return rows
-  const read = each(rows.value, `${at}.rows`, rowOf)
-  if (!read.ok) return read
-  const ids = read.value.map(row => row.id)
-  const twice = ids.find((one, index) => ids.indexOf(one) !== index)
-  return twice === undefined ? read : fail(`${at}.rows holds row ${twice} twice`)
+  return { ok: true, value: { id: id.value, work: work.value, scope, placement, criteria: readCriteria.value, skills: skills.value.map(String), files: readFiles.value } }
 }
 
 function jsonOf(text: string, at: string): Read<Fields> {
@@ -191,37 +186,80 @@ function jsonOf(text: string, at: string): Read<Fields> {
     throw error
   }
   const fields = fieldsOf(parsed)
-  if (fields === null) return fail(`${at} must be a JSON object, got ${seen(parsed)}`)
-  return fields['format'] === 1 ? { ok: true, value: fields } : fail(`${at}.format must be 1, got ${seen(fields['format'])}`)
+  return fields === null ? fail(`${at} must be a JSON object, got ${seen(parsed)}`) : { ok: true, value: fields }
 }
 
-/** The plugin's table, before any overlay. */
+/** The plugin's rule rows; a table of another format, or a criterion with no rule, is broken. */
 export function parseTable(text: string, version: string): Read<AssignTable> {
   const fields = jsonOf(text, 'table')
   if (!fields.ok) return fields
-  const { cap } = fields.value
-  if (typeof cap !== 'number' || !Number.isSafeInteger(cap) || cap < 1) return fail(`table.cap must be a whole number from 1, got ${seen(cap)}`)
-  const rows = rowsOf(fields.value, 'table')
+  if (fields.value['format'] !== FORMAT) return fail(`table.format must be ${String(FORMAT)}, got ${seen(fields.value['format'])}`)
+  const rows = listOf(fields.value, 'rows', 'table')
   if (!rows.ok) return rows
-  return { ok: true, value: { cap, rows: rows.value, tableVersion: version, overlayVersion: null } }
+  const read = each(rows.value, 'table.rows', rowOf)
+  if (!read.ok) return read
+  const ids = read.value.map(row => row.id)
+  const twice = ids.find((one, index) => ids.indexOf(one) !== index)
+  if (twice !== undefined) return fail(`table.rows holds row ${twice} twice`)
+  return { ok: true, value: { rows: read.value, tableVersion: version } }
 }
 
-/**
- * The table with a repo's overlay applied: a row of an id the table has
- * replaces that row where it stands, a new id is added at the end, and each
- * id under `remove` is dropped.
- */
-export function applyOverlay(table: AssignTable, text: string, version: string): Read<AssignTable> {
+function forOf(value: unknown, at: string): Read<OverlayFor> {
+  if (value === 'every-task' || value === 'writes-code') {
+    return { ok: true, value: { kind: value } }
+  }
+  if (typeof value === 'string' && value.startsWith('role:') && value.length > 'role:'.length) {
+    return { ok: true, value: { kind: 'role', role: value.slice('role:'.length) } }
+  }
+  return fail(`${at}.for must be every-task, writes-code or role:<name>, got ${seen(value)}`)
+}
+
+function addOf(value: unknown, at: string): Read<OverlayAdd> {
+  const fields = fieldsOf(value)
+  if (fields === null) return fail(`${at} must be an object, got ${seen(value)}`)
+  const skill = textOf(fields, 'skill', at)
+  const reason = textOf(fields, 'reason', at)
+  const target = forOf(fields['for'], at)
+  const { file, placement, when } = fields
+  if (!skill.ok) return skill
+  if (!ID.test(skill.value)) return fail(`${at}.skill must be a skill name, got ${seen(skill.value)}`)
+  if (placement !== 'full' && placement !== 'open-when') return fail(`${at}.placement must be full or open-when, got ${seen(placement)}`)
+  if (file !== undefined && (typeof file !== 'string' || !FILE.test(file) || file === 'SKILL.md')) return fail(`${at}.file must be a .md file of the skill other than SKILL.md, got ${seen(file)}`)
+  if (file !== undefined && placement !== 'open-when') return fail(`${at}.file needs placement open-when, got ${seen(placement)}`)
+  if (placement === 'open-when' && (typeof when !== 'string' || when.trim() === '')) return fail(`${at}.when must be the case for open-when, got ${seen(when)}`)
+  if (!target.ok) return target
+  if (!reason.ok) return reason
+  return {
+    ok: true,
+    value: { skill: skill.value, file: typeof file === 'string' ? file : null, placement, when: typeof when === 'string' ? when : null, for: target.value, reason: reason.value },
+  }
+}
+
+function removeOf(value: unknown, at: string): Read<OverlayRemove> {
+  const fields = fieldsOf(value)
+  if (fields === null) return fail(`${at} must be an object, got ${seen(value)}`)
+  const skill = textOf(fields, 'skill', at)
+  const reason = textOf(fields, 'reason', at)
+  if (!skill.ok) return skill
+  if (!ID.test(skill.value)) return fail(`${at}.skill must be a skill name, got ${seen(skill.value)}`)
+  if (!reason.ok) return reason
+  return { ok: true, value: { skill: skill.value, reason: reason.value } }
+}
+
+/** A repo's overlay: format 2 gives its adds and removes, format 1 is the form of the old table, which nothing reads any more. */
+export function parseOverlay(text: string, version: string): OverlayRead {
   const fields = jsonOf(text, 'overlay')
-  if (!fields.ok) return fields
-  const rows = fields.value['rows'] === undefined ? ({ ok: true, value: [] } as const) : rowsOf(fields.value, 'overlay')
-  const remove = fields.value['remove'] ?? []
-  if (!rows.ok) return rows
-  if (!Array.isArray(remove) || !remove.every((id: unknown) => typeof id === 'string')) return fail(`overlay.remove must be a list of row ids, got ${seen(remove)}`)
-  const unknown = remove.find((id: unknown) => !table.rows.some(row => row.id === id))
-  if (unknown !== undefined) return fail(`overlay.remove names no row of the table, got ${seen(unknown)}`)
-  const byId = new Map(rows.value.map(row => [row.id, row]))
-  const kept = table.rows.filter(row => !remove.includes(row.id)).map(row => byId.get(row.id) ?? row)
-  const added = rows.value.filter(row => !table.rows.some(old => old.id === row.id))
-  return { ok: true, value: { ...table, rows: [...kept, ...added], overlayVersion: version } }
+  if (!fields.ok) return { kind: 'broken', problem: fields.problem }
+  const format = fields.value['format']
+  if (format === 1) return { kind: 'format-1' }
+  if (format !== FORMAT) return { kind: 'broken', problem: `overlay.format must be ${String(FORMAT)}, got ${seen(format)}` }
+  const adds = fields.value['add'] === undefined ? ({ ok: true, value: [] } as const) : listOf(fields.value, 'add', 'overlay')
+  const removes = fields.value['remove'] === undefined ? ({ ok: true, value: [] } as const) : listOf(fields.value, 'remove', 'overlay')
+  if (!adds.ok) return { kind: 'broken', problem: adds.problem }
+  if (!removes.ok) return { kind: 'broken', problem: removes.problem }
+  const add = each(adds.value, 'overlay.add', addOf)
+  const remove = each(removes.value, 'overlay.remove', removeOf)
+  if (!add.ok) return { kind: 'broken', problem: add.problem }
+  if (!remove.ok) return { kind: 'broken', problem: remove.problem }
+  return { kind: 'overlay', overlay: { add: add.value, remove: remove.value, overlayVersion: version } }
 }

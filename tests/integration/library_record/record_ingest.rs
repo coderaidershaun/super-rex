@@ -1,5 +1,5 @@
-//! `rex ingest` stores `job.library` and `search.record` once, adding the record
-//! tables to a base store in the same write, and refuses a misfit with nothing changed.
+//! `rex ingest` stores `job.library` and `search.record` once, moving a base
+//! store to the newest record in the same write, and refuses a misfit with nothing changed.
 
 use std::fs;
 use std::path::Path;
@@ -12,11 +12,23 @@ use super::support::{
 };
 use crate::store_jobs::fixture::{rex, stdout_of};
 
+pub const OPEN_STREAM: &str = "fixtures/shared/ingest/batch-open-stream.json";
+pub const EXAMPLE: &str = "fixtures/shared/ingest/batch-example.json";
 pub const SEARCH_RECORD: &str = "fixtures/shared/ingest/batch-search-record.json";
 
 pub fn shared_batch(path: &str) -> Value {
     let path = Path::new(env!("CARGO_MANIFEST_DIR")).join(path);
     serde_json::from_slice(&fs::read(path).unwrap()).unwrap()
+}
+
+/// The shared batch at `path` with the events of the example batch before its
+/// own, so a store that holds no event of the session takes it as one batch.
+fn after_the_example(path: &str) -> Value {
+    let mut batch = shared_batch(path);
+    let mut events = shared_batch(EXAMPLE)["events"].as_array().unwrap().clone();
+    events.append(batch["events"].as_array_mut().unwrap());
+    batch["events"] = Value::Array(events);
+    batch
 }
 
 fn ingest_batch(world: &World, batch: &Value) -> std::process::Output {
@@ -45,7 +57,7 @@ fn texts(conn: &Connection, sql: &str) -> Vec<String> {
 #[test]
 fn both_kinds_reach_a_base_store_and_a_resent_batch_adds_no_row() {
     let world = base_store_with_rows();
-    let batch = shared_batch(SEARCH_RECORD);
+    let batch = after_the_example(SEARCH_RECORD);
 
     for _ in 0..2 {
         let output = ingest_batch(&world, &batch);
@@ -57,7 +69,7 @@ fn both_kinds_reach_a_base_store_and_a_resent_batch_adds_no_row() {
     }
 
     let conn = world.conn();
-    assert_eq!(record_version(&conn), Some("1".to_owned()));
+    assert_eq!(record_version(&conn), Some("2".to_owned()));
     let counted: Vec<(&str, i64)> = RECORD_TABLES
         .iter()
         .map(|table| (*table, count(&conn, table)))
@@ -139,7 +151,7 @@ fn both_kinds_reach_a_base_store_and_a_resent_batch_adds_no_row() {
     );
 
     // The form and the agent's own facts are kept whole, as JSON.
-    let sent = &batch["events"][2]["data"]["requests"][0];
+    let sent = &batch["events"][6]["data"]["requests"][0];
     let (form, agent_facts): (String, String) = conn
         .query_row("SELECT form, agent_facts FROM search_request", [], |row| {
             Ok((row.get(0)?, row.get(1)?))
@@ -158,8 +170,8 @@ fn both_kinds_reach_a_base_store_and_a_resent_batch_adds_no_row() {
 fn an_event_for_a_job_the_store_lacks_is_refused_and_nothing_changes() {
     let world = base_store_with_rows();
     let before = rows_of_every_table(&world.conn());
-    let mut batch = shared_batch(SEARCH_RECORD);
-    batch["events"][2]["job"] = json!("0gaq829999");
+    let mut batch = after_the_example(SEARCH_RECORD);
+    batch["events"][6]["job"] = json!("0gaq829999");
 
     let output = ingest_batch(&world, &batch);
 
@@ -204,8 +216,8 @@ fn a_candidate_of_an_unknown_tier_is_refused_before_anything_is_written() {
 #[test]
 fn the_same_call_twice_in_a_job_is_refused() {
     let world = base_store_with_rows();
-    let mut batch = shared_batch(SEARCH_RECORD);
-    let mut again = batch["events"][2].clone();
+    let mut batch = after_the_example(SEARCH_RECORD);
+    let mut again = batch["events"][6].clone();
     again["seq"] = json!(8);
     batch["events"].as_array_mut().unwrap().push(again);
 
@@ -226,10 +238,10 @@ fn the_same_call_twice_in_a_job_is_refused() {
 #[test]
 fn facts_capped_is_stored_and_a_request_without_it_counts_as_not_capped() {
     let world = base_store_with_rows();
-    let mut batch = shared_batch(SEARCH_RECORD);
-    let sent = &batch["events"][2]["data"]["requests"][0];
+    let mut batch = after_the_example(SEARCH_RECORD);
+    let sent = &batch["events"][6]["data"]["requests"][0];
     assert_eq!(sent["facts_capped"], json!(true), "the example sends it");
-    let mut without = batch["events"][2].clone();
+    let mut without = batch["events"][6].clone();
     without["seq"] = json!(8);
     without["data"]["call"] = json!("c2");
     without["data"]["requests"][0]

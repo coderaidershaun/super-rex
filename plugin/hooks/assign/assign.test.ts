@@ -1,242 +1,269 @@
-// Proves rex_assign through the engine: questions then skills with their sources, a repeated assignment id that gives the stored answer, the callers, bad answers and overlays refused, the record that rex_job_plan and rex_status read, and every key of the shared tools table.
+// Proves rex_assign through the engine in the world of the record 2 seam: the cap at 3 and at the default 6, a language file of a chosen skill, the record and the rex_status lines, the decision events against the shared batch, the role lines, the callers, and the seam to rex_job_plan.
 import { expect, test } from 'claude-code/testing'
-import type { On } from 'claude-code'
 
-import type { RexBook } from '../../types'
-import { CONFIG_OFF, ROOT, START_MS, world } from '../book/kit'
+import { CONFIG_OFF, CONFIG_ON, ROOT, START_MS, world } from '../book/kit'
 import { startRunIn } from '../book/runs'
 import { sharedJson } from '../book/shared'
-import { callFile, files, lineOf, ok, resultText, scripted, seededBook } from '../tools/act-kit'
+import { files, lineOf, ok, scripted } from '../tools/act-kit'
 import { jsonField } from '../tools/binary'
-import { decisionItems } from './serve'
-import { TABLE_TEXT } from './table.fixture'
+import { omsArgv } from '../tools/plan'
+import { ASSIGN, ASSIGN_LINES, asEventData, assignCall, assignFiles, batchDecisions, decisionEvents, linesOf, RECORD_2, START, STATUS, withChoices, worldBook } from './assign-kit'
+import { cache, FOLDER_TREE, library } from '../skills/use-kit'
 
-const START = { cwd: ROOT, surface: 'terminal', isInteractive: true } as const
-const OMS = callFile(sharedJson('fixtures/shared/calls/oms.json'))
-const PREFS = { duration: null, budget: 'high', autonomy: 'high' } as const
-const ROLES = [{ role: 'engineer', intelligence: 'high', reliability: 'high', consequence: 'high', verification: 'low' }]
-const TASKS = [{ id: 'T2', role: 'engineer', writes_code: true, langs: ['ts'] }]
-const TOOL = 'mcp__super-rex__rex_assign'
+const FOUR_IN_FULL = withChoices(
+  { skill: 'rex-code-failure-policy', place: 'full', reason: 'every step reads outside input' },
+  { skill: 'rex-code-tests-unit-testing', place: 'full', confirm: 'yes', reason: 'the parser gets unit tests' },
+)
+const FOURTH_OPEN_WHEN = withChoices(
+  { skill: 'rex-code-failure-policy', place: 'full', reason: 'every step reads outside input' },
+  { skill: 'rex-code-tests-unit-testing', place: 'open-when', confirm: 'yes', when: 'you add a pure helper', reason: 'the parser gets unit tests' },
+)
+const OVER_THE_CAP =
+  'rex_assign: task T2 has 4 skills in full, got rex-code-essentials, rex-code-tdd, rex-code-failure-policy, rex-code-tests-unit-testing; the cap is 3 (REX_SKILL_CAP of this session): move 1 of them to open-when with its case, or split the task into passes that run in sequence'
+const ERGONOMICS = 'task.T2.open_when.rex-code-ergonomics=you design a public API, names, types or signatures, and this page is not enough'
+const MOCKING = 'task.T2.open_when.rex-code-tdd/mocking.md=a test crosses to an outside API or database, depends on time or randomness, or crosses the file system'
+const REVIEW = 'task.T2.open_when.rex-pr-review=you review your own diff before the report'
+const SPIKE = 'task.T2.open_when.rex-code-spike=you rest on an approach that is not proven'
+const ROLE = { role: 'engineer', intelligence: 'high', reliability: 'high', consequence: 'medium', verification: 'medium' } as const
+const OMS_STDOUT = String(jsonField(RECORD_2, 'oms_stdout'))
 
-/** The plugin's table at its place, and an overlay in the repo when one is given. */
-function tableFiles(on: On, overlay: string | null = null): void {
-  on('fs.read', { path: /\/assign\/table\.json$/ }, () => ({ value: TABLE_TEXT }))
-  on('fs.exists', { path: /\/\.rex\/assign\.json$/ }, () => ({ value: overlay !== null }))
-  on('fs.read', { path: /\/\.rex\/assign\.json$/ }, () => (overlay === null ? { deny: 'ENOENT' } : { value: overlay }))
+function capLines(cap: '3' | '6'): readonly string[] {
+  return cap === '3' ? ['cap=3', 'cap_from=session'] : ['cap=6', 'cap_from=default']
 }
 
-function seed(): RexBook {
-  return seededBook({ prefs: PREFS })
-}
-
-type Pick = (row: string, criterion: string) => 'yes' | 'no'
-
-/** The tdd row and the failure policy, both in each step; every other question no. */
-const BUILDER_PICK: Pick = (row, criterion) => (row === 'tdd' && (criterion === 'builds-feature' || criterion === 'each-step')) || (row === 'failure-policy' && (criterion === 'outside-input' || criterion === 'each-step')) ? 'yes' : 'no'
-
-function questionsOf(result: unknown): readonly { readonly key: string; readonly row: string; readonly criterion: string }[] {
-  return resultText(result)
-    .split('\n')
-    .filter(line => line.startsWith('question.'))
-    .map(line => {
-      const key = /=(task:\S+ row:(\S+) criterion:(\S+))/.exec(line)
-      return { key: key?.[1] ?? '', row: key?.[2] ?? '', criterion: key?.[3] ?? '' }
-    })
-}
-
-/** Calls rex_assign until no question is left, answering each by `pick`; answers each result on the way. */
-async function assignAll(call: (args: object) => Promise<unknown>, pick: Pick, args: object = {}): Promise<readonly unknown[]> {
-  const results: unknown[] = [await call({ tool: TOOL, tasks: TASKS, roles: ROLES, ...args })]
-  for (let round = 0; round < 4 && lineOf(results[results.length - 1], 'questions') !== '0'; round += 1) {
-    const answers = questionsOf(results[results.length - 1]).map(question => ({ question: question.key, answer: pick(question.row, question.criterion), reason: `${question.row} ${question.criterion} by the test` }))
-    results.push(await call({ tool: TOOL, tasks: TASKS, roles: ROLES, answers, ...args }))
-  }
-  return results
-}
-
-test('rex_assign asks first, then answers each task skill with its source and the grid agent of each role, and records each with the table version', async ($, on) => {
-  tableFiles(on)
+test('rex_assign refuses four skills in full for one task at a cap of 3', async ($, on) => {
+  const env = assignFiles(on)
   files(on, {})
-  const session = world(on, { config: CONFIG_OFF, seed: seed(), processAnswer: scripted([{ argv: OMS.argv, answer: ok(OMS.stdout) }]) })
+  const session = world(on, { config: CONFIG_OFF, seed: worldBook() })
   await $.session.start(START)
 
-  const results = await assignAll(args => $.tool.call({ tool: TOOL, ...args }), BUILDER_PICK)
+  const refused = await $.tool.call({ tool: ASSIGN, ...assignCall({ choices: FOUR_IN_FULL }) })
 
-  expect(results).toHaveLength(3)
-  expect(lineOf(results[0], 'questions')).toBe(String(questionsOf(results[0]).length))
-  expect(questionsOf(results[1]).map(question => `${question.row}/${question.criterion}`)).toEqual(['tdd/each-step', 'failure-policy/each-step'])
-  expect(resultText(results[2])).toBe(
-    [
-      'questions=0',
-      'task.T2.skills=rex-code-philosophy,rex-code-commenting,rex-code-ergonomics,rex-code-error-writing,rex-gap-ts,rex-code-tdd',
-      'task.T2.open_when.rex-code-failure-policy=handles outside input',
-      'task.T2.open_when.rex-code-failure-policy/failure-table.md=it plans such a feature: writes its failure table',
-      'source.T2.rex-code-philosophy=rule',
-      'source.T2.rex-code-commenting=rule',
-      'source.T2.rex-code-ergonomics=rule',
-      'source.T2.rex-code-error-writing=rule',
-      'source.T2.rex-gap-ts=rule',
-      'source.T2.rex-code-tdd=decision-agent',
-      'source.T2.rex-code-failure-policy=decision-agent',
-      'source.T2.rex-code-failure-policy/failure-table.md=decision-agent',
-      'role.engineer=super-rex:model-xhigh-effort-max',
-      '',
-    ].join('\n'),
-  )
-  const decisions = session.book().jobs[0]?.decisions ?? []
-  const tdd = decisions.find(decision => decision.subject === 'task:T2' && decision.value === 'rex-code-tdd')
-  expect([tdd?.item, tdd?.source, tdd?.reason, tdd?.tableVersion?.slice(0, 7), tdd?.overlayVersion]).toEqual(['skill', 'decision-agent', 'tdd/builds-feature: tdd builds-feature by the test; each step: tdd each-step by the test', 'sha256:', null])
-  const policy = decisions.find(decision => decision.item === 'open_when.rex-code-failure-policy')
-  expect(policy?.reason).toBe('failure-policy/outside-input: failure-policy outside-input by the test; each step: failure-policy each-step by the test; over the cap of 6 read-first skills')
-  expect(decisions.filter(decision => decision.item.startsWith('answer.')).length).toBe(questionsOf(results[0]).length + 2)
-  expect(decisions.find(decision => decision.subject === 'role:engineer')).toMatchObject({ item: 'grid_agent', value: 'super-rex:model-xhigh-effort-max', source: 'decision-agent', tableVersion: null })
-  expect(decisions.find(decision => decision.item === 'file.rex-code-failure-policy/failure-table.md')).toMatchObject({ value: 'it plans such a feature: writes its failure table', source: 'decision-agent' })
+  expect(refused.deny).toBe(OVER_THE_CAP)
+  expect(session.book().jobs[0]?.decisions).toEqual([])
+  expect(session.calls.filter(call => call.argv[1] === 'oms')).toEqual([])
+  env.setCap(null)
+  const taken = await $.tool.call({ tool: ASSIGN, ...assignCall({ choices: FOUR_IN_FULL }) })
+  expect([lineOf(taken, 'cap'), lineOf(taken, 'cap_from'), lineOf(taken, 'task.T2.skills')]).toEqual(['6', 'default', 'rex-code-essentials,rex-code-tdd,rex-code-tdd/rust.md,rex-code-failure-policy,rex-code-tests-unit-testing'])
 })
 
-test('a repeated assignment id gives the stored answer', async ($, on) => {
-  tableFiles(on)
+test('rex_assign takes three skills in full and the fourth as open-when at a cap of 3', async ($, on) => {
+  const env = assignFiles(on)
   files(on, {})
-  const session = world(on, { config: CONFIG_OFF, seed: seed(), processAnswer: scripted([{ argv: OMS.argv, answer: ok(OMS.stdout) }, { argv: OMS.argv, answer: ok(OMS.stdout) }]) })
+  const session = world(on, { config: CONFIG_OFF, seed: worldBook() })
   await $.session.start(START)
-  const first = await assignAll(args => $.tool.call({ tool: TOOL, ...args }), BUILDER_PICK)
-  const asked = questionsOf(first[0])
-  const stored = session.book().jobs[0]?.decisions ?? []
+  const tail = [
+    'task.T2.skills=rex-code-essentials,rex-code-tdd,rex-code-tdd/rust.md,rex-code-failure-policy',
+    'task.T2.open_when.rex-code-tests-unit-testing=you add a pure helper',
+    ERGONOMICS,
+    MOCKING,
+    REVIEW,
+    SPIKE,
+    'source.T2.rex-code-essentials=rule',
+    'source.T2.rex-code-tdd=declared',
+    'source.T2.rex-code-tdd/rust.md=declared',
+    'source.T2.rex-code-failure-policy=declared',
+    'source.T2.rex-code-tests-unit-testing=keyword',
+    'source.T2.rex-code-ergonomics=rule',
+    'source.T2.rex-code-tdd/mocking.md=declared',
+    'source.T2.rex-pr-review=override',
+    'source.T2.rex-code-spike=override',
+  ]
 
-  const flipped = asked.map(question => ({ question: question.key, answer: BUILDER_PICK(question.row, question.criterion) === 'yes' ? 'no' : 'yes', reason: 'a second opinion' }))
-  const again = await $.tool.call({ tool: TOOL, tasks: TASKS, roles: ROLES, answers: flipped })
+  const atThree = await $.tool.call({ tool: ASSIGN, ...assignCall({ choices: FOURTH_OPEN_WHEN }) })
+  const recorded = session.book().jobs[0]?.decisions.length
+  env.setCap(null)
+  const atSix = await $.tool.call({ tool: ASSIGN, ...assignCall({ choices: FOURTH_OPEN_WHEN }) })
 
-  expect(resultText(again)).toBe(resultText(first[first.length - 1]))
-  expect(session.book().jobs[0]?.decisions).toEqual(stored)
-  const tdd = session.book().jobs[0]?.decisions.find(decision => decision.item === 'answer.tdd.builds-feature')
-  expect([tdd?.value, tdd?.reason]).toEqual(['yes', 'tdd builds-feature by the test'])
+  expect(linesOf(atThree)).toEqual([...capLines('3'), ...tail])
+  expect(linesOf(atSix)).toEqual([...capLines('6'), ...tail])
+  expect([recorded, session.book().jobs[0]?.decisions.length]).toEqual([9, 9])
+})
+
+test('rex_assign takes four skills in full at the default cap of 6', async ($, on) => {
+  const env = assignFiles(on, { cap: null })
+  files(on, {})
+  const session = world(on, { config: CONFIG_OFF, seed: worldBook() })
+  await $.session.start(START)
+
+  const taken = await $.tool.call({ tool: ASSIGN, ...assignCall({ choices: FOUR_IN_FULL }) })
+  env.setCap('3')
+  const refused = await $.tool.call({ tool: ASSIGN, ...assignCall({ choices: FOUR_IN_FULL }) })
+
+  expect(linesOf(taken).slice(0, 3)).toEqual([...capLines('6'), 'task.T2.skills=rex-code-essentials,rex-code-tdd,rex-code-tdd/rust.md,rex-code-failure-policy,rex-code-tests-unit-testing'])
+  const decisions = session.book().jobs[0]?.decisions ?? []
+  expect(decisions.filter(decision => decision.item === 'skill').map(decision => decision.value)).toEqual(['rex-code-essentials', 'rex-code-tdd', 'rex-code-failure-policy', 'rex-code-tests-unit-testing'])
+  expect(decisions.filter(decision => decision.item.startsWith('language.')).map(decision => decision.item)).toEqual(['language.rex-code-tdd/rust.md'])
+  expect(refused.deny).toBe(OVER_THE_CAP)
+})
+
+test('a language file of a chosen skill is placed in full on a language match, is absent on no match, and is not counted', async ($, on) => {
+  const env = assignFiles(on)
+  files(on, {})
+  const session = world(on, { config: CONFIG_OFF, seed: worldBook() })
+  await $.session.start(START)
+  const both = { tasks: [...assignCall().tasks, ...assignCall({ id: 'T3', request: 'T2', langs: ['ts'] }).tasks], roles: [] }
+
+  const atThree = await $.tool.call({ tool: ASSIGN, ...both })
+  env.setCap(null)
+  const atSix = await $.tool.call({ tool: ASSIGN, ...both })
+
+  for (const [result, cap] of [
+    [atThree, '3'],
+    [atSix, '6'],
+  ] as const) {
+    expect(linesOf(result).slice(0, 2)).toEqual(capLines(cap))
+    expect(lineOf(result, 'task.T2.skills')).toBe('rex-code-essentials,rex-code-tdd,rex-code-tdd/rust.md')
+    expect(lineOf(result, 'task.T3.skills')).toBe('rex-gap-ts,rex-code-essentials,rex-code-tdd')
+  }
+  const decisions = session.book().jobs[0]?.decisions ?? []
+  const own = (task: string) => decisions.filter(decision => decision.subject === `task:${task}`)
+  const language = own('T2').find(decision => decision.item === 'language.rex-code-tdd/rust.md')
+  expect(language === undefined ? null : asEventData(language)).toEqual(batchDecisions()[5])
+  expect(own('T2').map(decision => decision.item).indexOf('language.rex-code-tdd/rust.md')).toBe(own('T2').map(decision => decision.item).indexOf('open_when.rex-code-ergonomics') + 1)
+  expect(own('T2').filter(decision => decision.item === 'skill').length).toBe(2)
+  expect(own('T3').some(decision => decision.item.startsWith('language.'))).toBe(false)
+  const withoutGap = own('T3').filter(decision => decision.value !== 'rex-gap-ts')
+  expect(withoutGap.map(decision => [decision.item, decision.value, decision.source])).toEqual(
+    own('T2')
+      .filter(decision => !decision.item.startsWith('language.'))
+      .map(decision => [decision.item, decision.value, decision.source]),
+  )
+})
+
+test('each placement is recorded with its source and rex_status prints it', async ($, on) => {
+  assignFiles(on)
+  files(on, {})
+  const session = world(on, { config: CONFIG_OFF, seed: worldBook() })
+  await $.session.start(START)
+
+  const assigned = await $.tool.call({ tool: ASSIGN, ...assignCall() })
+  const status = await $.tool.call({ tool: STATUS })
+
+  expect(linesOf(assigned)).toEqual(ASSIGN_LINES)
+  expect(session.book().jobs[0]?.decisions.map(asEventData)).toEqual(batchDecisions())
+  expect(linesOf(status).filter(line => line.startsWith('decision.'))).toEqual([
+    'decision.T2.rex-code-essentials=rule: read first; rule: writes_code=true',
+    'decision.T2.rex-code-tdd=declared: read first; declared: activity build',
+    'decision.T2.rex-code-failure-policy=declared: open when you handle a library answer that failed; only the fetch step reads outside input',
+    'decision.T2.rex-code-tests-unit-testing=keyword: left out; the task writes no unit test',
+    'decision.T2.rex-code-ergonomics=rule: open when you design a public API, names, types or signatures, and this page is not enough; declared by rex-code-essentials',
+    'decision.T2.rex-code-tdd/rust.md=declared: read first (language rust); declared by rex-code-tdd: language rust',
+    'decision.T2.rex-code-tdd/mocking.md=declared: open when a test crosses to an outside API or database, depends on time or randomness, or crosses the file system; declared by rex-code-tdd',
+    'decision.T2.rex-pr-review=override: open when you review your own diff before the report; a listed skill that no search returns',
+    'decision.T2.rex-code-spike=override: open when you rest on an approach that is not proven; overlay: this repo spikes every unproven crate',
+  ])
+  expect(linesOf(assigned).filter(line => line.startsWith('role.'))).toEqual([])
+})
+
+test('the decision events of rex_assign equal the decisions of the shared record 2 batch', async ($, on) => {
+  assignFiles(on)
+  files(on, {})
+  const session = world(on, { config: CONFIG_ON, seed: worldBook(undefined, 'on') })
+  await $.session.start(START)
+
+  await $.tool.call({ tool: ASSIGN, ...assignCall() })
+
+  expect(decisionEvents(session).map(data => JSON.stringify(data))).toEqual(batchDecisions().map(data => JSON.stringify(data)))
+})
+
+test('rex_assign still needs tasks and roles, and its last call answers the role lines', async ($, on) => {
+  assignFiles(on)
+  files(on, {})
+  const argv = omsArgv({ prefs: { duration: null, budget: null, autonomy: null }, ratings: { intelligence: 'high', reliability: 'high', consequence: 'medium', verification: 'medium' } })
+  const session = world(on, { config: CONFIG_OFF, seed: worldBook(), processAnswer: scripted([{ argv, answer: ok(OMS_STDOUT) }]) })
+  await $.session.start(START)
+  await $.tool.call({ tool: ASSIGN, ...assignCall() })
+  const { tasks } = assignCall()
+
+  const noRoles = await $.tool.call({ tool: ASSIGN, tasks })
+  const noTasks = await $.tool.call({ tool: ASSIGN, roles: [] })
+  const last = await $.tool.call({ tool: ASSIGN, tasks, roles: [ROLE] })
+
+  expect(noRoles.deny).toBe('rex_assign: roles must be a list, got none; give the roles of the role table with their ratings')
+  expect(noTasks.deny).toBe('rex_assign: tasks must be a list, got none; give the tasks of the work breakdown')
+  expect(linesOf(last)).toEqual([...ASSIGN_LINES, 'role.engineer=super-rex:model-high-effort-high'])
+  expect(session.calls.filter(call => call.argv[1] === 'oms').map(call => call.argv)).toEqual([argv])
+  const decisions = session.book().jobs[0]?.decisions ?? []
+  expect(decisions.filter(decision => decision.item === 'grid_agent').map(decision => [decision.subject, decision.value, decision.source])).toEqual([['role:engineer', 'super-rex:model-high-effort-high', 'decision-agent']])
+  expect(decisions.length).toBe(10)
 })
 
 test('rex_assign answers a builder and the decision agent of its job, before a plan by its Task line, and no one else', async ($, on) => {
-  tableFiles(on)
+  assignFiles(on)
   files(on, {})
-  const at = START_MS + 1000
   const spawn = { toolUseId: null, parentAgentId: null, agentType: 'super-rex:model-high-effort-high', isOwnSpawn: false } as const
-  const withDecider = startRunIn(seed(), { ...spawn, agentId: 'd1', description: 'decide', task: 'decision-maker' }, at)
-  const withOther = startRunIn(withDecider, { ...spawn, agentId: 'w1', description: 'work', task: 'T2' }, at)
+  const withDecider = startRunIn(worldBook(), { ...spawn, agentId: 'd1', description: 'decide', task: 'decision-maker' }, START_MS + 1000)
+  const withOther = startRunIn(withDecider, { ...spawn, agentId: 'w1', description: 'work', task: 'T2' }, START_MS + 1000)
   const session = world(on, { config: CONFIG_OFF, seed: withOther })
   await $.session.start(START)
 
-  const decider = await $.tool.call({ tool: TOOL, agentId: 'd1', tasks: TASKS, roles: [] })
-  const other = await $.tool.call({ tool: TOOL, agentId: 'w1', tasks: TASKS, roles: [] })
-  const stranger = await $.tool.call({ tool: TOOL, agentId: 'x9', tasks: TASKS, roles: [] })
-  const builder = await $.tool.call({ tool: TOOL, tasks: TASKS, roles: [] })
+  const decider = await $.tool.call({ tool: ASSIGN, agentId: 'd1', ...assignCall() })
+  const other = await $.tool.call({ tool: ASSIGN, agentId: 'w1', ...assignCall() })
+  const stranger = await $.tool.call({ tool: ASSIGN, agentId: 'x9', ...assignCall() })
+  const builder = await $.tool.call({ tool: ASSIGN, ...assignCall() })
 
-  expect(lineOf(decider, 'questions')).toBe(lineOf(builder, 'questions'))
+  expect([linesOf(decider), linesOf(builder)]).toEqual([ASSIGN_LINES, ASSIGN_LINES])
   expect(other.deny).toBe('rex_assign: only a builder or the decision-maker agent of its job may call it, got agent')
   expect(stranger.deny).toBe('rex_assign: only a builder or the decision-maker agent of its job may call it, got agent')
-  expect(session.book().jobs[0]?.decisions).toEqual([])
+  expect(session.book().jobs[0]?.decisions.length).toBe(9)
 })
 
-test('a bad answer is refused with the value seen, and nothing is recorded', async ($, on) => {
-  tableFiles(on)
-  files(on, {})
-  const session = world(on, { config: CONFIG_OFF, seed: seed() })
+test('rex_job_plan takes the skills rex_assign recorded, with their sources, and rex_status gives each decision', async ($, on) => {
+  assignFiles(on)
+  cache(on)
+  files(on, FOLDER_TREE)
+  const plan = jsonField(RECORD_2, 'plan')
+  const argv = omsArgv({ prefs: { duration: null, budget: null, autonomy: null }, ratings: { intelligence: 'high', reliability: 'high', consequence: 'medium', verification: 'medium' } })
+  const session = world(on, { config: CONFIG_OFF, seed: worldBook(), processAnswer: scripted([{ argv, answer: ok(OMS_STDOUT) }]), mcpAnswer: library().answer })
   await $.session.start(START)
-  const key = 'task:T2 row:tdd criterion:builds-feature'
+  await $.tool.call({ tool: ASSIGN, ...assignCall() })
 
-  const maybe = await $.tool.call({ tool: TOOL, tasks: TASKS, roles: [], answers: [{ question: key, answer: 'maybe', reason: 'unsure' }] })
-  const silent = await $.tool.call({ tool: TOOL, tasks: TASKS, roles: [], answers: [{ question: key, answer: 'yes', reason: ' ' }] })
-  const unknown = await $.tool.call({ tool: TOOL, tasks: TASKS, roles: [], answers: [{ question: 'task:T2 row:tdd criterion:nope', answer: 'yes', reason: 'r' }] })
-  const ruled = await $.tool.call({ tool: TOOL, tasks: TASKS, roles: [], answers: [{ question: 'task:T2 row:code-rulebooks criterion:writes-code', answer: 'no', reason: 'skip them' }] })
-  const twice = await $.tool.call({ tool: TOOL, tasks: TASKS, roles: [], answers: [{ question: key, answer: 'yes', reason: 'r' }, { question: key, answer: 'no', reason: 'r' }] })
-  const noCode = await $.tool.call({ tool: TOOL, tasks: [{ id: 'T2', role: 'engineer' }], roles: [] })
-
-  expect(maybe.deny).toBe(`rex_assign: the answer to ${key} must be yes or no, got maybe; give each answer the question, yes or no, and a one-line reason`)
-  expect(silent.deny).toBe(`rex_assign: the answer to ${key} needs a reason, got  ; give each answer the question, yes or no, and a one-line reason`)
-  expect(unknown.deny).toBe('rex_assign: an answer names no question of these tasks, got task:T2 row:tdd criterion:nope; copy the task:<id> row:<row> criterion:<id> text of a question line')
-  expect(ruled.deny).toBe('rex_assign: an answer names no question of these tasks, got task:T2 row:code-rulebooks criterion:writes-code; copy the task:<id> row:<row> criterion:<id> text of a question line')
-  expect(twice.deny).toBe(`rex_assign: ${key} has two answers, got yes and no; give each question one answer`)
-  expect(noCode.deny).toBe('rex_assign: task T2 writes_code must be true or false, got none; give each task id, role and writes_code, and langs when they differ from the job')
-  expect(session.book().jobs[0]?.decisions).toEqual([])
-})
-
-test('an overlay of the repo changes one row for the job and is recorded with its version; a broken one is refused', async ($, on) => {
-  const table: unknown = JSON.parse(TABLE_TEXT)
-  const rows: unknown = jsonField(table, 'rows')
-  const tdd: unknown = Array.isArray(rows) ? rows.find((row: unknown) => jsonField(row, 'id') === 'tdd') : undefined
-  const overlay = JSON.stringify({ format: 1, rows: [{ ...(typeof tdd === 'object' && tdd !== null ? tdd : {}), skills: ['rex-house-tdd'] }] })
-  tableFiles(on, overlay)
-  files(on, {})
-  const session = world(on, { config: CONFIG_OFF, seed: seed(), processAnswer: scripted([{ argv: OMS.argv, answer: ok(OMS.stdout) }]) })
-  await $.session.start(START)
-
-  const results = await assignAll(args => $.tool.call({ tool: TOOL, ...args }), BUILDER_PICK)
-
-  expect(lineOf(results[results.length - 1], 'task.T2.skills')).toBe('rex-code-philosophy,rex-code-commenting,rex-code-ergonomics,rex-code-error-writing,rex-gap-ts,rex-house-tdd')
-  const house = session.book().jobs[0]?.decisions.find(decision => decision.value === 'rex-house-tdd')
-  expect(house?.overlayVersion?.slice(0, 7)).toBe('sha256:')
-})
-
-test('a broken overlay is refused with its problem and the file to fix', async ($, on) => {
-  tableFiles(on, '{"format": 1, "remove": ["no-such-row"]}')
-  files(on, {})
-  const session = world(on, { config: CONFIG_OFF, seed: seed() })
-  await $.session.start(START)
-
-  const refused = await $.tool.call({ tool: TOOL, tasks: TASKS, roles: [] })
-
-  expect(refused.deny).toBe(`rex_assign: the assignment table is broken, got overlay.remove names no row of the table, got "no-such-row"; fix ${ROOT}/.rex/assign.json`)
-  expect(session.book().jobs[0]?.decisions).toEqual([])
-})
-
-test('rex_job_plan takes the skills rex_assign recorded, with their sources, and rex_status gives each decision with its source and reason', async ($, on) => {
-  tableFiles(on)
-  const skillFiles = Object.fromEntries(
-    ['rex-code-philosophy', 'rex-code-commenting', 'rex-code-ergonomics', 'rex-code-error-writing', 'rex-gap-ts', 'rex-code-tdd', 'rex-code-spike'].map(skill => [`plugin:library/${skill}/SKILL.md`, `# ${skill}\n`]),
-  )
-  files(on, { ...skillFiles, 'plugin:library/rex-code-tdd/mocking.md': '# Mocking\n' })
-  const session = world(on, { config: CONFIG_OFF, seed: seed(), processAnswer: scripted([{ argv: OMS.argv, answer: ok(OMS.stdout) }, { argv: OMS.argv, answer: ok(OMS.stdout) }]) })
-  await $.session.start(START)
-  const pick: Pick = (row, criterion) => (row === 'tdd' && (criterion === 'builds-feature' || criterion === 'each-step')) || (row === 'spike' && criterion === 'unproven') || (row === 'boundary-tests' && criterion === 'file-system') ? 'yes' : 'no'
-  await assignAll(args => $.tool.call({ tool: TOOL, ...args }), pick)
-
-  const planned = await $.tool.call({ tool: 'mcp__super-rex__rex_job_plan', orchestrator: 'lead', breakdown: 'T2', tasks: [{ id: 'T2', role: 'engineer', skills: [], open_when: [] }], roles: ROLES })
-  const status = await $.tool.call({ tool: 'mcp__super-rex__rex_status' })
+  const planned = await $.tool.call({ tool: 'mcp__super-rex__rex_job_plan', ...(typeof plan === 'object' && plan !== null ? plan : {}) })
+  const status = await $.tool.call({ tool: STATUS })
 
   expect(lineOf(planned, 'manifest_files')).toBe('8')
   expect(session.book().jobs[0]?.plan?.tasks).toEqual([
     {
       id: 'T2',
       role: 'engineer',
-      skills: ['rex-code-philosophy', 'rex-code-commenting', 'rex-code-ergonomics', 'rex-code-error-writing', 'rex-gap-ts', 'rex-code-tdd'],
+      skills: ['rex-code-essentials', 'rex-code-tdd', 'rex-code-tdd/rust.md'],
       openWhen: [
-        { skill: 'rex-code-spike', file: null, when: 'rests on an approach, crate or outside service that is not proven' },
-        { skill: 'rex-code-tdd', file: 'mocking.md', when: 'writes a test that crosses the file system' },
+        { skill: 'rex-code-failure-policy', file: null, when: 'you handle a library answer that failed', origin: 'added' },
+        { skill: 'rex-code-ergonomics', file: null, when: 'you design a public API, names, types or signatures, and this page is not enough', origin: 'declared' },
+        { skill: 'rex-code-tdd', file: 'mocking.md', when: 'a test crosses to an outside API or database, depends on time or randomness, or crosses the file system', origin: 'declared' },
+        { skill: 'rex-pr-review', file: null, when: 'you review your own diff before the report', origin: 'added' },
+        { skill: 'rex-code-spike', file: null, when: 'you rest on an approach that is not proven', origin: 'added' },
       ],
     },
   ])
-  const lines = resultText(status).split('\n')
-  expect(lines).toContain('decision.T2.rex-gap-ts=rule: read first; gap-skill/language-not-rust: writes code in a language that is not rust')
-  expect(lines).toContain('decision.T2.rex-code-spike=decision-agent: open when rests on an approach, crate or outside service that is not proven; spike/unproven: spike unproven by the test; one case: spike each-step by the test')
-  expect(lines).toContain('decision.T2.tdd.fixes-bug=decision-agent: no; tdd fixes-bug by the test')
-  expect(lines).toContain('decision.engineer.grid_agent=decision-agent: super-rex:model-xhigh-effort-max; rated intelligence high, reliability high, consequence high, verification low')
+  const sources = linesOf(status)
+    .filter(line => line.startsWith('decision.T2.'))
+    .map(line => line.slice(line.indexOf('=') + 1, line.indexOf(':')))
+  expect([...new Set(sources)].sort()).toEqual(['declared', 'keyword', 'override', 'rule'])
 })
 
 /** The key of each `key=value` line of a result. */
 function keysOf(result: unknown): readonly string[] {
-  return resultText(result)
-    .split('\n')
+  return linesOf(result)
     .filter(line => line.includes('='))
     .map(line => line.slice(0, line.indexOf('=')))
 }
 
 test('rex_assign answers each key of the shared tools table', async ($, on) => {
-  tableFiles(on)
+  assignFiles(on)
   files(on, {})
-  world(on, { config: CONFIG_OFF, seed: seed(), processAnswer: scripted([{ argv: OMS.argv, answer: ok(OMS.stdout) }]) })
+  const argv = omsArgv({ prefs: { duration: null, budget: null, autonomy: null }, ratings: { intelligence: 'high', reliability: 'high', consequence: 'medium', verification: 'medium' } })
+  world(on, { config: CONFIG_OFF, seed: worldBook(), processAnswer: scripted([{ argv, answer: ok(OMS_STDOUT) }]) })
   await $.session.start(START)
 
-  const results = await assignAll(args => $.tool.call({ tool: TOOL, ...args }), BUILDER_PICK)
+  const result = await $.tool.call({ tool: ASSIGN, ...assignCall({}, [ROLE]) })
 
   const listed = jsonField(jsonField(jsonField(sharedJson('fixtures/shared/tables/tools.json'), 'tools'), 'rex_assign'), 'keys')
-  const seen = results.flatMap(keysOf)
+  const seen = keysOf(result)
   const matches = (key: string) => new RegExp(`^${key.split(/<[^>]+>/).map(part => part.replace(/[.*+?^${}()|[\]\\]/g, '\\$&')).join('.+')}$`)
   expect((Array.isArray(listed) ? listed.map(String) : []).filter(key => !seen.some(one => matches(key).test(one)))).toEqual([])
+  expect(seen.filter(one => !(Array.isArray(listed) ? listed.map(String) : []).some(key => matches(key).test(one)))).toEqual([])
 })
 
 const PANE = {
@@ -246,32 +273,48 @@ const PANE = {
   props: { title: 'SuperRex', isFocused: true, bodyColumns: 120, placement: 'dock', scroll: { offset: 0, bodyRows: 40 }, view: {}, id: 'rex', plugin: 'super-rex' },
 } as const
 
-test('the Decisions view shows each recorded assignment with its source and reason', async ($, on) => {
-  tableFiles(on)
+test('the Decisions view shows each recorded placement with its source and reason', async ($, on) => {
+  assignFiles(on)
   files(on, {})
-  world(on, { config: CONFIG_OFF, seed: seed(), processAnswer: scripted([{ argv: OMS.argv, answer: ok(OMS.stdout) }]) })
+  world(on, { config: CONFIG_OFF, seed: worldBook() })
   await $.session.start(START)
-  await assignAll(args => $.tool.call({ tool: TOOL, ...args }), BUILDER_PICK)
+  await $.tool.call({ tool: ASSIGN, ...assignCall() })
 
   const ui = await $.ui.mount({ ...PANE, surface: 'terminal' })
   await ui.press({ key: 'view-decisions' })
   const rows = (await ui.findAll({ type: 'Text' })).map(found => found.text)
   await ui.unmount()
 
-  expect(rows).toContain('0gaq820001 task:T2 skill=rex-gap-ts · rule: gap-skill/language-not-rust: writes code in a language that is not rust')
-  expect(rows).toContain('0gaq820001 task:T2 skill=rex-code-tdd · decision-agent: tdd/builds-feature: tdd builds-feature by the test; each step: tdd each-step by the test')
-  expect(rows).toContain('0gaq820001 task:T2 answer.tdd.fixes-bug=no · decision-agent: tdd fixes-bug by the test')
+  expect(rows).toContain('0gaq820001 task:T2 skill=rex-code-essentials · rule: rule: writes_code=true')
+  expect(rows).toContain('0gaq820001 task:T2 no.rex-code-tests-unit-testing=no · keyword: the task writes no unit test')
+  expect(rows).toContain(`0gaq820001 task:T2 language.rex-code-tdd/rust.md=rust · declared: declared by rex-code-tdd: language rust`)
 })
 
-test('a sibling file is recorded as a file of its skill, beside the skill when the task reads it first', () => {
-  const base = { source: 'decision-agent', reason: 'r', row: 'boundary-tests' } as const
-  const items = decisionItems([
-    { ...base, skill: 'rex-code-tdd', file: null, place: 'read-first', when: null },
-    { ...base, skill: 'rex-code-tdd', file: 'mocking.md', place: 'open-when', when: 'a test crosses the file system' },
-  ])
+test('the cap comes from REX_SKILL_CAP, else skill_cap of the repo, else 6, and a bad value of either is refused', async ($, on) => {
+  const env = assignFiles(on, { cap: 'three' })
+  files(on, {})
+  const config = '{ "version": 1, "storage": "off", "depth": 4, "jobs_from_sdk": true, "min_claude_code": "2.1.323", "skill_cap": 3 }'
+  const session = world(on, { config, seed: worldBook() })
+  await $.session.start(START)
 
-  expect(items.map(one => [one.item, one.value])).toEqual([
-    ['skill', 'rex-code-tdd'],
-    ['file.rex-code-tdd/mocking.md', 'a test crosses the file system'],
-  ])
+  const badSession = await $.tool.call({ tool: ASSIGN, ...assignCall() })
+  env.setCap(null)
+  const fromRepo = await $.tool.call({ tool: ASSIGN, ...assignCall({ choices: FOUR_IN_FULL }) })
+  const repoTaken = await $.tool.call({ tool: ASSIGN, ...assignCall() })
+
+  expect(badSession.deny).toBe('rex_assign: REX_SKILL_CAP must be a whole number from 1 to 99, got "three"; set it to 3, or unset it')
+  expect(fromRepo.deny).toBe(OVER_THE_CAP.replace('(REX_SKILL_CAP of this session)', `(skill_cap of ${ROOT}/.rex/config.json)`))
+  expect(linesOf(repoTaken).slice(0, 2)).toEqual(['cap=3', 'cap_from=repo'])
+  expect(session.book().jobs[0]?.decisions.length).toBe(9)
+})
+
+test('a skill_cap of the repo that is not a whole number from 1 to 99 is refused', async ($, on) => {
+  assignFiles(on, { cap: null })
+  files(on, {})
+  world(on, { config: '{ "version": 1, "storage": "off", "skill_cap": "x" }', seed: worldBook() })
+  await $.session.start(START)
+
+  const refused = await $.tool.call({ tool: ASSIGN, ...assignCall() })
+
+  expect(refused.deny).toBe(`rex_assign: skill_cap of ${ROOT}/.rex/config.json must be a whole number from 1 to 99, got "x"; set it to 3, or remove the key`)
 })

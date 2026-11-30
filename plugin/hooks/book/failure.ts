@@ -39,6 +39,10 @@ export type RexFailure =
   | { readonly kind: 'restatement-failed'; readonly reason: string }
   | { readonly kind: 'gate-check-failed'; readonly check: string; readonly job: string | null; readonly error: string }
   | { readonly kind: 'question-unanswered-headless'; readonly job: string; readonly question: string }
+  | { readonly kind: 'fingerprint-mismatch'; readonly tool: string; readonly skill: string; readonly file: string; readonly expected: string; readonly got: string }
+  | { readonly kind: 'library-broken'; readonly tool: string; readonly library: string; readonly skill: string; readonly file: string }
+  | { readonly kind: 'library-get-failed'; readonly tool: string; readonly library: string; readonly skill: string; readonly file: string; readonly reason: string }
+  | { readonly kind: 'cache-failed'; readonly tool: string; readonly skill: string; readonly file: string; readonly reason: string }
 
 export type RexFailureKind = RexFailure['kind']
 
@@ -82,6 +86,10 @@ export function failureClass(kind: RexFailureKind): FailureClass {
     case 'observer-failed':
     case 'restatement-failed':
     case 'gate-check-failed':
+    case 'fingerprint-mismatch':
+    case 'library-broken':
+    case 'library-get-failed':
+    case 'cache-failed':
       return 'reject'
     default:
       return assertNever(kind)

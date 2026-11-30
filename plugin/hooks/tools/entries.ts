@@ -44,7 +44,7 @@ export const RECALL_TOOL: ToolEntry = {
 export const JOB_PLAN_TOOL: ToolEntry = {
   name: 'rex_job_plan',
   description:
-    'Records the plan of your job once: tasks with their skills, roles with their ratings. Answers the grid agent of each role (super-rex:model-...) and the number of skill files in the manifest. A second call needs amend: true.',
+    'Records the plan of your job once: tasks with their skills, roles with their ratings. Takes the skills that rex_assign recorded for a task over the ones you give, with your overrides. Each task may have at most cap skills in full; a language file in skills (<skill>/<file>) does not count. Gets each skill file, checks its sha256 against the search card, and caches it, so each brief later needs no library. Answers the grid agent of each role (super-rex:model-...), cap, the number of skill files in the manifest, and how many were fetched, cached or read from a folder. A second call needs amend: true.',
   inputSchema: {
     type: 'object',
     properties: {
@@ -58,7 +58,7 @@ export const JOB_PLAN_TOOL: ToolEntry = {
           properties: {
             id: { type: 'string' },
             role: { type: 'string' },
-            skills: { type: 'array', items: { type: 'string' } },
+            skills: { type: 'array', items: { type: 'string' }, description: 'Each skill in full, and after a skill each language file of it as <skill>/<file>.' },
             open_when: { type: 'array', items: { type: 'object', properties: { skill: { type: 'string' }, file: { type: 'string' }, when: { type: 'string' } }, required: ['skill', 'when'] } },
           },
           required: ['id', 'role', 'skills', 'open_when'],
@@ -84,7 +84,7 @@ export const JOB_PLAN_TOOL: ToolEntry = {
 export const JOB_CLOSE_TOOL: ToolEntry = {
   name: 'rex_job_close',
   description:
-    'Records the outcome of your job and answers its close report: spend, runs, skills missed or extra, long final messages. Then removes each worktree and branch of the job whose work is safe, and answers a removed. or kept. line for each. A delivery marked merged needs a merge by rex_merge. Safe to repeat.',
+    'Records the outcome of your job and answers its close report: spend, runs, each open-when item of each task (declared by a skill or added, opened or not), skills missed or extra, long final messages. Then removes each worktree and branch of the job whose work is safe, and answers a removed. or kept. line for each. A delivery marked merged needs a merge by rex_merge. Safe to repeat.',
   inputSchema: {
     type: 'object',
     properties: {

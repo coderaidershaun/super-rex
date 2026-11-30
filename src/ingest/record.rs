@@ -126,8 +126,8 @@ impl Apply<'_> {
     pub(super) fn skill_open(&self, event: &Event, data: &SkillOpen) -> Result<(), IngestError> {
         self.tx
             .execute(
-                "INSERT INTO skill_open (session_id, agent_id, skill, file, hash, how, at)
-                 VALUES (?1, ?2, ?3, ?4, ?5, ?6, ?7)",
+                "INSERT INTO skill_open (session_id, agent_id, skill, file, hash, how, at, library, changed)
+                 VALUES (?1, ?2, ?3, ?4, ?5, ?6, ?7, ?8, ?9)",
                 params![
                     self.session,
                     data.agent_id,
@@ -135,7 +135,9 @@ impl Apply<'_> {
                     data.file,
                     data.hash,
                     data.how.as_str(),
-                    event.at
+                    event.at,
+                    data.library,
+                    data.changed
                 ],
             )
             .map_err(StoreError::from)?;

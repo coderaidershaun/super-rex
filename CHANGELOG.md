@@ -26,10 +26,17 @@ What changes for you:
 - **`rex doctor` checks the library server.** It prints a `library=` line with the name and version that the server answers to `head`, or `library=unreachable` and a `problem=library server: <cause>` line. `rex doctor --plugin <dir>` starts the server as the manifest of that plugin folder declares it, as Claude Code does, and also compares the manifest's version with the binary's in the `problem=version skew: …` line.
 - **Guides.** `docs/skill-library.md` shows how to make a folder of skills searchable, with SuperRex's library as the worked example. `docs/skill-library-wp0.md` records the tests that this work rests on: FTS5 in the bundled SQLite, a nested `metadata` map that Claude Code loads with no warning, and a call from the mod to a server that the plugin declares.
 
-### Unchanged
+### Changed
 
-- Inside a job, the mod still assigns skills with the assignment table, the questions to the decision agent, and the cap of six read-first skills.
-- `rex-code-essentials` is not yet assigned to any task.
+- **Inside a job, the mod assigns skills from search, checks them against one cap, and builds each brief from a cache.**
+  - `rex_assign` places a task's skills from the cards of its `rex_skill_search` and the decision agent's choices (`full`, `open-when` or `no`, each with a reason); a keyword candidate needs a yes or a no, and a skill that no search returned goes under `add`. One cap holds for each task in `rex_assign` and again in `rex_job_plan`: 6 by default, `skill_cap` in `.rex/config.json` for a repo, or `REX_SKILL_CAP` for a session, which wins. A task over the cap is refused, never cut.
+  - `rex_job_plan` gets each file in full and each open-when item once with the library's `get`, checks its SHA-256 against the card of the search, refuses a file that changed after the search, and writes it to `.rex/cache/skills/<sha256>` of the main checkout, which ignores itself with its own `.gitignore`. It answers `cap=`, `fetched=`, `cached=` and `from_folder=`. A task's `skills` can name a language file of a chosen skill as `<skill>/<file>`, which does not count for the cap.
+  - Each brief after the plan is built from the cache with no library call. A lost cache file is built again from its source; when its source gives other text or does not answer, the spawn is refused.
+  - `rex_skill` takes `library`, reads a planned file from the cache, gets any other one on demand, answers `library=` for a library's file and `changed=yes` for a file whose hash differs from its card, and also reads the repo's `.claude/skills`. A skill of `.rex/skills` still comes before a library skill of the same name.
+  - `rex_job_close` answers one `open_when.<task>.<item>=` line for each open-when item: `declared` by a chosen skill or `added`, and `opened` or `not_opened`. It no longer reports the tier text of a brief, or an open-when item an agent opened, as `extra.`.
+  - The store moves to record version 2 inside store version 2: `rex migrate` moves it, and `rex ingest` moves it on its own. A decision names its search candidate, a manifest row its library, an open whether its file changed, and a new table keeps each file a plan gives each task. An open recorded as `read` is refused.
+  - The assignment table keeps one row, `gap-skill`. With the row `code-rulebooks` gone, a code task gets the digest `rex-code-essentials` in full and the four rulebooks as its open-when items, before gate B has measured the switch; a choice can still put a rulebook in full. The row `pr-review` is dropped, so a task or role that reviews work it did not write gets `rex-pr-review` only when the decision agent adds it. `.rex/assign.json` must be of format 2 (`add` with `for`, `remove`, each with a reason); a file of format 1 is refused.
+  - Until the next step rewrites them, the stage text of the builder skill still describes the old table and its questions, while the tools take the new arguments. This is accepted because no release comes between the two steps.
 
 ### Known limits
 

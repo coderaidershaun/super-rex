@@ -1,0 +1,637 @@
+{
+  "version": 1,
+  "session": "00000000-0000-4000-8000-000000000001",
+  "stream": "aaaaaaaaaaaaaaaa",
+  "secret": "1111111111111111111111111111111111111111111111111111111111111111",
+  "events": [
+    {
+      "seq": 8,
+      "at": "2026-11-13T20:01:08.000Z",
+      "kind": "search.record",
+      "agent": "a7f3c2e1",
+      "job": "0gaq820001",
+      "data": {
+        "agent_id": "a7f3c2e1",
+        "call": "c2",
+        "limit": 10,
+        "cursor": null,
+        "libraries": [
+          {
+            "library": "super-rex",
+            "server": "plugin:super-rex:library",
+            "answered": true,
+            "reason": null,
+            "index_version": "sha256:9f2c000000000000000000000000000000000000000000000000000000000000"
+          }
+        ],
+        "requests": [
+          {
+            "id": "T2",
+            "form": {
+              "id": "T2",
+              "facts": {
+                "writes_code": true,
+                "languages": [
+                  "rust"
+                ],
+                "repo_has": [
+                  "Cargo.toml"
+                ],
+                "repo_dependencies": [
+                  "serde"
+                ]
+              },
+              "activity": "build",
+              "touches": [
+                "outside-input"
+              ],
+              "needs": [
+                "unit test of the parser"
+              ]
+            },
+            "agent_facts": {
+              "repo_has": null,
+              "repo_dependencies": null
+            },
+            "evidence": [
+              {
+                "term": "build",
+                "quote": "Add a flag to the parser."
+              }
+            ],
+            "candidates": [
+              {
+                "skill": "rex-code-essentials",
+                "library": "super-rex",
+                "tier": "A",
+                "slot": "rule",
+                "sha256": "3f38987cb8f96c76cefa6a8b70fe667ce5f2b47753406ea6f0da0d8c116bcc7b",
+                "rank": 0
+              },
+              {
+                "skill": "rex-code-tdd",
+                "library": "super-rex",
+                "tier": "B",
+                "slot": "method",
+                "sha256": "f7e424ec7fb6519e10855d98195e8f4a44e43e417504610e2137872833af5854",
+                "rank": 1
+              },
+              {
+                "skill": "rex-code-failure-policy",
+                "library": "super-rex",
+                "tier": "B",
+                "slot": "rule",
+                "sha256": "31d1a4c0f8e5d886c412f843e444ea22299af7b3f66208602f3f7293071e8706",
+                "rank": 2
+              },
+              {
+                "skill": "rex-code-tests-unit-testing",
+                "library": "super-rex",
+                "tier": "C",
+                "slot": "keyword",
+                "sha256": "d983b4c81b26f06e5a98ab71d0a7f2193267d572ffd498ea907c5d0ac5f63ced",
+                "rank": 3
+              }
+            ],
+            "dropped": [],
+            "more": 0
+          }
+        ]
+      }
+    },
+    {
+      "seq": 9,
+      "at": "2026-11-13T20:01:09.000Z",
+      "kind": "decision",
+      "agent": "main",
+      "job": "0gaq820001",
+      "data": {
+        "assignment_id": "sha256:32680fe855e18b72711b39f52d514311813a8bba334ab28b9da9f3a2035db8d6",
+        "subject": "task:T2",
+        "item": "skill",
+        "value": "rex-code-essentials",
+        "source": "rule",
+        "reason": "rule: writes_code=true",
+        "table_version": null,
+        "overlay_version": null,
+        "candidate": {
+          "call": "c2",
+          "request": "T2",
+          "rank": 0
+        },
+        "declared_by": null
+      }
+    },
+    {
+      "seq": 10,
+      "at": "2026-11-13T20:01:10.000Z",
+      "kind": "decision",
+      "agent": "main",
+      "job": "0gaq820001",
+      "data": {
+        "assignment_id": "sha256:17b2fd90be030e333796d15944754a717d7d4d102abd5cb27b968f6de57b3ea4",
+        "subject": "task:T2",
+        "item": "skill",
+        "value": "rex-code-tdd",
+        "source": "declared",
+        "reason": "declared: activity build",
+        "table_version": null,
+        "overlay_version": null,
+        "candidate": {
+          "call": "c2",
+          "request": "T2",
+          "rank": 1
+        },
+        "declared_by": null
+      }
+    },
+    {
+      "seq": 11,
+      "at": "2026-11-13T20:01:11.000Z",
+      "kind": "decision",
+      "agent": "main",
+      "job": "0gaq820001",
+      "data": {
+        "assignment_id": "sha256:8cbd008ce2347948ba019599aa33bc07075c033c17cf5dd3d6f86764b9ed8959",
+        "subject": "task:T2",
+        "item": "open_when.rex-code-failure-policy",
+        "value": "you handle a library answer that failed",
+        "source": "declared",
+        "reason": "only the fetch step reads outside input",
+        "table_version": null,
+        "overlay_version": null,
+        "candidate": {
+          "call": "c2",
+          "request": "T2",
+          "rank": 2
+        },
+        "declared_by": null
+      }
+    },
+    {
+      "seq": 12,
+      "at": "2026-11-13T20:01:12.000Z",
+      "kind": "decision",
+      "agent": "main",
+      "job": "0gaq820001",
+      "data": {
+        "assignment_id": "sha256:7a9922a3c46b8c67ed620bd98ed6a2259ec34f60d050bf3e279fdf985d05df91",
+        "subject": "task:T2",
+        "item": "no.rex-code-tests-unit-testing",
+        "value": "no",
+        "source": "keyword",
+        "reason": "the task writes no unit test",
+        "table_version": null,
+        "overlay_version": null,
+        "candidate": {
+          "call": "c2",
+          "request": "T2",
+          "rank": 3
+        },
+        "declared_by": null
+      }
+    },
+    {
+      "seq": 13,
+      "at": "2026-11-13T20:01:13.000Z",
+      "kind": "decision",
+      "agent": "main",
+      "job": "0gaq820001",
+      "data": {
+        "assignment_id": "sha256:ab4e7fd6158a71e599a6c1d99752cec89de859d867f3460f7094509d2537a4ae",
+        "subject": "task:T2",
+        "item": "open_when.rex-code-ergonomics",
+        "value": "you design a public API, names, types or signatures, and this page is not enough",
+        "source": "rule",
+        "reason": "declared by rex-code-essentials",
+        "table_version": null,
+        "overlay_version": null,
+        "candidate": null,
+        "declared_by": "rex-code-essentials"
+      }
+    },
+    {
+      "seq": 14,
+      "at": "2026-11-13T20:01:14.000Z",
+      "kind": "decision",
+      "agent": "main",
+      "job": "0gaq820001",
+      "data": {
+        "assignment_id": "sha256:82d29591293d856d2ea911eee21d5a0c5af2a2f7ae6e2fa75db25d290c43b008",
+        "subject": "task:T2",
+        "item": "language.rex-code-tdd/rust.md",
+        "value": "rust",
+        "source": "declared",
+        "reason": "declared by rex-code-tdd: language rust",
+        "table_version": null,
+        "overlay_version": null,
+        "candidate": null,
+        "declared_by": "rex-code-tdd"
+      }
+    },
+    {
+      "seq": 15,
+      "at": "2026-11-13T20:01:15.000Z",
+      "kind": "decision",
+      "agent": "main",
+      "job": "0gaq820001",
+      "data": {
+        "assignment_id": "sha256:bbb0239189a8480b144ea6b62e7c388bb87f30486727097b6b3248b6bfefd634",
+        "subject": "task:T2",
+        "item": "file.rex-code-tdd/mocking.md",
+        "value": "a test crosses to an outside API or database, depends on time or randomness, or crosses the file system",
+        "source": "declared",
+        "reason": "declared by rex-code-tdd",
+        "table_version": null,
+        "overlay_version": null,
+        "candidate": null,
+        "declared_by": "rex-code-tdd"
+      }
+    },
+    {
+      "seq": 16,
+      "at": "2026-11-13T20:01:16.000Z",
+      "kind": "decision",
+      "agent": "main",
+      "job": "0gaq820001",
+      "data": {
+        "assignment_id": "sha256:47dec2c84bad230843d74eaa6209c21155017079c84ea25c99be9e20d065e321",
+        "subject": "task:T2",
+        "item": "open_when.rex-pr-review",
+        "value": "you review your own diff before the report",
+        "source": "override",
+        "reason": "a listed skill that no search returns",
+        "table_version": null,
+        "overlay_version": null,
+        "candidate": null,
+        "declared_by": null
+      }
+    },
+    {
+      "seq": 17,
+      "at": "2026-11-13T20:01:17.000Z",
+      "kind": "decision",
+      "agent": "main",
+      "job": "0gaq820001",
+      "data": {
+        "assignment_id": "sha256:d19fb8d8ede8f31941b3d7bff63ccb9933761957a39473b78da0d8e677902098",
+        "subject": "task:T2",
+        "item": "open_when.rex-code-spike",
+        "value": "you rest on an approach that is not proven",
+        "source": "override",
+        "reason": "overlay: this repo spikes every unproven crate",
+        "table_version": null,
+        "overlay_version": "sha256:e5ab6831ecae712d3f75748651c8c1ac3209db0f61e8d7242961d1199df57620",
+        "candidate": null,
+        "declared_by": null
+      }
+    },
+    {
+      "seq": 18,
+      "at": "2026-11-13T20:01:18.000Z",
+      "kind": "job.plan",
+      "agent": "main",
+      "job": "0gaq820001",
+      "data": {
+        "orchestrator": "contract-first-units",
+        "breakdown": "| T2 | engineer |",
+        "tasks": [
+          {
+            "id": "T2",
+            "role": "engineer",
+            "skills": [
+              "rex-code-essentials",
+              "rex-code-tdd",
+              "rex-code-tdd/rust.md"
+            ],
+            "open_when": [
+              {
+                "skill": "rex-code-failure-policy",
+                "file": null,
+                "when": "you handle a library answer that failed",
+                "origin": "added"
+              },
+              {
+                "skill": "rex-code-ergonomics",
+                "file": null,
+                "when": "you design a public API, names, types or signatures, and this page is not enough",
+                "origin": "declared"
+              },
+              {
+                "skill": "rex-code-tdd",
+                "file": "mocking.md",
+                "when": "a test crosses to an outside API or database, depends on time or randomness, or crosses the file system",
+                "origin": "declared"
+              },
+              {
+                "skill": "rex-pr-review",
+                "file": null,
+                "when": "you review your own diff before the report",
+                "origin": "added"
+              },
+              {
+                "skill": "rex-code-spike",
+                "file": null,
+                "when": "you rest on an approach that is not proven",
+                "origin": "added"
+              }
+            ]
+          }
+        ],
+        "roles": [
+          {
+            "role": "engineer",
+            "intelligence": "high",
+            "reliability": "high",
+            "consequence": "medium",
+            "verification": "medium",
+            "grid_agent": "model-high-effort-high",
+            "conflict": null,
+            "oms_version": 2
+          }
+        ],
+        "manifest": [
+          {
+            "skill": "rex-code-essentials",
+            "file": "SKILL.md",
+            "hash": "sha256:3f38987cb8f96c76cefa6a8b70fe667ce5f2b47753406ea6f0da0d8c116bcc7b",
+            "source": "plugin",
+            "library": "super-rex"
+          },
+          {
+            "skill": "rex-code-tdd",
+            "file": "SKILL.md",
+            "hash": "sha256:f7e424ec7fb6519e10855d98195e8f4a44e43e417504610e2137872833af5854",
+            "source": "plugin",
+            "library": "super-rex"
+          },
+          {
+            "skill": "rex-code-tdd",
+            "file": "rust.md",
+            "hash": "sha256:3b9593cf8c114c136db7f70231a08341bc7daa6dde69ccd3e147e60d8613a12e",
+            "source": "plugin",
+            "library": "super-rex"
+          },
+          {
+            "skill": "rex-code-failure-policy",
+            "file": "SKILL.md",
+            "hash": "sha256:31d1a4c0f8e5d886c412f843e444ea22299af7b3f66208602f3f7293071e8706",
+            "source": "plugin",
+            "library": "super-rex"
+          },
+          {
+            "skill": "rex-code-ergonomics",
+            "file": "SKILL.md",
+            "hash": "sha256:254716fdf6aa06529cdcfa2f29673721a65e79667e55540b18fcdd30f64709fd",
+            "source": "plugin",
+            "library": "super-rex"
+          },
+          {
+            "skill": "rex-code-tdd",
+            "file": "mocking.md",
+            "hash": "sha256:205f3ddbc6fdeff63596897bc837eb26b71583746766999a1b79833f725d37e8",
+            "source": "plugin",
+            "library": "super-rex"
+          },
+          {
+            "skill": "rex-pr-review",
+            "file": "SKILL.md",
+            "hash": "sha256:8fcd2295e6c1485d96698dbcfb05727ff0827a0308b2f5accbc7a559f2dedc5d",
+            "source": "plugin",
+            "library": null
+          },
+          {
+            "skill": "rex-code-spike",
+            "file": "SKILL.md",
+            "hash": "sha256:7b8b4782fc4c8b1cebc63b1b993008ec89e4a5f44ad0e0fe25c04288c9e46df6",
+            "source": "plugin",
+            "library": "super-rex"
+          }
+        ]
+      }
+    },
+    {
+      "seq": 19,
+      "at": "2026-11-13T20:01:19.000Z",
+      "kind": "decision",
+      "agent": "main",
+      "job": "0gaq820001",
+      "data": {
+        "assignment_id": "sha256:604a7d4efd943a5f57c9fda641a210549236b584ed3ef3af08dd373fa94a8b41",
+        "subject": "task:T2",
+        "item": "open_when.house-style",
+        "value": "you name a public type",
+        "source": "override",
+        "reason": "the repo's own naming rules",
+        "table_version": null,
+        "overlay_version": null,
+        "candidate": null,
+        "declared_by": null
+      }
+    },
+    {
+      "seq": 20,
+      "at": "2026-11-13T20:01:20.000Z",
+      "kind": "job.amend",
+      "agent": "main",
+      "job": "0gaq820001",
+      "data": {
+        "tasks": [
+          {
+            "id": "T2",
+            "role": "engineer",
+            "skills": [
+              "rex-code-essentials",
+              "rex-code-tdd",
+              "rex-code-tdd/rust.md"
+            ],
+            "open_when": [
+              {
+                "skill": "rex-code-failure-policy",
+                "file": null,
+                "when": "you handle a library answer that failed",
+                "origin": "added"
+              },
+              {
+                "skill": "rex-code-ergonomics",
+                "file": null,
+                "when": "you design a public API, names, types or signatures, and this page is not enough",
+                "origin": "declared"
+              },
+              {
+                "skill": "rex-code-tdd",
+                "file": "mocking.md",
+                "when": "a test crosses to an outside API or database, depends on time or randomness, or crosses the file system",
+                "origin": "declared"
+              },
+              {
+                "skill": "rex-pr-review",
+                "file": null,
+                "when": "you review your own diff before the report",
+                "origin": "added"
+              },
+              {
+                "skill": "rex-code-spike",
+                "file": null,
+                "when": "you rest on an approach that is not proven",
+                "origin": "added"
+              },
+              {
+                "skill": "house-style",
+                "file": null,
+                "when": "you name a public type",
+                "origin": "added"
+              }
+            ]
+          }
+        ],
+        "roles": [],
+        "manifest": [
+          {
+            "skill": "rex-code-essentials",
+            "file": "SKILL.md",
+            "hash": "sha256:3f38987cb8f96c76cefa6a8b70fe667ce5f2b47753406ea6f0da0d8c116bcc7b",
+            "source": "plugin",
+            "library": "super-rex"
+          },
+          {
+            "skill": "rex-code-tdd",
+            "file": "SKILL.md",
+            "hash": "sha256:f7e424ec7fb6519e10855d98195e8f4a44e43e417504610e2137872833af5854",
+            "source": "plugin",
+            "library": "super-rex"
+          },
+          {
+            "skill": "rex-code-tdd",
+            "file": "rust.md",
+            "hash": "sha256:3b9593cf8c114c136db7f70231a08341bc7daa6dde69ccd3e147e60d8613a12e",
+            "source": "plugin",
+            "library": "super-rex"
+          },
+          {
+            "skill": "rex-code-failure-policy",
+            "file": "SKILL.md",
+            "hash": "sha256:31d1a4c0f8e5d886c412f843e444ea22299af7b3f66208602f3f7293071e8706",
+            "source": "plugin",
+            "library": "super-rex"
+          },
+          {
+            "skill": "rex-code-ergonomics",
+            "file": "SKILL.md",
+            "hash": "sha256:254716fdf6aa06529cdcfa2f29673721a65e79667e55540b18fcdd30f64709fd",
+            "source": "plugin",
+            "library": "super-rex"
+          },
+          {
+            "skill": "rex-code-tdd",
+            "file": "mocking.md",
+            "hash": "sha256:205f3ddbc6fdeff63596897bc837eb26b71583746766999a1b79833f725d37e8",
+            "source": "plugin",
+            "library": "super-rex"
+          },
+          {
+            "skill": "rex-pr-review",
+            "file": "SKILL.md",
+            "hash": "sha256:8fcd2295e6c1485d96698dbcfb05727ff0827a0308b2f5accbc7a559f2dedc5d",
+            "source": "plugin",
+            "library": null
+          },
+          {
+            "skill": "rex-code-spike",
+            "file": "SKILL.md",
+            "hash": "sha256:7b8b4782fc4c8b1cebc63b1b993008ec89e4a5f44ad0e0fe25c04288c9e46df6",
+            "source": "plugin",
+            "library": "super-rex"
+          },
+          {
+            "skill": "house-style",
+            "file": "SKILL.md",
+            "hash": "sha256:d4cb0df3696b04fa5e7ed02d2f48c7b4e97711ab0a808c9197a2e4ae4d539c54",
+            "source": "project",
+            "library": null
+          }
+        ]
+      }
+    },
+    {
+      "seq": 21,
+      "at": "2026-11-13T20:01:21.000Z",
+      "kind": "skill.open",
+      "agent": "a1",
+      "job": "0gaq820001",
+      "data": {
+        "agent_id": "a1",
+        "skill": "rex-code-essentials",
+        "file": "SKILL.md",
+        "hash": "sha256:3f38987cb8f96c76cefa6a8b70fe667ce5f2b47753406ea6f0da0d8c116bcc7b",
+        "how": "attached",
+        "library": "super-rex",
+        "changed": false
+      }
+    },
+    {
+      "seq": 22,
+      "at": "2026-11-13T20:01:22.000Z",
+      "kind": "skill.open",
+      "agent": "a1",
+      "job": "0gaq820001",
+      "data": {
+        "agent_id": "a1",
+        "skill": "rex-code-tdd",
+        "file": "SKILL.md",
+        "hash": "sha256:f7e424ec7fb6519e10855d98195e8f4a44e43e417504610e2137872833af5854",
+        "how": "attached",
+        "library": "super-rex",
+        "changed": false
+      }
+    },
+    {
+      "seq": 23,
+      "at": "2026-11-13T20:01:23.000Z",
+      "kind": "skill.open",
+      "agent": "a1",
+      "job": "0gaq820001",
+      "data": {
+        "agent_id": "a1",
+        "skill": "rex-code-tdd",
+        "file": "rust.md",
+        "hash": "sha256:3b9593cf8c114c136db7f70231a08341bc7daa6dde69ccd3e147e60d8613a12e",
+        "how": "attached",
+        "library": "super-rex",
+        "changed": false
+      }
+    },
+    {
+      "seq": 24,
+      "at": "2026-11-13T20:01:24.000Z",
+      "kind": "skill.open",
+      "agent": "a1",
+      "job": "0gaq820001",
+      "data": {
+        "agent_id": "a1",
+        "skill": "rex-code-tdd",
+        "file": "mocking.md",
+        "hash": "sha256:205f3ddbc6fdeff63596897bc837eb26b71583746766999a1b79833f725d37e8",
+        "how": "rex_skill",
+        "library": "super-rex",
+        "changed": false
+      }
+    },
+    {
+      "seq": 25,
+      "at": "2026-11-13T20:01:25.000Z",
+      "kind": "skill.open",
+      "agent": "a1",
+      "job": "0gaq820001",
+      "data": {
+        "agent_id": "a1",
+        "skill": "rex-code-tests-unit-testing",
+        "file": "SKILL.md",
+        "hash": "sha256:9de8d6931f3b57ad2508cb03d951c7f693219eb7a9ff13d1014a6173c02323fd",
+        "how": "rex_skill",
+        "library": "super-rex",
+        "changed": true
+      }
+    }
+  ]
+}

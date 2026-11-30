@@ -1,5 +1,5 @@
-//! `rex migrate`: moves the repo's store to the version this rex reads and adds the
-//! record tables it lacks, once, and refuses a store of a version it does not know.
+//! `rex migrate`: moves the repo's store to the version and the record this rex
+//! writes, once, and refuses a store of a version or a record it does not know.
 
 use std::path::Path;
 
@@ -10,7 +10,7 @@ use crate::store::{Migrated, RecordMigrated, Store, StoreError, StorePaths};
 /// Move the store to the current version. Safe to run twice.
 #[derive(clap::Args)]
 #[command(
-    after_help = "Prints `store=v2 migrated=yes jobs=<n>` after a migration, or `store=v2 migrated=no` when there was nothing to do. A version 1 store moves to version 2; a version 2 store without the record of skill libraries and searches gets its tables, and keeps version 2. A store of any other version is refused with exit 2, and nothing is written."
+    after_help = "Prints `store=v2 migrated=yes jobs=<n>` after a migration, or `store=v2 migrated=no` when there was nothing to do. A version 1 store moves to version 2; a version 2 store at an older record of skill libraries, searches and choices moves to the newest record, and keeps version 2. A store of any other version, of a record this rex does not know, or with a row that names a row that is not there is refused with exit 2, and nothing is written."
 )]
 pub struct MigrateOptions {}
 
@@ -47,9 +47,11 @@ impl CommandError for MigrateError {
 
 /// # Errors
 /// - [`StoreError::NotFound`] if the repo has no store.
-/// - [`StoreError::UnknownVersion`] or [`StoreError::BrokenReferences`] for a
-///   store this rex will not migrate, with nothing written.
-/// - [`StoreError::Sqlite`] if the migration fails; it is rolled back.
+/// - [`StoreError::UnknownVersion`], [`StoreError::UnknownRecordVersion`] or
+///   [`StoreError::BrokenReferences`] for a store this rex will not migrate,
+///   with nothing written.
+/// - [`StoreError::RecordStep`] or [`StoreError::Sqlite`] if the migration
+///   fails; it is rolled back.
 pub fn run(cwd: &Path, _options: MigrateOptions) -> Result<(), MigrateError> {
     let paths = StorePaths::discover(cwd)?;
     let migrated = match Store::migrate(&paths)? {

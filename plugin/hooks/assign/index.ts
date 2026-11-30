@@ -1,4 +1,4 @@
-// Applies the assignment table to a plan's tasks and roles, and asks the decision agent only what needs judgement.
+// Registers rex_assign, which places the skills of a plan's tasks from the rule rows and the job's search candidates, and its section of rex_status.
 import type { EngineInterface, On, ToolCallResult } from 'claude-code'
 
 import { fail } from '../book/index'

@@ -1,7 +1,7 @@
 // rex_recall and rex_job_close: the store's lessons for the builder's job, and the close of that job with its report and the clean-up of its worktrees and branches.
 import type { EngineInterface, ToolCallResult } from 'claude-code'
 
-import type { RexBook, RexDelivery, RexJob } from '../../types'
+import type { RexBook, RexDelivery, RexJob, RexRun } from '../../types'
 import { closeJob, fail, isOpen, readBook } from '../book/index'
 import type { JobClose } from '../book/index'
 import type { ToolEntry } from '../parts'
@@ -88,17 +88,47 @@ function withMerges(tool: string, job: RexJob, close: JobClose): JobClose | Refu
   return { ...close, deliveries }
 }
 
-/** The close report: what the job spent and ran, and where its runs left the plan's skills. */
+/** A skill name from a `skills` entry or an opened `<skill>/<file>`: a language file counts with its skill. */
+function skillOf(entry: string): string {
+  return entry.split('/')[0] ?? entry
+}
+
+/**
+ * One line per open-when item of each task: whether a skill's card declared it
+ * or the decision agent added it, and whether a run of that task (else, with
+ * none, a run of the task's role) opened it with rex_skill.
+ */
+function openWhenLines(job: RexJob, runs: readonly RexRun[]): readonly string[] {
+  return (job.plan?.tasks ?? []).flatMap(task => {
+    const own = runs.filter(run => run.task === task.id)
+    const readers = own.length > 0 ? own : runs.filter(run => run.role === task.role)
+    const opened = new Set(readers.flatMap(run => run.rexSkillOpens ?? []))
+    return task.openWhen.map(open => {
+      const name = open.file === null ? open.skill : `${open.skill}/${open.file}`
+      return `open_when.${task.id}.${name}=${open.origin ?? 'added'},${opened.has(`${open.skill}/${open.file ?? 'SKILL.md'}`) ? 'opened' : 'not_opened'}`
+    })
+  })
+}
+
+/**
+ * The close report: what the job spent and ran, each open-when item, and for
+ * each role the skills in full that no run had attached (`missed.`) and the
+ * skills a run opened itself that none of its tasks gave it (`extra.`). The
+ * files a brief attached, its tier text among them, are never extra.
+ */
 export function closeLines(book: RexBook, job: RexJob): readonly string[] {
   const runs = book.runs.filter(run => run.job === job.id)
-  const rows = [`job=${job.id}`, `status=${job.status}`, `spent_usd=${usd(job.spentNano)}`, `runs=${String(runs.length)}`]
+  const rows = [`job=${job.id}`, `status=${job.status}`, `spent_usd=${usd(job.spentNano)}`, `runs=${String(runs.length)}`, ...openWhenLines(job, runs)]
   for (const role of job.plan?.roles ?? []) {
-    const planned = new Set((job.plan?.tasks ?? []).filter(task => task.role === role.role).flatMap(task => task.skills))
+    const tasks = (job.plan?.tasks ?? []).filter(task => task.role === role.role)
+    const planned = new Set(tasks.flatMap(task => task.skills.map(skillOf)))
+    const given = new Set([...planned, ...tasks.flatMap(task => task.openWhen.map(open => open.skill))])
     const roleRuns = runs.filter(run => run.role === role.role)
-    const seen = new Set(roleRuns.flatMap(run => [...run.skillsAttached, ...run.skillsOpened.map(open => open.split('/')[0] ?? open)]))
+    const attached = new Set(roleRuns.flatMap(run => run.skillsAttached))
+    const opened = new Set(roleRuns.flatMap(run => (run.rexSkillOpens ?? []).map(skillOf)))
     if (roleRuns.length > 0) {
-      rows.push(...[...planned].filter(skill => !seen.has(skill)).map(skill => `missed.${role.role}=${skill}`))
-      rows.push(...[...seen].filter(skill => !planned.has(skill)).map(skill => `extra.${role.role}=${skill}`))
+      rows.push(...[...planned].filter(skill => !attached.has(skill)).map(skill => `missed.${role.role}=${skill}`))
+      rows.push(...[...opened].filter(skill => !given.has(skill)).map(skill => `extra.${role.role}=${skill}`))
     }
   }
   rows.push(...runs.filter(run => (run.answerChars ?? 0) > LONG_ANSWER).map(run => `long.${run.agentId}=${String(run.answerChars ?? 0)}`))

@@ -118,10 +118,13 @@ test('a cursor the mod cannot read is refused with bad_cursor, and a library own
   await $.session.start(START)
 
   const unread = await $.tool.call({ tool: SEARCH, agentId: 'd1', requests: [MATCHING_REQUEST], cursor: 'nonsense' })
-  const own = btoa(JSON.stringify({ v: 1, requests: { T1: { libraries: { 'super-rex': 'nonsense' }, skip: { 'super-rex': 0 } } } }))
+  const older = btoa(JSON.stringify({ v: 1, requests: { T1: { libraries: { 'super-rex': 'nonsense' }, skip: { 'super-rex': 0 } } } }))
+  const ofOlderMod = await $.tool.call({ tool: SEARCH, agentId: 'd1', requests: [MATCHING_REQUEST], cursor: older })
+  const own = btoa(JSON.stringify({ v: 2, requests: { T1: { libraries: { 'super-rex': 'nonsense' }, skip: { 'super-rex': 0 }, seen: [] } } }))
   const passed = await $.tool.call({ tool: SEARCH, agentId: 'd1', requests: [MATCHING_REQUEST], cursor: own })
 
   expect(unread.deny).toBe('rex_skill_search: bad_cursor: the cursor cannot be read, got nonsense; search again without it')
+  expect(ofOlderMod.deny).toBe(`rex_skill_search: bad_cursor: the cursor cannot be read, got ${older.slice(0, 80)}; search again without it`)
   expect(passed.deny).toBe(
     'rex_skill_search: library super-rex answered bad_cursor: the cursor cannot be read: it is not four parts joined by `.`; search again without it; IF the code is bad_cursor or stale_cursor, THEN search again without the cursor, ELSE correct the request form',
   )

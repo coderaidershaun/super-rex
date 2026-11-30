@@ -46,6 +46,22 @@ pub enum StoreError {
     )]
     BrokenReferences { db: PathBuf, count: i64 },
 
+    /// `found` is the `record_version` value of the store's `meta` table.
+    #[error(
+        "{} has record version {found}, but this rex knows record versions 1 and 2, so nothing was changed; install a newer rex",
+        db.display()
+    )]
+    UnknownRecordVersion { db: PathBuf, found: String },
+
+    /// `to` is the record version the step moves the store to, and `reason`
+    /// is SQLite's own text. It is part of the line, not a source, because
+    /// the line must end with what the reader does next.
+    #[error(
+        "the step to record version {to} failed on {}: {reason}, so nothing was changed; run rex migrate, which counts the rows that name a row that is not there; if it prints this line too, report it with the reason",
+        db.display()
+    )]
+    RecordStep { db: PathBuf, to: u8, reason: String },
+
     #[error(
         "{} has schema version {found}, but this rex supports version {supported}; install a newer rex",
         db.display()
@@ -142,6 +158,8 @@ impl CommandError for StoreError {
             StoreError::VersionOne { .. }
             | StoreError::UnknownVersion { .. }
             | StoreError::BrokenReferences { .. }
+            | StoreError::UnknownRecordVersion { .. }
+            | StoreError::RecordStep { .. }
             | StoreError::NewerSchema { .. } => FailureClass::Halt,
             StoreError::Sqlite { .. } | StoreError::Io { .. } => FailureClass::Retry,
             StoreError::NotInGitRepo { .. }
@@ -156,13 +174,15 @@ impl CommandError for StoreError {
         }
     }
 
-    /// A store that must be migrated, or that no rex knows, stops the command
-    /// before it reads anything, with exit 2.
+    /// A store that must be migrated, that no rex knows, or that a migration
+    /// could not move stops the command with exit 2.
     fn exit_code(&self) -> u8 {
         match self {
             StoreError::VersionOne { .. }
             | StoreError::UnknownVersion { .. }
-            | StoreError::BrokenReferences { .. } => 2,
+            | StoreError::BrokenReferences { .. }
+            | StoreError::UnknownRecordVersion { .. }
+            | StoreError::RecordStep { .. } => 2,
             _ => 1,
         }
     }

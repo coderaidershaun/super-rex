@@ -1,131 +1,28 @@
-// rex_assign: reads the table in force for the caller's job, asks the decision agent what needs judgement, and records every answer and every skill it places with its source and reason.
-// Every argument is checked before the book changes, and a question answered once keeps that answer: its assignment id gives the stored one back.
+// rex_assign: places the skills of each task from the rule rows, the candidates that rex_skill_search recorded for the job, the decision agent's choices and adds, and the repo's overlay, checks the cap, and records every placement with its source and reason.
+// Every check runs for every task before the book changes, so a refused call records nothing, and a placement recorded once stays as it was.
 import type { EngineInterface, ToolCallResult } from 'claude-code'
 
-import type { RexDecision, RexJob, RexRating, RexRatings } from '../../types'
+import type { RexDecision, RexJob, RexRatings } from '../../types'
 import { fail, readBook, recordDecision } from '../book/index'
 import type { Caller, ToolEntry } from '../parts'
 import { hashText } from '../skills/index'
 import { answer, callerOf, deny, jobArgRefusal, runOms } from '../tools/index'
-import { assignTasks } from './rules'
-import type { Answer, AnswerOf, Placed, QuestionKey, TaskFacts } from './rules'
-import { applyOverlay, EACH_STEP, parseTable } from './table'
-import type { AssignTable, Read } from './table'
+import { isRefusal, oneLine, parseArgs, RATINGS, TOOL } from './args'
+import type { Fields } from './args'
+import { skillCapOf } from './cap'
+import type { SkillCap } from './cap'
+import { identityOf, itemOf, placeTask } from './place'
+import type { Placement, TaskArgs } from './place'
+import { ASSIGNED_SOURCES as ASSIGNED } from './sources'
+import { parseOverlay, parseTable } from './table'
+import type { AssignTable, Overlay, Read } from './table'
 
-export const TOOL = 'rex_assign'
+export { TOOL }
 
-/** The role whose agent may answer the questions of its job, besides the builder. */
+/** The role whose agent may assign the skills of its job, besides the builder. */
 export const DECISION_ROLE = 'decision-maker'
 
-/** The sources of the decisions rex_job_plan takes as a task's skills; a plan's own arguments are source `plan`. */
-const ASSIGNED: readonly RexDecision['source'][] = ['rule', 'decision-agent', 'override']
-
-const RATINGS: readonly RexRating[] = ['low', 'medium', 'high', 'none']
-const TASK_ID = /^[A-Za-z0-9_-]+$/
-const QUESTION = /^task:(\S+) row:(\S+) criterion:(\S+)/
 const ENGINE_KEYS = new Set(['tool', 'tool_use_id', 'agentId', 'requestMeta', 'consent'])
-
-type Fields = { readonly [key: string]: unknown }
-type RoleArg = { readonly role: string; readonly ratings: RexRatings }
-type AnswerArg = { readonly question: unknown; readonly answer: Answer }
-type AssignArgs = { readonly tasks: readonly TaskFacts[]; readonly roles: readonly RoleArg[]; readonly answers: readonly AnswerArg[] }
-type Refusal = { readonly refused: string }
-
-function refusal(wrong: string, seen: unknown, todo: string): Refusal {
-  return { refused: `${TOOL}: ${wrong}, got ${typeof seen === 'string' ? seen : (JSON.stringify(seen) ?? 'none')}; ${todo}` }
-}
-
-function isRefusal(value: unknown): value is Refusal {
-  return typeof value === 'object' && value !== null && typeof Reflect.get(value, 'refused') === 'string'
-}
-
-function fieldsOf(value: unknown): Fields | null {
-  return typeof value === 'object' && value !== null && !Array.isArray(value) ? Object.fromEntries(Object.entries(value)) : null
-}
-
-function itemsOf(value: unknown, key: string, todo: string): readonly Fields[] | Refusal {
-  if (!Array.isArray(value)) {
-    return refusal(`${key} must be a list`, value, todo)
-  }
-  const items: Fields[] = []
-  for (const item of value) {
-    const fields = fieldsOf(item)
-    if (fields === null) {
-      return refusal(`each item of ${key} must be an object`, item, todo)
-    }
-    items.push(fields)
-  }
-  return items
-}
-
-/** One line of text: a reason with line ends would break the key=value lines it is shown in. */
-function oneLine(text: string): string {
-  return text.replace(/\s+/g, ' ').trim()
-}
-
-function taskOf(fields: Fields, job: RexJob): TaskFacts | Refusal {
-  const todo = 'give each task id, role and writes_code, and langs when they differ from the job'
-  const { id, role, writes_code: writesCode, langs } = fields
-  if (typeof id !== 'string' || !TASK_ID.test(id)) return refusal('each task id must be letters, digits, _ or -', id, todo)
-  if (typeof role !== 'string' || role.trim() === '') return refusal(`task ${id} role must be text`, role, todo)
-  if (typeof writesCode !== 'boolean') return refusal(`task ${id} writes_code must be true or false`, writesCode, todo)
-  if (langs !== undefined && !(Array.isArray(langs) && langs.every((lang: unknown) => typeof lang === 'string'))) return refusal(`task ${id} langs must be a list of text`, langs, todo)
-  return { id, role, writesCode, langs: Array.isArray(langs) ? langs.map(String) : job.langs }
-}
-
-function roleOf(fields: Fields): RoleArg | Refusal {
-  const todo = 'give each role its name and the four ratings low, medium, high or none'
-  const { role } = fields
-  if (typeof role !== 'string' || role.trim() === '') return refusal('each role must have a name', role, todo)
-  const rating = (key: keyof RexRatings): RexRating | Refusal => RATINGS.find(each => each === fields[key]) ?? refusal(`role ${role} ${key} must be one of ${RATINGS.join(', ')}`, fields[key], todo)
-  const intelligence = rating('intelligence')
-  const reliability = rating('reliability')
-  const consequence = rating('consequence')
-  const verification = rating('verification')
-  if (isRefusal(intelligence)) return intelligence
-  if (isRefusal(reliability)) return reliability
-  if (isRefusal(consequence)) return consequence
-  if (isRefusal(verification)) return verification
-  return { role, ratings: { intelligence, reliability, consequence, verification } }
-}
-
-function answerOf(fields: Fields): AnswerArg | Refusal {
-  const todo = 'give each answer the question, yes or no, and a one-line reason'
-  const { question, answer: given, reason } = fields
-  if (typeof question !== 'string' && typeof question !== 'number') return refusal('each answer must name its question', question, todo)
-  if (given !== 'yes' && given !== 'no') return refusal(`the answer to ${String(question)} must be yes or no`, given, todo)
-  if (typeof reason !== 'string' || oneLine(reason) === '') return refusal(`the answer to ${String(question)} needs a reason`, reason, todo)
-  return { question, answer: { answer: given, reason: oneLine(reason) } }
-}
-
-function parseArgs(args: Fields, job: RexJob): AssignArgs | Refusal {
-  const taskItems = itemsOf(args['tasks'], 'tasks', 'give the tasks of the work breakdown')
-  const roleItems = itemsOf(args['roles'], 'roles', 'give the roles of the role table with their ratings')
-  const answerItems = args['answers'] === undefined ? [] : itemsOf(args['answers'], 'answers', 'give a list of answers')
-  if (isRefusal(taskItems)) return taskItems
-  if (isRefusal(roleItems)) return roleItems
-  if (isRefusal(answerItems)) return answerItems
-  const tasks: TaskFacts[] = []
-  for (const item of taskItems) {
-    const task = taskOf(item, job)
-    if (isRefusal(task)) return task
-    if (tasks.some(each => each.id === task.id)) return refusal('each task id must be named once', task.id, 'give each task one row')
-    tasks.push(task)
-  }
-  const roles: RoleArg[] = []
-  for (const item of roleItems) {
-    const role = roleOf(item)
-    if (isRefusal(role)) return role
-    roles.push(role)
-  }
-  const answers: AnswerArg[] = []
-  for (const item of answerItems) {
-    const one = answerOf(item)
-    if (isRefusal(one)) return one
-    answers.push(one)
-  }
-  return { tasks, roles, answers }
-}
 
 /** Who may call it: a builder for its own job, or the decision agent of the job, by plan role or, before a plan, by its brief's Task line. */
 function callerProblem(caller: Caller, run: { readonly role: string | null; readonly task: string | null } | undefined): string | null {
@@ -148,127 +45,117 @@ async function readText($: EngineInterface, path: string): Promise<Read<string>>
   }
 }
 
-/** The plugin's table with the job repo's overlay, when the repo has one. */
-export async function tableFor($: EngineInterface, job: RexJob): Promise<Read<AssignTable> & { readonly file: string }> {
+type Rules = { readonly table: AssignTable; readonly overlay: Overlay | null }
+
+/** The plugin's rule rows and the job repo's overlay, or the refusal text of a broken one. */
+async function rulesFor($: EngineInterface, job: RexJob): Promise<Read<Rules>> {
   const tablePath = `${$.plugin.root}/assign/table.json`
+  const broken = (problem: string, file: string): Read<Rules> => ({ ok: false, problem: `${TOOL}: the assignment table is broken, got ${problem}; fix ${file}` })
   const text = await readText($, tablePath)
-  if (!text.ok) return { ...text, file: 'assign/table.json of the plugin' }
+  if (!text.ok) return broken(text.problem, 'assign/table.json of the plugin')
   const table = parseTable(text.value, await hashText(text.value))
-  if (!table.ok) return { ...table, file: 'assign/table.json of the plugin' }
+  if (!table.ok) return broken(table.problem, 'assign/table.json of the plugin')
   const overlayPath = `${job.repo}/.rex/assign.json`
-  if (!(await $.fs.exists(overlayPath))) return { ...table, file: overlayPath }
-  const overlay = await readText($, overlayPath)
-  if (!overlay.ok) return { ...overlay, file: overlayPath }
-  return { ...applyOverlay(table.value, overlay.value, await hashText(overlay.value)), file: overlayPath }
-}
-
-function keyText(key: QuestionKey): string {
-  return `task:${key.task} row:${key.row} criterion:${key.criterion}`
-}
-
-function answerItem(key: QuestionKey): string {
-  return `answer.${key.row}.${key.criterion}`
-}
-
-function isOfTable(decision: RexDecision, table: AssignTable): boolean {
-  return decision.tableVersion === table.tableVersion && decision.overlayVersion === table.overlayVersion
-}
-
-/** The answers the book holds for this table, by question. */
-function storedAnswers(job: RexJob, table: AssignTable): ReadonlyMap<string, Answer> {
-  const stored = new Map<string, Answer>()
-  for (const decision of job.decisions) {
-    const [kind, row, criterion] = decision.item.split('.')
-    const isAnswer = kind === 'answer' && decision.subject.startsWith('task:') && (decision.value === 'yes' || decision.value === 'no')
-    if (isAnswer && isOfTable(decision, table) && row !== undefined && criterion !== undefined) {
-      const key = { task: decision.subject.slice('task:'.length), row, criterion }
-      stored.set(keyText(key), { answer: decision.value === 'yes' ? 'yes' : 'no', reason: decision.reason })
-    }
+  if (!(await $.fs.exists(overlayPath))) return { ok: true, value: { table: table.value, overlay: null } }
+  const overlayText = await readText($, overlayPath)
+  if (!overlayText.ok) return broken(overlayText.problem, overlayPath)
+  const overlay = parseOverlay(overlayText.value, await hashText(overlayText.value))
+  switch (overlay.kind) {
+    case 'overlay':
+      return { ok: true, value: { table: table.value, overlay: overlay.overlay } }
+    case 'broken':
+      return broken(overlay.problem, overlayPath)
+    case 'format-1':
+      return {
+        ok: false,
+        problem: `${TOOL}: ${overlayPath} is in the form of the old assignment table, got format 1; it needs format 2: {"format": 2, "add": [{"skill", "placement", "for", "reason"}], "remove": [{"skill", "reason"}]}, or no file; tell the person: until then no job of this repo can assign skills`,
+      }
+    default:
+      return assertNever(overlay)
   }
-  return stored
 }
 
-/** A question the table can ask of one of the given tasks: a criterion with no rule, or the placement of a row that asks. */
-function isAskable(key: QuestionKey, table: AssignTable, tasks: readonly TaskFacts[]): boolean {
-  const row = table.rows.find(each => each.id === key.row)
-  const isCriterion = row?.criteria.some(criterion => criterion.id === key.criterion && criterion.rule === null) === true
-  const isPlacement = key.criterion === EACH_STEP && row?.placement === 'ask'
-  return tasks.some(task => task.id === key.task) && (isCriterion || isPlacement)
+function assertNever(value: never): never {
+  throw new Error(`unhandled overlay read: ${JSON.stringify(value)}`)
 }
 
-/** The answers of this call by question: a question line's `task:… row:… criterion:…` text, or its number among the questions still open. */
-function givenAnswers(answers: readonly AnswerArg[], table: AssignTable, tasks: readonly TaskFacts[], open: readonly QuestionKey[]): ReadonlyMap<string, Answer> | Refusal {
-  const given = new Map<string, Answer>()
-  for (const one of answers) {
-    const number = typeof one.question === 'number' ? one.question : /^\d+$/.test(String(one.question)) ? Number(one.question) : null
-    const named = number === null ? QUESTION.exec(String(one.question)) : null
-    const key = number !== null ? open[number - 1] : named === null ? undefined : { task: named[1] ?? '', row: named[2] ?? '', criterion: named[3] ?? '' }
-    if (key === undefined || !isAskable(key, table, tasks)) {
-      return refusal('an answer names no question of these tasks', one.question, 'copy the task:<id> row:<row> criterion:<id> text of a question line')
-    }
-    const earlier = given.get(keyText(key))
-    if (earlier !== undefined && earlier.answer !== one.answer.answer) {
-      return refusal(`${keyText(key)} has two answers`, `${earlier.answer} and ${one.answer.answer}`, 'give each question one answer')
-    }
-    given.set(keyText(key), one.answer)
-  }
-  return given
-}
-
-/** The first table and overlay this job was assigned with; a later table would mix two tables in one plan. */
-function versionProblem(job: RexJob, table: AssignTable): string | null {
-  const earlier = job.decisions.find(decision => decision.source !== 'override' && decision.tableVersion !== null && !isOfTable(decision, table))
+/** The first table and overlay this job was assigned with; a later one would mix two tables in one plan. */
+function versionProblem(job: RexJob, rules: Rules): string | null {
+  const overlayVersion = rules.overlay?.overlayVersion ?? null
+  const earlier = job.decisions.find(
+    decision => (decision.tableVersion !== null && decision.tableVersion !== rules.table.tableVersion) || (decision.overlayVersion !== null && decision.overlayVersion !== overlayVersion),
+  )
   if (earlier === undefined) {
     return null
   }
-  const versions = (tableVersion: string | null, overlayVersion: string | null) => `table ${tableVersion ?? 'none'} and overlay ${overlayVersion ?? 'none'}`
-  return `${TOOL}: job ${job.id} was assigned with ${versions(earlier.tableVersion, earlier.overlayVersion)}, got ${versions(table.tableVersion, table.overlayVersion)}; give each change as an override of rex_job_plan`
-}
-
-async function idOf(...parts: readonly string[]): Promise<string> {
-  return hashText(parts.join('|'))
-}
-
-export type DecisionItem = { readonly item: string; readonly value: string; readonly placed: Placed }
-
-/**
- * The record of one task's placements, in the shape rex_job_plan reads: a
- * read-first skill is item `skill`, an open-when skill `open_when.<skill>`,
- * and an open-when file inside a skill `file.<skill>/<file>`, each with its case.
- */
-export function decisionItems(placements: readonly Placed[]): readonly DecisionItem[] {
-  return placements.map(placed => {
-    if (placed.file !== null) return { item: `file.${placed.skill}/${placed.file}`, value: placed.when ?? '', placed }
-    return placed.place === 'read-first' ? { item: 'skill', value: placed.skill, placed } : { item: `open_when.${placed.skill}`, value: placed.when ?? '', placed }
-  })
+  const versions = (tableVersion: string | null, overlay: string | null) => `table ${tableVersion ?? 'none'} and overlay ${overlay ?? 'none'}`
+  return `${TOOL}: job ${job.id} was assigned with ${versions(earlier.tableVersion, earlier.overlayVersion)}, got ${versions(rules.table.tableVersion, overlayVersion)}; give each change as an override of rex_job_plan`
 }
 
 function ratingsText(ratings: RexRatings): string {
   return `rated intelligence ${ratings.intelligence}, reliability ${ratings.reliability}, consequence ${ratings.consequence}, verification ${ratings.verification}`
 }
 
-/** The lines of a finished assignment, from the book: what rex_job_plan will take for each task. */
-function resultLines(job: RexJob, tasks: readonly TaskFacts[], roles: readonly { readonly role: string; readonly agent: string }[]): readonly string[] {
-  const lines: string[] = ['questions=0']
-  for (const task of tasks) {
-    const own = job.decisions.filter(decision => decision.subject === `task:${task.id}` && ASSIGNED.includes(decision.source))
-    const skills = own.filter(decision => decision.item === 'skill')
-    const opens = own.flatMap(decision => {
-      const name = decision.item.startsWith('open_when.') ? decision.item.slice('open_when.'.length) : decision.item.startsWith('file.') ? decision.item.slice('file.'.length) : null
-      return name === null ? [] : [{ name, decision }]
-    })
-    lines.push(`task.${task.id}.skills=${skills.length === 0 ? 'none' : skills.map(decision => decision.value).join(',')}`)
-    lines.push(...opens.map(({ name, decision }) => `task.${task.id}.open_when.${name}=${decision.value}`))
-    lines.push(...skills.map(decision => `source.${task.id}.${decision.value}=${decision.source}`))
-    lines.push(...opens.map(({ name, decision }) => `source.${task.id}.${name}=${decision.source}`))
+/** The decision of one placement; an add or an overlay placement has an id of its own, so it never takes the id of a candidate's placement. */
+async function decisionOf(job: string, task: string, placement: Placement): Promise<RexDecision> {
+  const subject = `task:${task}`
+  const { item, value } = itemOf(placement)
+  const parts = [job, subject, item, item === 'skill' ? value : '', ...(placement.isOverride ? ['override'] : [])]
+  return {
+    assignmentId: await hashText(parts.join('|')),
+    subject,
+    item,
+    value,
+    source: placement.source,
+    reason: oneLine(placement.reason),
+    tableVersion: placement.tableVersion,
+    overlayVersion: placement.overlayVersion,
+    candidate: placement.candidate,
+    declaredBy: placement.declaredBy,
   }
-  lines.push(...roles.map(role => `role.${role.role}=super-rex:${role.agent}`))
-  return lines
+}
+
+function nameOf(decision: RexDecision): string {
+  const identity = identityOf(decision)
+  return identity === null ? decision.item : identity.file === null ? identity.skill : `${identity.skill}/${identity.file}`
+}
+
+/** The lines of one task from the book: its skills in full with each language file after its skill, its open-when items, what it leaves out, and the source of each. */
+function taskLines(job: RexJob, task: TaskArgs): readonly string[] {
+  const latest = new Map<string, RexDecision>()
+  for (const decision of job.decisions) {
+    if (decision.subject === `task:${task.id}` && ASSIGNED.includes(decision.source) && identityOf(decision) !== null) {
+      latest.set(nameOf(decision), decision)
+    }
+  }
+  const own = [...latest.values()]
+  const languages = own.filter(decision => decision.item.startsWith('language.'))
+  const full = own.filter(decision => decision.item === 'skill').flatMap(decision => [decision, ...languages.filter(language => identityOf(language)?.skill === decision.value)])
+  const skills = [...full, ...languages.filter(language => !full.includes(language))]
+  const opens = own.filter(decision => decision.item.startsWith('open_when.') || decision.item.startsWith('file.'))
+  const left = own.filter(decision => decision.item.startsWith('no.'))
+  return [
+    `task.${task.id}.skills=${skills.length === 0 ? 'none' : skills.map(nameOf).join(',')}`,
+    ...opens.map(decision => `task.${task.id}.open_when.${nameOf(decision)}=${decision.value}`),
+    ...(left.length === 0 ? [] : [`task.${task.id}.left_out=${left.map(nameOf).join(',')}`]),
+    ...[...skills, ...opens, ...left].map(decision => `source.${task.id}.${nameOf(decision)}=${decision.source}`),
+  ]
 }
 
 async function refuse($: EngineInterface, text: string, argument: string): Promise<ToolCallResult> {
   await fail($, { kind: 'bad-argument', tool: TOOL, argument, value: text })
   return deny(text)
+}
+
+/** The placements of every task, or the first refusal: nothing is recorded until each task passed every check. */
+function placeAll(job: RexJob, rules: Rules, cap: SkillCap, tasks: readonly TaskArgs[]): readonly { readonly task: TaskArgs; readonly placements: readonly Placement[] }[] | string {
+  const placed: { readonly task: TaskArgs; readonly placements: readonly Placement[] }[] = []
+  for (const task of tasks) {
+    const one = placeTask({ job, table: rules.table, overlay: rules.overlay, cap }, task)
+    if (!one.ok) return one.refused
+    placed.push({ task, placements: one.placements })
+  }
+  return placed
 }
 
 export async function serveAssign($: EngineInterface, event: { readonly agentId?: string }): Promise<ToolCallResult> {
@@ -286,61 +173,81 @@ export async function serveAssign($: EngineInterface, event: { readonly agentId?
   if (jobText !== null) return refuse($, jobText, 'job')
   const parsed = parseArgs(args, job)
   if (isRefusal(parsed)) return refuse($, parsed.refused, 'arguments')
-  const table = await tableFor($, job)
-  if (!table.ok) return refuse($, `${TOOL}: the assignment table is broken, got ${table.problem}; fix ${table.file}`, 'table')
-  const versionText = versionProblem(job, table.value)
+  const cap = await skillCapOf($, job.repo)
+  if (!cap.ok) return refuse($, `${TOOL}: ${cap.problem}`, 'cap')
+  const rules = await rulesFor($, job)
+  if (!rules.ok) return refuse($, rules.problem, 'table')
+  const versionText = versionProblem(job, rules.value)
   if (versionText !== null) return refuse($, versionText, 'table')
-
-  const stored = storedAnswers(job, table.value)
-  const before = assignTasks(table.value, parsed.tasks, key => stored.get(keyText(key)))
-  const open = before.kind === 'questions' ? before.questions : []
-  const given = givenAnswers(parsed.answers, table.value, parsed.tasks, open)
-  if (isRefusal(given)) return refuse($, given.refused, 'answers')
-  const lookup: AnswerOf = key => stored.get(keyText(key)) ?? given.get(keyText(key))
-  const assigned = assignTasks(table.value, parsed.tasks, lookup)
+  const placed = placeAll(job, rules.value, cap.value, parsed.tasks)
+  if (typeof placed === 'string') return refuse($, placed, 'tasks')
 
   const roles: { readonly role: string; readonly agent: string; readonly ratings: RexRatings }[] = []
-  if (assigned.kind === 'placed') {
-    for (const role of parsed.roles) {
-      const oms = await runOms($, { prefs: job.prefs, ratings: role.ratings })
-      if (!oms.ok) {
-        return deny(`${TOOL}: rex oms refused role ${role.role}, got ${oms.line}; call it again`)
-      }
-      roles.push({ role: role.role, agent: oms.agent, ratings: role.ratings })
+  for (const role of parsed.roles) {
+    const oms = await runOms($, { prefs: job.prefs, ratings: role.ratings })
+    if (!oms.ok) {
+      return deny(`${TOOL}: rex oms refused role ${role.role}, got ${oms.line}; call it again`)
     }
+    roles.push({ role: role.role, agent: oms.agent, ratings: role.ratings })
   }
-
-  const versions = [table.value.tableVersion, table.value.overlayVersion ?? 'none'] as const
-  const record = async (decision: Omit<RexDecision, 'assignmentId' | 'tableVersion' | 'overlayVersion'>, idParts: readonly string[], isOfTableRow: boolean): Promise<void> => {
-    const tableVersion = isOfTableRow ? table.value.tableVersion : null
-    const overlayVersion = isOfTableRow ? table.value.overlayVersion : null
-    await recordDecision($, job.id, { ...decision, assignmentId: await idOf(job.id, ...idParts), tableVersion, overlayVersion })
-  }
-  for (const [text, one] of given) {
-    if (stored.has(text)) continue
-    const named = QUESTION.exec(text)
-    const key = { task: named?.[1] ?? '', row: named?.[2] ?? '', criterion: named?.[3] ?? '' }
-    await record({ subject: `task:${key.task}`, item: answerItem(key), value: one.answer, source: 'decision-agent', reason: one.reason }, [`task:${key.task}`, answerItem(key), ...versions], true)
-  }
-  if (assigned.kind === 'questions') {
-    return answer([`questions=${String(assigned.questions.length)}`, ...assigned.questions.map((question, index) => `question.${String(index + 1)}=${keyText(question)} ${question.text}`)])
-  }
-  for (const task of assigned.tasks) {
-    for (const { item, value, placed } of decisionItems(task.placements)) {
-      await record({ subject: `task:${task.id}`, item, value, source: placed.source, reason: placed.reason }, [`task:${task.id}`, item, item === 'skill' ? value : '', ...versions], true)
+  for (const { task, placements } of placed) {
+    for (const placement of placements) {
+      const decision = await decisionOf(job.id, task.id, placement)
+      const isKept = job.decisions.some(old => old.subject === decision.subject && nameOf(old) === nameOf(decision) && old.item === decision.item && old.value === decision.value)
+      if (!isKept) await recordDecision($, job.id, decision)
     }
   }
   for (const role of roles) {
-    await record({ subject: `role:${role.role}`, item: 'grid_agent', value: `super-rex:${role.agent}`, source: 'decision-agent', reason: ratingsText(role.ratings) }, [`role:${role.role}`, 'grid_agent', ratingsText(role.ratings)], false)
+    const subject = `role:${role.role}`
+    const assignmentId = await hashText([job.id, subject, 'grid_agent', ratingsText(role.ratings)].join('|'))
+    const grid: RexDecision = { assignmentId, subject, item: 'grid_agent', value: `super-rex:${role.agent}`, source: 'decision-agent', reason: ratingsText(role.ratings), tableVersion: null, overlayVersion: null, candidate: null, declaredBy: null }
+    await recordDecision($, job.id, grid)
   }
   const recorded = (await readBook($)).jobs.find(each => each.id === job.id) ?? job
-  return answer(resultLines(recorded, parsed.tasks, roles))
+  const capLines = [`cap=${String(cap.value.cap)}`, `cap_from=${cap.value.from}`]
+  return answer([...capLines, ...parsed.tasks.flatMap(task => taskLines(recorded, task)), ...roles.map(role => `role.${role.role}=super-rex:${role.agent}`)])
 }
+
+const CHOICE = {
+  type: 'object',
+  properties: {
+    skill: { type: 'string', description: 'The skill name of a candidate, or of an open-when item that a skill in full declares.' },
+    file: { type: 'string', description: 'A file of its card; left out, the skill.' },
+    place: { type: 'string', enum: ['full', 'open-when', 'no'] },
+    when: { type: 'string', description: 'The case in which the agent opens it. Needed for open-when, unless the card gives the case of the file.' },
+    confirm: { type: 'string', enum: ['yes', 'no'], description: 'Needed for a keyword candidate (tier C).' },
+    reason: { type: 'string', description: 'One line: why.' },
+  },
+  required: ['skill', 'place', 'reason'],
+} as const
+
+const ADD = {
+  type: 'object',
+  properties: {
+    skill: { type: 'string', description: 'A skill that no search of the job returned, such as a listed skill.' },
+    file: { type: 'string', description: 'A .md file of it; left out, its SKILL.md.' },
+    place: { type: 'string', enum: ['full', 'open-when'] },
+    when: { type: 'string', description: 'The case. Needed for open-when.' },
+    reason: { type: 'string', description: 'One line: why.' },
+  },
+  required: ['skill', 'place', 'reason'],
+} as const
 
 export const ASSIGN_TOOL: ToolEntry = {
   name: TOOL,
-  description:
-    "Assigns the skills of your job's tasks from the assignment table. The first call answers the questions that need judgement (questions=, question.<n>=). Call again with an answer to each: yes or no, with a one-line reason. Then it answers each task's read-first skills and open-when cases with their source, and the grid agent of each role. A question answered once keeps that answer.",
+  description: [
+    "Records the skills of your job's tasks from the candidates that rex_skill_search returned.",
+    'For each task, give id, role, writes_code and langs.',
+    'Give choices over its candidates: place full, open-when (with when) or no, each with a reason.',
+    'A keyword candidate (tier C) also needs confirm yes or no.',
+    'A candidate that you do not name takes the placement of its card.',
+    'A choice can also name an open-when item that a skill in full declares.',
+    'Such a choice puts it in full, gives it another case, or leaves it out.',
+    'A skill that no search returned goes under add, with a reason.',
+    'A task or role that reviews work that it did not write gets rex-pr-review that way.',
+    'Each task can have at most cap skills in full (the cap= line). Open-when items and language files do not count.',
+    'First call: roles []. Last call: the same tasks and choices, with every role. It answers the role.<role>= lines.',
+  ].join(' '),
   inputSchema: {
     type: 'object',
     properties: {
@@ -354,6 +261,9 @@ export const ASSIGN_TOOL: ToolEntry = {
             role: { type: 'string' },
             writes_code: { type: 'boolean', description: 'True when the task writes or changes code.' },
             langs: { type: 'array', items: { type: 'string' }, description: 'The languages of its code, as rex codebase --only names them; left out, the languages of the job.' },
+            request: { type: 'string', description: 'The id of the rex_skill_search request whose candidates the choices are over; left out, the task id.' },
+            choices: { type: 'array', items: CHOICE },
+            add: { type: 'array', items: ADD },
           },
           required: ['id', 'role', 'writes_code'],
         },
@@ -370,18 +280,6 @@ export const ASSIGN_TOOL: ToolEntry = {
             verification: { type: 'string', enum: [...RATINGS] },
           },
           required: ['role', 'intelligence', 'reliability', 'consequence', 'verification'],
-        },
-      },
-      answers: {
-        type: 'array',
-        items: {
-          type: 'object',
-          properties: {
-            question: { type: 'string', description: 'The task:<id> row:<row> criterion:<id> text of a question line, or its number.' },
-            answer: { type: 'string', enum: ['yes', 'no'] },
-            reason: { type: 'string', description: 'One line: why.' },
-          },
-          required: ['question', 'answer', 'reason'],
         },
       },
     },

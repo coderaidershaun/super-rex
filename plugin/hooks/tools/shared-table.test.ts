@@ -6,11 +6,13 @@ import type { RexBook } from '../../types'
 import { CONFIG_OFF, CONFIG_ON, ROOT, spawnInput, START_MS, world } from '../book/kit'
 import type { ProcessAnswer } from '../book/kit'
 import { sharedJson } from '../book/shared'
-import { AUTHOR, plannedBook, SKILL_FILES, spawnsKept } from '../pipeline/assembly.fixture'
+import { AUTHOR, plannedBook, SKILL_FILES, spawnsKept, TDD_HASH, TDD_TEXT } from '../pipeline/assembly.fixture'
 import { callFile, exit, files, FIRST_COMMIT, JOB, ok, ORIGIN_PLACES, plannedAll, promptsPass, resultText, scripted, seededBook, START_HASH, statusCall, WORKTREE_ADD, worktreeList } from './act-kit'
 import type { Scripted } from './act-kit'
 import { jsonField } from './binary'
-import { mergeDoneIn, openJobIn } from '../book/jobs'
+import { mergeDoneIn, openJobIn, planJobIn } from '../book/jobs'
+import { houseCard } from '../assign/assign-kit'
+import { cache, library } from '../skills/use-kit'
 
 function gitCall(args: readonly string[], answer: ProcessAnswer = ok()): Scripted {
   return { argv: ['git', '-C', ROOT, ...args], answer }
@@ -141,7 +143,15 @@ function cleanUpOfEachKind(): readonly Scripted[] {
 test('rex_status and rex_job_close answer each key of the shared tools table', async ($, on) => {
   const show = callFile(sharedJson('fixtures/shared/calls/job-show.json'))
   files(on, {})
-  const seed = mergeDoneIn(seededBook({ storage: 'on' }), JOB, { repo: ROOT, base: 'main', branch: `rex/${JOB}`, mergeCommit: MERGE }, START_MS)
+  const merged = mergeDoneIn(seededBook({ storage: 'on' }), JOB, { repo: ROOT, base: 'main', branch: `rex/${JOB}`, mergeCommit: MERGE }, START_MS)
+  const plan = {
+    orchestrator: 'single-owner-edit',
+    breakdown: 'T1 engineer',
+    tasks: [{ id: 'T1', role: 'engineer', skills: [], openWhen: [{ skill: 'rex-code-tdd', file: 'mocking.md', when: 'a test crosses a process', origin: 'declared' }] }],
+    roles: [{ role: 'engineer', ratings: { intelligence: 'high', reliability: 'high', consequence: 'high', verification: 'low' }, gridAgent: 'model-high-effort-high', conflict: null, omsVersion: 2 }],
+    manifest: [],
+  } as const
+  const seed = planJobIn(merged, JOB, plan, START_MS)
   world(on, { config: CONFIG_ON, seed, processAnswer: scripted([...cleanUpOfEachKind(), { argv: show.argv, answer: ok(show.stdout) }]) })
   await $.session.start(START)
 
@@ -180,8 +190,14 @@ test('rex_recall answers each key of the shared tools table with storage off', a
 
 test('rex_job_plan answers each key of the shared tools table', async ($, on) => {
   const oms = callFile(sharedJson('fixtures/shared/calls/oms.json'))
-  files(on, { 'plugin:library/rex-code-tdd/SKILL.md': '# TDD\n' })
-  world(on, { config: CONFIG_OFF, seed: seededBook({ prefs: { duration: null, budget: 'high', autonomy: 'high' } }), processAnswer: scripted([{ argv: oms.argv, answer: ok(oms.stdout) }]) })
+  cache(on)
+  files(on, {})
+  world(on, {
+    config: CONFIG_OFF,
+    seed: seededBook({ prefs: { duration: null, budget: 'high', autonomy: 'high' } }),
+    processAnswer: scripted([{ argv: oms.argv, answer: ok(oms.stdout) }]),
+    mcpAnswer: library({ 'rex-code-tdd/SKILL.md': '# TDD\n' }).answer,
+  })
   await $.session.start(START)
 
   const planned = await $.tool.call({
@@ -250,14 +266,21 @@ test('rex_merge answers each key of the shared tools table, merged or waiting on
 })
 
 test('rex_skill answers each key of the shared tools table, with a name and with none', async ($, on) => {
-  files(on, SKILL_FILES)
+  cache(on, { [TDD_HASH.slice('sha256:'.length)]: TDD_TEXT })
+  files(on, { ...SKILL_FILES, 'plugin:skills/rex-deliver/SKILL.md': '# Deliver\n' })
   spawnsKept(on)
-  world(on, { seed: plannedBook('model-high-effort-high') })
+  const planned = plannedBook('model-high-effort-high')
+  const searched = [{ call: 'c1', request: 'T2', candidates: [houseCard('rex-code-spike', 'B', 0)], continues: false, by: 'decision-maker' as const }]
+  const house = library({ 'rex-code-spike/SKILL.md': '# Spike\n' })
+  world(on, { seed: { ...planned, jobs: planned.jobs.map(job => ({ ...job, searched })) }, mcpAnswer: house.answer })
   await $.session.start(START)
   await $.agent.spawn(spawnInput({ description: 'engineer', subagentType: 'super-rex:model-high-effort-high', prompt: AUTHOR }))
 
   const named = await $.tool.call({ tool: 'mcp__super-rex__rex_skill', name: 'rex-code-tdd' })
+  const changed = await $.tool.call({ tool: 'mcp__super-rex__rex_skill', name: 'rex-code-spike', library: 'super-rex' })
   const late = await $.tool.call({ tool: 'mcp__super-rex__rex_skill', agentId: 'a1' })
+  house.refuseAll(true)
+  const passedBy = await $.tool.call({ tool: 'mcp__super-rex__rex_skill', name: 'rex-deliver' })
 
-  expect(unseen('rex_skill', [named, late])).toEqual([])
+  expect(unseen('rex_skill', [named, changed, late, passedBy])).toEqual([])
 })

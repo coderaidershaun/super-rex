@@ -6,6 +6,7 @@ mod data;
 mod error;
 mod job;
 mod kinds;
+mod plan;
 mod record;
 mod search;
 
@@ -34,8 +35,8 @@ pub(crate) struct Apply<'a> {
 /// Takes the batch in `input` into `store` and gives the session's last
 /// sequence number. A stream's first batch stores the hash of its secret; an
 /// event the store already holds is skipped; the batch is written in one
-/// transaction, or not at all. A store that lacks the record tables of skill
-/// libraries and searches gets them in that transaction. `describe` reads the description of an
+/// transaction, or not at all. A store at an older record is moved to the
+/// newest one in that transaction. `describe` reads the description of an
 /// orchestrator folder for the orchestrator index.
 ///
 /// # Errors
@@ -44,6 +45,7 @@ pub(crate) struct Apply<'a> {
 /// - [`IngestError::Gap`] for a sequence number past the next one.
 /// - [`IngestError::Conflict`] for a sequence number the store holds with other content.
 /// - [`IngestError::DoesNotFit`] for an event that does not fit the record.
+/// - [`IngestError::RecordStep`] for a store that cannot be moved to the newest record.
 /// - [`IngestError::Store`] when the store fails.
 pub fn ingest(
     store: &mut Store,
@@ -52,8 +54,9 @@ pub fn ingest(
 ) -> Result<u64, IngestError> {
     let batch = Batch::parse(input)?;
     let orchestrators = store.paths().orchestrators.clone();
+    let db = store.paths().db.clone();
     store.write(|tx| {
-        crate::store::add_record(tx)?;
+        crate::store::apply_record(tx, &db).map_err(IngestError::from_record)?;
         check_secret(tx, &batch)?;
         let mut last = last_sequence(tx, &batch.session)?;
         let apply = Apply {

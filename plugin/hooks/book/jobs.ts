@@ -15,6 +15,7 @@ import type {
   RexPlan,
   RexQuestion,
   RexRole,
+  RexSkillFile,
   RexTask,
   RexTree,
 } from '../../types'
@@ -154,8 +155,19 @@ function tasksData(tasks: readonly RexTask[]): EventData[] {
     id: task.id,
     role: task.role,
     skills: task.skills,
-    open_when: task.openWhen.map(open => ({ skill: open.skill, file: open.file, when: open.when })),
+    open_when: task.openWhen.map(open => (open.origin === undefined ? { skill: open.skill, file: open.file, when: open.when } : { skill: open.skill, file: open.file, when: open.when, origin: open.origin })),
   }))
+}
+
+function manifestData(manifest: readonly RexSkillFile[]): EventData[] {
+  return manifest.map(file => ({ skill: file.skill, file: file.file, hash: file.hash, source: file.source, library: file.library ?? null }))
+}
+
+/** The manifest with each entry of `entries` in place of the one of the same skill and file, and each new one added. */
+function mergedManifest(manifest: readonly RexSkillFile[], entries: readonly RexSkillFile[]): readonly RexSkillFile[] {
+  const isNamed = (file: RexSkillFile, other: RexSkillFile): boolean => file.skill === other.skill && file.file === other.file
+  const kept = manifest.map(file => entries.find(entry => isNamed(entry, file)) ?? file)
+  return [...kept, ...entries.filter(entry => !manifest.some(file => isNamed(entry, file)))]
 }
 
 function rolesData(roles: readonly RexRole[]): EventData[] {
@@ -182,11 +194,12 @@ export function planJobIn(book: RexBook, jobId: string, plan: RexPlan, at: numbe
     breakdown: plan.breakdown,
     tasks: tasksData(plan.tasks),
     roles: rolesData(plan.roles),
-    manifest: plan.manifest.map(file => ({ skill: file.skill, file: file.file, hash: file.hash, source: file.source })),
+    manifest: manifestData(plan.manifest),
   })
 }
 
-export type PlanAmendment = { readonly tasks: readonly RexTask[]; readonly roles: readonly RexRole[] }
+/** `manifest` holds the entries of every file of the amended tasks. */
+export type PlanAmendment = { readonly tasks: readonly RexTask[]; readonly roles: readonly RexRole[]; readonly manifest: readonly RexSkillFile[] }
 
 export function amendPlanIn(book: RexBook, jobId: string, amendment: PlanAmendment, at: number): RexBook {
   const job = findJob(book, jobId)
@@ -200,9 +213,10 @@ export function amendPlanIn(book: RexBook, jobId: string, amendment: PlanAmendme
     ...plan,
     tasks: [...plan.tasks.filter(task => !taskIds.has(task.id)), ...amendment.tasks],
     roles: [...plan.roles.filter(role => !roleNames.has(role.role)), ...amendment.roles],
+    manifest: mergedManifest(plan.manifest, amendment.manifest),
   }
   const changed = replaceJob(book, jobId, old => ({ ...old, plan: amended, updatedAt: at }))
-  return queued(changed, at, 'job.amend', job.owner.builder, jobId, { tasks: tasksData(amendment.tasks), roles: rolesData(amendment.roles) })
+  return queued(changed, at, 'job.amend', job.owner.builder, jobId, { tasks: tasksData(amendment.tasks), roles: rolesData(amendment.roles), manifest: manifestData(amendment.manifest) })
 }
 
 export type JobClose = {
@@ -294,6 +308,8 @@ export function decisionIn(book: RexBook, jobId: string, decision: RexDecision, 
     reason: decision.reason,
     table_version: decision.tableVersion,
     overlay_version: decision.overlayVersion,
+    candidate: decision.candidate ?? null,
+    declared_by: decision.declaredBy ?? null,
   })
   return { book: changed, decision }
 }

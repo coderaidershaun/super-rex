@@ -6,7 +6,7 @@ import { START_MS } from './kit'
 import { searchRecordIn } from './search'
 import type { SearchRecord } from './search'
 
-const RECORD: SearchRecord = { limit: 10, cursor: null, libraries: [], requests: [] }
+const RECORD: SearchRecord = { limit: 10, cursor: null, libraries: [], requests: [], by: 'builder', cards: [] }
 
 test('a call is named search-<n>-<random part>, so a resumed job that counts from 1 again names a new call', () => {
   const first = searchRecordIn(seededBook(), JOB, 'b1', RECORD, START_MS, '0a1b2c3d')

@@ -67,7 +67,7 @@ async function ask($: EngineInterface, libraries: readonly RexLibrary[], forms: 
       ? libraries.map((library, priority) => ({ library, priority, requests: ids, place: { cursor: null, skip: 0 } }))
       : ids.flatMap(id =>
           libraries.flatMap((library, priority) => {
-            const place = cursor[id]?.[library.name]
+            const place = cursor[id]?.places[library.name]
             return place === undefined ? [] : [{ library, priority, requests: [id], place }]
           }),
         )

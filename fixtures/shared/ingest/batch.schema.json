@@ -136,6 +136,8 @@
                     "source": {
                       "enum": [
                         "rule",
+                        "declared",
+                        "keyword",
                         "decision-agent",
                         "override",
                         "plan"
@@ -151,6 +153,36 @@
                       ]
                     },
                     "overlay_version": {
+                      "type": [
+                        "string",
+                        "null"
+                      ]
+                    },
+                    "candidate": {
+                      "type": [
+                        "object",
+                        "null"
+                      ],
+                      "required": [
+                        "call",
+                        "request",
+                        "rank"
+                      ],
+                      "additionalProperties": false,
+                      "properties": {
+                        "call": {
+                          "type": "string"
+                        },
+                        "request": {
+                          "type": "string"
+                        },
+                        "rank": {
+                          "type": "integer",
+                          "minimum": 0
+                        }
+                      }
+                    },
+                    "declared_by": {
                       "type": [
                         "string",
                         "null"
@@ -225,6 +257,12 @@
                                 },
                                 "when": {
                                   "type": "string"
+                                },
+                                "origin": {
+                                  "enum": [
+                                    "declared",
+                                    "added"
+                                  ]
                                 }
                               }
                             }
@@ -295,6 +333,46 @@
                           "oms_version": {
                             "type": "integer",
                             "minimum": 0
+                          }
+                        }
+                      }
+                    },
+                    "manifest": {
+                      "type": "array",
+                      "items": {
+                        "type": "object",
+                        "required": [
+                          "skill",
+                          "file",
+                          "hash",
+                          "source"
+                        ],
+                        "additionalProperties": false,
+                        "properties": {
+                          "skill": {
+                            "type": "string"
+                          },
+                          "file": {
+                            "type": "string"
+                          },
+                          "hash": {
+                            "type": "string",
+                            "pattern": "^sha256:[0-9a-f]{64}$"
+                          },
+                          "source": {
+                            "enum": [
+                              "main",
+                              "plugin",
+                              "user",
+                              "worktree",
+                              "project"
+                            ]
+                          },
+                          "library": {
+                            "type": [
+                              "string",
+                              "null"
+                            ]
                           }
                         }
                       }
@@ -848,6 +926,12 @@
                                 },
                                 "when": {
                                   "type": "string"
+                                },
+                                "origin": {
+                                  "enum": [
+                                    "declared",
+                                    "added"
+                                  ]
                                 }
                               }
                             }
@@ -949,7 +1033,14 @@
                               "main",
                               "plugin",
                               "user",
-                              "worktree"
+                              "worktree",
+                              "project"
+                            ]
+                          },
+                          "library": {
+                            "type": [
+                              "string",
+                              "null"
                             ]
                           }
                         }
@@ -1741,9 +1832,17 @@
                     "how": {
                       "enum": [
                         "attached",
-                        "rex_skill",
-                        "read"
+                        "rex_skill"
                       ]
+                    },
+                    "library": {
+                      "type": [
+                        "string",
+                        "null"
+                      ]
+                    },
+                    "changed": {
+                      "type": "boolean"
                     }
                   }
                 }

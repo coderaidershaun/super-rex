@@ -1,12 +1,13 @@
-//! Moves a version 1 store to version 2 and adds the record tables a version 2 store
-//! lacks, each in one transaction, and refuses any other version before it writes a byte.
+//! Moves a version 1 store to version 2 and a version 2 store to the newest record,
+//! each in one transaction, and refuses any other version before it writes a byte.
 
 use std::path::Path;
 
-use rusqlite::{Connection, OpenFlags, TransactionBehavior};
+use rusqlite::{Connection, OpenFlags, OptionalExtension, Transaction, TransactionBehavior};
 
 use super::{
-    RECORD, SCHEMA, SCHEMA_VERSION, Store, StoreError, StorePaths, configure, schema_version,
+    RECORD, RECORD_2, SCHEMA, SCHEMA_VERSION, Store, StoreError, StorePaths, configure,
+    schema_version,
 };
 
 const MIGRATION: &str = include_str!("migrate.sql");
@@ -23,33 +24,105 @@ pub enum Migrated {
     FromVersionOne { jobs: u64 },
 }
 
-/// What adding the record tables to a version 2 store found and did.
+/// What moving a version 2 store to the newest record found and did.
 #[derive(Debug, Clone, Copy, PartialEq, Eq)]
 pub enum RecordMigrated {
-    /// The store had the record tables; nothing was written.
+    /// The store was at the newest record; nothing was written.
     AlreadyCurrent,
-    /// The store now has the record tables, and this many jobs.
+    /// The store is now at the newest record, and has this many jobs.
     Added { jobs: u64 },
 }
 
-/// Adds the record tables in the transaction of `conn` when its store lacks
-/// them, so a store that a rex of the base made takes the new kinds of events.
+/// The record a store holds: the `record_version` key of its `meta` table.
+#[derive(Debug, Clone, Copy, PartialEq, Eq)]
+enum RecordVersion {
+    /// A store that a rex from before the record made.
+    None,
+    One,
+    Two,
+}
+
+impl RecordVersion {
+    fn read(conn: &Connection, db: &Path) -> Result<RecordVersion, StoreError> {
+        let found: Option<String> = conn
+            .query_row(
+                "SELECT value FROM meta WHERE key = 'record_version'",
+                [],
+                |row| row.get(0),
+            )
+            .optional()
+            .map_err(StoreError::sqlite(db))?;
+        match found.as_deref() {
+            None => Ok(RecordVersion::None),
+            Some("1") => Ok(RecordVersion::One),
+            Some("2") => Ok(RecordVersion::Two),
+            Some(found) => Err(StoreError::UnknownRecordVersion {
+                db: db.to_path_buf(),
+                found: found.to_owned(),
+            }),
+        }
+    }
+}
+
+/// Moves the store at `db` to record version 2 in the transaction of `conn`:
+/// each step it lacks, in order, and nothing when it has both. Every writer of
+/// the schema calls this, so a new store and a moved one have the same tables.
+///
+/// The caller's transaction must roll back when this fails, or a step stays
+/// half done.
 ///
 /// # Errors
-/// [`StoreError::Sqlite`] if a statement fails.
-pub(crate) fn add_record(conn: &Connection) -> Result<(), StoreError> {
-    if !has_record(conn)? {
-        conn.execute_batch(RECORD)?;
+/// - [`StoreError::UnknownRecordVersion`] for a record version this rex does
+///   not know, before anything is written.
+/// - [`StoreError::RecordStep`] if SQLite refuses a step.
+pub(crate) fn apply_record(conn: &Connection, db: &Path) -> Result<(), StoreError> {
+    let steps: &[(u8, &str)] = match RecordVersion::read(conn, db)? {
+        RecordVersion::None => &[(1, RECORD), (2, RECORD_2)],
+        RecordVersion::One => &[(2, RECORD_2)],
+        RecordVersion::Two => &[],
+    };
+    for (to, step) in steps {
+        conn.execute_batch(step)
+            .map_err(|refusal| StoreError::RecordStep {
+                db: db.to_path_buf(),
+                to: *to,
+                reason: sqlite_reason(&refusal),
+            })?;
     }
     Ok(())
 }
 
-fn has_record(conn: &Connection) -> rusqlite::Result<bool> {
-    conn.query_row(
-        "SELECT EXISTS (SELECT 1 FROM meta WHERE key = 'record_version')",
-        [],
-        |row| row.get(0),
-    )
+/// SQLite's own words for `refusal`. The text of rusqlite also holds the whole
+/// step, which would bury the reason in the one line a person reads.
+fn sqlite_reason(refusal: &rusqlite::Error) -> String {
+    match refusal {
+        rusqlite::Error::SqlInputError { msg, .. } => msg.clone(),
+        rusqlite::Error::SqliteFailure(_, Some(message)) => message.clone(),
+        other => other.to_string(),
+    }
+}
+
+/// Commits a migration and gives the count of jobs, unless a row of the store
+/// names a row that is not there: then nothing is committed.
+fn commit_checked(tx: Transaction<'_>, paths: &StorePaths) -> Result<u64, StoreError> {
+    let broken: i64 = tx
+        .query_row("SELECT COUNT(*) FROM pragma_foreign_key_check", [], |row| {
+            row.get(0)
+        })
+        .map_err(StoreError::sqlite(&paths.db))?;
+    if broken > 0 {
+        // A reference that points nowhere must not be carried into the new
+        // tables unseen; dropping the transaction keeps the store as it was.
+        return Err(StoreError::BrokenReferences {
+            db: paths.db.clone(),
+            count: broken,
+        });
+    }
+    let jobs: i64 = tx
+        .query_row("SELECT COUNT(*) FROM job", [], |row| row.get(0))
+        .map_err(StoreError::sqlite(&paths.db))?;
+    tx.commit().map_err(StoreError::sqlite(&paths.db))?;
+    Ok(u64::try_from(jobs).unwrap_or_default())
 }
 
 impl Store {
@@ -93,8 +166,8 @@ impl Store {
     ///   nothing written.
     /// - [`StoreError::BrokenReferences`] if a version 1 row names a row that
     ///   is not there; nothing is written.
-    /// - [`StoreError::Sqlite`] if a step fails; the transaction is rolled
-    ///   back and the store stays at version 1.
+    /// - [`StoreError::Sqlite`] or [`StoreError::RecordStep`] if a step fails;
+    ///   the transaction is rolled back and the store stays at version 1.
     pub fn migrate(paths: &StorePaths) -> Result<Migrated, StoreError> {
         super::check_file_exists(paths)?;
         // Read-only first, so a store of an unknown version is never written.
@@ -127,39 +200,26 @@ impl Store {
             return Ok(Migrated::AlreadyCurrent);
         }
         tx.execute_batch(&MIGRATION.replace(SCHEMA_PLACE, SCHEMA))
-            .and_then(|()| tx.execute_batch(RECORD))
             .map_err(StoreError::sqlite(&paths.db))?;
-        let broken: i64 = tx
-            .query_row("SELECT COUNT(*) FROM pragma_foreign_key_check", [], |row| {
-                row.get(0)
-            })
-            .map_err(StoreError::sqlite(&paths.db))?;
-        if broken > 0 {
-            // A reference that pointed nowhere in version 1 must not be carried
-            // into version 2 unseen; the rollback keeps version 1 as it was.
-            return Err(StoreError::BrokenReferences {
-                db: paths.db.clone(),
-                count: broken,
-            });
-        }
-        let jobs: i64 = tx
-            .query_row("SELECT COUNT(*) FROM job", [], |row| row.get(0))
-            .map_err(StoreError::sqlite(&paths.db))?;
-        tx.commit().map_err(StoreError::sqlite(&paths.db))?;
+        apply_record(&tx, &paths.db)?;
+        let jobs = commit_checked(tx, paths)?;
         conn.execute_batch("PRAGMA legacy_alter_table = OFF; PRAGMA foreign_keys = ON;")
             .map_err(StoreError::sqlite(&paths.db))?;
-        Ok(Migrated::FromVersionOne {
-            jobs: u64::try_from(jobs).unwrap_or_default(),
-        })
+        Ok(Migrated::FromVersionOne { jobs })
     }
 
-    /// Adds the record tables to the version 2 store at `paths` in one
-    /// transaction. A store that has them is only read.
+    /// Moves the version 2 store at `paths` to the newest record in one
+    /// transaction. A store that is there already is only read.
     ///
     /// # Errors
     /// - [`StoreError::NotFound`] if there is no `rex.db`.
-    /// - [`StoreError::UnknownVersion`] for any version but 2, with nothing written.
-    /// - [`StoreError::Sqlite`] if a step fails; the transaction is rolled back.
+    /// - [`StoreError::UnknownVersion`] for any version but 2, and
+    ///   [`StoreError::UnknownRecordVersion`] for a record this rex does not
+    ///   know, with nothing written.
+    /// - [`StoreError::BrokenReferences`] if a row names a row that is not
+    ///   there, and [`StoreError::RecordStep`] if SQLite refuses a step; the
+    ///   transaction is rolled back and the store stays as it was.
+    /// - [`StoreError::Sqlite`] if the store cannot be read or written.
     pub fn migrate_record(paths: &StorePaths) -> Result<RecordMigrated, StoreError> {
         super::check_file_exists(paths)?;
         let reader = Connection::open_with_flags(&paths.db, OpenFlags::SQLITE_OPEN_READ_ONLY)
@@ -171,7 +231,7 @@ impl Store {
                 found,
             });
         }
-        if has_record(&reader).map_err(StoreError::sqlite(&paths.db))? {
+        if RecordVersion::read(&reader, &paths.db)? == RecordVersion::Two {
             return Ok(RecordMigrated::AlreadyCurrent);
         }
         drop(reader);
@@ -181,18 +241,17 @@ impl Store {
         let tx = conn
             .transaction_with_behavior(TransactionBehavior::Immediate)
             .map_err(StoreError::sqlite(&paths.db))?;
-        // Read again under the write lock, so two runs at once add the tables once.
-        if has_record(&tx).map_err(StoreError::sqlite(&paths.db))? {
+        // Read again under the write lock, so two runs at once move the store once.
+        if RecordVersion::read(&tx, &paths.db)? == RecordVersion::Two {
             return Ok(RecordMigrated::AlreadyCurrent);
         }
-        tx.execute_batch(RECORD)
+        // With the checks put off to the end, a row that names a row that is
+        // not there is copied and then counted, so the refusal can say how many.
+        // The setting ends with the transaction.
+        tx.execute_batch("PRAGMA defer_foreign_keys = ON;")
             .map_err(StoreError::sqlite(&paths.db))?;
-        let jobs: i64 = tx
-            .query_row("SELECT COUNT(*) FROM job", [], |row| row.get(0))
-            .map_err(StoreError::sqlite(&paths.db))?;
-        tx.commit().map_err(StoreError::sqlite(&paths.db))?;
-        Ok(RecordMigrated::Added {
-            jobs: u64::try_from(jobs).unwrap_or_default(),
-        })
+        apply_record(&tx, &paths.db)?;
+        let jobs = commit_checked(tx, paths)?;
+        Ok(RecordMigrated::Added { jobs })
     }
 }

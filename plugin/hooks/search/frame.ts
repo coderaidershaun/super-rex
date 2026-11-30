@@ -106,7 +106,7 @@ function framedDrop(one: Dropped): RexJson {
 export function framedResult(request: string, page: MergedPage, cursor: string | null): RexJson {
   return {
     request,
-    items: page.shown.map(one => framedItem(one.library, one.item)),
+    items: page.shown.map(one => framedItem(one.library, one.pageItem)),
     more: page.more,
     cursor,
     gaps: page.gaps.map(one => framedEntry(one.library, one.gap)),

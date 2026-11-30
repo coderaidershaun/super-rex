@@ -47,11 +47,14 @@ export type RexOpenWhen = {
   readonly skill: string
   readonly file: string | null
   readonly when: string
+  /** `declared`: the card of a skill the task has in full names it; `added`: the decision agent, an override or the overlay placed it. Absent on a plan recorded before the record of version 2. */
+  readonly origin?: 'declared' | 'added'
 }
 
 export type RexTask = {
   readonly id: string
   readonly role: string
+  /** Each skill in full, and after a skill each language file of it in full as `<skill>/<file>`. */
   readonly skills: readonly string[]
   readonly openWhen: readonly RexOpenWhen[]
 }
@@ -72,7 +75,8 @@ export type RexRole = {
   readonly omsVersion: number
 }
 
-export type RexSkillSource = 'main' | 'plugin' | 'user' | 'worktree'
+/** Where a skill file came from: `.rex/skills/` of the main checkout or of the worktree, the plugin, the repo's `.claude/skills/` (`project`), or `~/.claude/skills/`. */
+export type RexSkillSource = 'main' | 'plugin' | 'user' | 'worktree' | 'project'
 
 /** One skill file a plan names, with the content hash it had when the plan was recorded. */
 export type RexSkillFile = {
@@ -80,6 +84,8 @@ export type RexSkillFile = {
   readonly file: string
   readonly hash: string
   readonly source: RexSkillSource
+  /** The library whose `get` gave the text, null for a file read from a folder; absent on a plan recorded before the record of version 2. */
+  readonly library?: string | null
 }
 
 export type RexPlan = {
@@ -90,16 +96,33 @@ export type RexPlan = {
   readonly manifest: readonly RexSkillFile[]
 }
 
-/** Why a skill or a rating is on a task or role: a table rule, the decision agent's answer, an override, or the plan as written. */
+/** The search candidate a placement came from: the call of rex_skill_search, the request id and the 0-based rank on that call's page. */
+export type RexCandidateRef = {
+  readonly call: string
+  readonly request: string
+  readonly rank: number
+}
+
+/**
+ * Why a skill or a rating is on a task or role: `rule` (a rule of the table or
+ * lookup A), `declared` (lookup B), `keyword` (lookup C, answered yes or no),
+ * `override` (the decision agent, the overlay or the plan's overrides),
+ * `decision-agent` (a role's grid agent, and every placement recorded before
+ * the record of version 2), or `plan` (the plan as written).
+ */
 export type RexDecision = {
   readonly assignmentId: string
   readonly subject: string
   readonly item: string
   readonly value: string
-  readonly source: 'rule' | 'decision-agent' | 'override' | 'plan'
+  readonly source: 'rule' | 'declared' | 'keyword' | 'decision-agent' | 'override' | 'plan'
   readonly reason: string
   readonly tableVersion: string | null
   readonly overlayVersion: string | null
+  /** The candidate of a placement chosen over a search result; null or absent otherwise. */
+  readonly candidate?: RexCandidateRef | null
+  /** The skill in full whose card declares this open-when item or language file; null or absent otherwise. */
+  readonly declaredBy?: string | null
 }
 
 export type RexDoneCheck = {
@@ -121,6 +144,51 @@ export type RexDelivery = {
 export type RexLibrary = {
   readonly name: string
   readonly server: string
+}
+
+/** A sibling file on a card, as the library listed it under `files`. */
+export type RexCardFile = {
+  readonly path: string
+  readonly role: 'topic' | 'language' | 'code'
+  readonly language: string | null
+  readonly when: string | null
+  /** Bare hex, as the card gave it; null when the card gave no hash. */
+  readonly sha256: string | null
+}
+
+/** An `open_when` item of a card; `skill` is the card's own skill when the item named only a file. */
+export type RexCardOpenWhen = {
+  readonly skill: string
+  readonly file: string | null
+  readonly when: string
+}
+
+/** One item that a search returned, as its card gave it, with the hashes the mod asked for. */
+export type RexCandidate = {
+  readonly rank: number
+  readonly skill: string
+  readonly library: string
+  readonly tier: 'A' | 'B' | 'C'
+  readonly slot: string
+  /** The card's default placement, null when the card gave none. */
+  readonly placement: 'full' | 'open-when' | null
+  /** The card's `why` line; empty for an outside library, whose text is data. */
+  readonly why: string
+  /** Bare hex of the skill's SKILL.md, as the card gave it. */
+  readonly sha256: string | null
+  readonly files: readonly RexCardFile[]
+  readonly openWhen: readonly RexCardOpenWhen[]
+}
+
+/** One request of one rex_skill_search call of a job, with the candidates of its page in rank order. */
+export type RexSearchedRequest = {
+  readonly call: string
+  readonly request: string
+  readonly candidates: readonly RexCandidate[]
+  /** True when the call went on from a cursor; a search chain starts at a call with no cursor. */
+  readonly continues?: boolean
+  /** Who searched: only the chains of the builder and the decision-maker give a task its candidates. */
+  readonly by?: 'builder' | 'decision-maker' | 'decision-challenger'
 }
 
 /** A library's version as a job saw it when it opened: from `head`, else the last known one with `stale` and the reason `head` failed. */
@@ -174,6 +242,8 @@ export type RexJob = {
   readonly libraries?: readonly RexJobLibrary[]
   /** How many rex_skill_search calls the job recorded, so each record gets a call name unique in the job. */
   readonly searchCalls?: number
+  /** Each request of each rex_skill_search call of the job with its cards, in call order: what rex_assign chooses over and rex_job_plan checks fingerprints against. */
+  readonly searched?: readonly RexSearchedRequest[]
   readonly createdAt: number
   readonly updatedAt: number
 }
@@ -206,6 +276,8 @@ export type RexRun = {
   readonly lintFindings: readonly string[]
   readonly skillsAttached: readonly string[]
   readonly skillsOpened: readonly string[]
+  /** The files the agent itself opened with rex_skill, as `<skill>/<file>`; the files its brief attached are not here. Absent on a run of a book from before the record of version 2. */
+  readonly rexSkillOpens?: readonly string[]
   readonly answerChars: number | null
   readonly outputFile: string | null
 }

@@ -6,5 +6,8 @@ mod head_include;
 mod last_version;
 mod record_ingest;
 mod record_migrate;
+mod record_two_ingest;
+mod record_two_migrate;
+mod record_two_refused;
 mod served_name;
 mod support;

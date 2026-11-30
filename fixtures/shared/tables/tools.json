@@ -6,8 +6,8 @@
       "keys": ["question", "state"]
     },
     "rex_assign": {
-      "arguments": ["answer", "answers", "consequence", "id", "intelligence", "job", "langs", "question", "reason", "reliability", "role", "roles", "tasks", "verification", "writes_code"],
-      "keys": ["question.<n>", "questions", "role.<role>", "source.<task>.<skill>", "task.<id>.open_when.<skill>", "task.<id>.skills"]
+      "arguments": ["add", "choices", "confirm", "consequence", "file", "id", "intelligence", "job", "langs", "place", "reason", "reliability", "request", "role", "roles", "skill", "tasks", "verification", "when", "writes_code"],
+      "keys": ["cap", "cap_from", "role.<role>", "source.<task>.<skill>", "task.<id>.left_out", "task.<id>.open_when.<skill>", "task.<id>.skills"]
     },
     "rex_build": {
       "arguments": ["budget_usd", "consequence", "depends_on", "intelligence", "langs", "merge_after", "ratings", "reliability", "repo", "request", "size", "type", "verification"],
@@ -23,7 +23,7 @@
     },
     "rex_job_close": {
       "arguments": ["branch", "deliveries", "job", "merge_commit", "note", "outcome", "pr", "repo", "status"],
-      "keys": ["cost_of_record_usd", "degraded", "job", "kept.branch", "kept.remote_branch", "kept.worktree", "not_assembled", "removed.branch", "removed.remote_branch", "removed.worktree", "runs", "spent_usd", "status"]
+      "keys": ["cost_of_record_usd", "degraded", "job", "kept.branch", "kept.remote_branch", "kept.worktree", "not_assembled", "open_when.<task>.<item>", "removed.branch", "removed.remote_branch", "removed.worktree", "runs", "spent_usd", "status"]
     },
     "rex_job_open": {
       "arguments": ["autonomy", "budget", "consequence", "duration", "langs", "prefs", "request", "size", "type"],
@@ -31,7 +31,7 @@
     },
     "rex_job_plan": {
       "arguments": ["amend", "breakdown", "consequence", "file", "id", "intelligence", "item", "job", "open_when", "orchestrator", "overrides", "reason", "reliability", "role", "roles", "skill", "skills", "subject", "tasks", "value", "verification", "when"],
-      "keys": ["job", "manifest_files", "orchestrator", "role.<role>", "status"]
+      "keys": ["cached", "cap", "fetched", "from_folder", "job", "manifest_files", "orchestrator", "role.<role>", "status"]
     },
     "rex_merge": {
       "arguments": ["job"],
@@ -54,8 +54,8 @@
       "keys": ["report", "state", "tree"]
     },
     "rex_skill": {
-      "arguments": ["file", "name"],
-      "keys": ["assembly", "file", "hash", "skill", "source"]
+      "arguments": ["file", "library", "name"],
+      "keys": ["assembly", "changed", "file", "hash", "library", "library_unanswered", "skill", "source"]
     },
     "rex_skill_search": {
       "arguments": ["activity", "artefacts", "cursor", "evidence", "facts", "id", "languages", "latency_scale", "limit", "must_have", "needs", "quote", "requests", "role", "term", "touches", "vocabulary", "writes_code"],
