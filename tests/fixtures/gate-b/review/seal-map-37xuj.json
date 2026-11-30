@@ -1,0 +1,85 @@
+{
+  "sealed": "/private/tmp/review-37xuj",
+  "items": [
+    {
+      "id": "item-uu9w6",
+      "label": "R1-B-1",
+      "arm": "B",
+      "request": "R1",
+      "job": "0h5ep8lya9",
+      "redactions": 0
+    },
+    {
+      "id": "item-9s56e",
+      "label": "R2-A-1",
+      "arm": "A",
+      "request": "R2",
+      "job": "0h5f39z9s0",
+      "redactions": 0
+    },
+    {
+      "id": "item-vjp2w",
+      "label": "R2-B-1",
+      "arm": "B",
+      "request": "R2",
+      "job": "0h5fcjtfpt",
+      "redactions": 0
+    },
+    {
+      "id": "item-zd4zk",
+      "label": "R1-A-1",
+      "arm": "A",
+      "request": "R1",
+      "job": "0h5ep7qano",
+      "redactions": 0
+    },
+    {
+      "id": "item-6weys",
+      "label": "R2-B-2",
+      "arm": "B",
+      "request": "R2",
+      "job": "0h5gn3zgpg",
+      "redactions": 0
+    },
+    {
+      "id": "item-r73cm",
+      "label": "R1-B-2",
+      "arm": "B",
+      "request": "R1",
+      "job": "0h5gamxneu",
+      "redactions": 0
+    },
+    {
+      "id": "item-6kyvf",
+      "label": "R2-C-1",
+      "arm": "C",
+      "request": "R2",
+      "job": "0h5fvpqgjs",
+      "redactions": 0
+    },
+    {
+      "id": "item-8b9f8",
+      "label": "R2-A-2",
+      "arm": "A",
+      "request": "R2",
+      "job": "0h5giwm8ec",
+      "redactions": 0
+    },
+    {
+      "id": "item-rm96r",
+      "label": "R1-A-2",
+      "arm": "A",
+      "request": "R1",
+      "job": "0h5g0rpp2a",
+      "redactions": 0
+    },
+    {
+      "id": "item-f4zwd",
+      "label": "R1-C-1",
+      "arm": "C",
+      "request": "R1",
+      "job": "0h5f06jiah",
+      "redactions": 0
+    }
+  ]
+}

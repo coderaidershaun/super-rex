@@ -1,0 +1,519 @@
+diff --git a/src/import.rs b/src/import.rs
+new file mode 100644
+index 0000000..9bd6d48
+--- /dev/null
++++ b/src/import.rs
+@@ -0,0 +1,421 @@
++//! Reads the stock list that a supplier uploads, which comes from outside and is not trusted.
++
++use std::fmt;
++
++use crate::Stock;
++
++const MAX_TEXT_BYTES: usize = 1_048_576;
++const MAX_SKU_LENGTH: usize = 32;
++const MAX_UNITS: u32 = 1_000_000;
++
++/// Why a stock list was refused. `line` counts every line of the text, from 1, and
++/// `sku` and `units` hold the text seen once spaces and tabs around it are removed.
++#[derive(Debug, Clone, PartialEq, Eq)]
++pub enum ImportError {
++    /// The line has no comma, or more than one.
++    BadLine { line: usize },
++    /// The SKU is not 1 to 32 characters, each an upper-case ASCII letter, an ASCII digit or `-`.
++    BadSku { line: usize, sku: String },
++    /// The units are not a whole number from 0 to 1000000 in ASCII digits.
++    BadUnits { line: usize, units: String },
++    /// This line brings the units of the SKU, summed over all its lines, above 1000000.
++    TooManyUnits { line: usize, sku: String },
++    /// The text is longer than 1048576 bytes, so no line was read.
++    TooLarge { bytes: usize },
++}
++
++impl fmt::Display for ImportError {
++    fn fmt(&self, f: &mut fmt::Formatter<'_>) -> fmt::Result {
++        // `{:?}` quotes the supplier's text and escapes control characters in it.
++        match self {
++            ImportError::BadLine { line } => {
++                write!(f, "line {line} must be SKU,UNITS with exactly one comma")
++            }
++            ImportError::BadSku { line, sku } => write!(
++                f,
++                "line {line} has sku {sku:?}, but a sku must be 1 to {MAX_SKU_LENGTH} characters, each A-Z, 0-9 or -"
++            ),
++            ImportError::BadUnits { line, units } => write!(
++                f,
++                "line {line} has units {units:?}, but units must be a whole number from 0 to {MAX_UNITS}"
++            ),
++            ImportError::TooManyUnits { line, sku } => write!(
++                f,
++                "line {line} brings the units of sku {sku:?} above {MAX_UNITS}"
++            ),
++            ImportError::TooLarge { bytes } => write!(
++                f,
++                "the stock list is {bytes} bytes, but the limit is {MAX_TEXT_BYTES} bytes"
++            ),
++        }
++    }
++}
++
++impl std::error::Error for ImportError {}
++
++/// Reads a supplier's stock list: one `SKU,UNITS` item per line, where blank lines,
++/// `#` comment lines and a leading `sku,units` header are skipped, and the units of a
++/// SKU on many lines add up.
++///
++/// # Errors
++///
++/// Returns the first [`ImportError`] found; the parse stops there.
++pub fn parse_stock(text: &str) -> Result<Stock, ImportError> {
++    if text.len() > MAX_TEXT_BYTES {
++        return Err(ImportError::TooLarge { bytes: text.len() });
++    }
++    let mut stock = Stock::new();
++    let mut seen_first_item = false;
++    for (index, raw) in text.split_inclusive('\n').enumerate() {
++        let line = index + 1;
++        let content = strip_line_end(raw);
++        let trimmed = trim_blanks(content);
++        if trimmed.is_empty() || trimmed.starts_with('#') {
++            continue;
++        }
++        let Some((sku, units)) = split_fields(content) else {
++            return Err(ImportError::BadLine { line });
++        };
++        if !seen_first_item {
++            seen_first_item = true;
++            if is_header(sku, units) {
++                continue;
++            }
++        }
++        if !is_good_sku(sku) {
++            return Err(ImportError::BadSku {
++                line,
++                sku: sku.to_string(),
++            });
++        }
++        let Some(units) = parse_units(units) else {
++            return Err(ImportError::BadUnits {
++                line,
++                units: units.to_string(),
++            });
++        };
++        let sum = u64::from(stock.units(sku)) + u64::from(units);
++        if sum > u64::from(MAX_UNITS) {
++            return Err(ImportError::TooManyUnits {
++                line,
++                sku: sku.to_string(),
++            });
++        }
++        stock.add(sku, units);
++    }
++    Ok(stock)
++}
++
++fn strip_line_end(raw: &str) -> &str {
++    raw.strip_suffix("\r\n")
++        .or_else(|| raw.strip_suffix('\n'))
++        .unwrap_or(raw)
++}
++
++/// The SKU and units fields with blanks trimmed, or `None` unless the line holds exactly one comma.
++fn split_fields(content: &str) -> Option<(&str, &str)> {
++    let (sku, units) = content.split_once(',')?;
++    if units.contains(',') {
++        return None;
++    }
++    Some((trim_blanks(sku), trim_blanks(units)))
++}
++
++fn is_header(sku: &str, units: &str) -> bool {
++    sku.eq_ignore_ascii_case("sku") && units.eq_ignore_ascii_case("units")
++}
++
++fn is_good_sku(sku: &str) -> bool {
++    let is_good_length = (1..=MAX_SKU_LENGTH).contains(&sku.len());
++    let is_good_text = sku
++        .bytes()
++        .all(|byte| byte.is_ascii_uppercase() || byte.is_ascii_digit() || byte == b'-');
++    is_good_length && is_good_text
++}
++
++/// The units as a number, or `None` when they are not a whole number from 0 to the limit.
++fn parse_units(units: &str) -> Option<u32> {
++    // `u32::from_str` also takes a leading `+`, which the list format forbids.
++    let is_digits_only = !units.is_empty() && units.bytes().all(|byte| byte.is_ascii_digit());
++    if !is_digits_only {
++        return None;
++    }
++    let number = units.parse::<u32>().ok()?;
++    (number <= MAX_UNITS).then_some(number)
++}
++
++/// Only spaces and tabs count as blanks; other whitespace is content.
++fn trim_blanks(text: &str) -> &str {
++    text.trim_matches([' ', '\t'])
++}
++
++#[cfg(test)]
++mod tests {
++    use super::*;
++
++    #[test]
++    fn each_line_puts_units_of_one_sku_in_stock() {
++        let stock = parse_stock("BOLT-7,3\nNUT-1,10\n").unwrap();
++        assert_eq!(stock.units("BOLT-7"), 3);
++        assert_eq!(stock.units("NUT-1"), 10);
++        assert_eq!(stock.total(), 13);
++    }
++
++    #[test]
++    fn a_line_may_end_with_crlf() {
++        let stock = parse_stock("BOLT-7,3\r\nNUT-1,10\r\nCAP-2,1").unwrap();
++        assert_eq!(stock.units("BOLT-7"), 3);
++        assert_eq!(stock.units("NUT-1"), 10);
++        assert_eq!(stock.units("CAP-2"), 1);
++    }
++
++    #[test]
++    fn empty_and_blank_lines_are_skipped_but_counted() {
++        let stock = parse_stock("\nBOLT-7,3\n \t \n\r\nNUT-1,1\n").unwrap();
++        assert_eq!(stock.units("BOLT-7"), 3);
++        assert_eq!(stock.units("NUT-1"), 1);
++        assert_eq!(
++            parse_stock("\n \t\nBOLT-7\n"),
++            Err(ImportError::BadLine { line: 3 })
++        );
++    }
++
++    #[test]
++    fn a_line_whose_first_non_blank_is_hash_is_a_comment() {
++        let stock = parse_stock("# from the supplier\nBOLT-7,3\n \t# no, comma here\n").unwrap();
++        assert_eq!(stock.units("BOLT-7"), 3);
++        assert_eq!(stock.total(), 3);
++    }
++
++    #[test]
++    fn a_hash_after_other_text_is_not_a_comment() {
++        assert_eq!(
++            parse_stock("BOLT-7 # 3\n"),
++            Err(ImportError::BadLine { line: 1 })
++        );
++    }
++
++    #[test]
++    fn spaces_and_tabs_around_sku_and_units_are_ignored() {
++        let stock = parse_stock(" \tBOLT-7 \t, \t3\t \n").unwrap();
++        assert_eq!(stock.skus().collect::<Vec<_>>(), ["BOLT-7"]);
++        assert_eq!(stock.units("BOLT-7"), 3);
++    }
++
++    #[test]
++    fn a_header_on_the_first_line_that_is_not_skipped_is_skipped() {
++        let stock = parse_stock("# list\n\n \tSKU , Units\t\nBOLT-7,3\n").unwrap();
++        assert_eq!(stock.skus().collect::<Vec<_>>(), ["BOLT-7"]);
++        assert_eq!(parse_stock("sKu,uNITs").unwrap(), Stock::new());
++    }
++
++    #[test]
++    fn a_header_after_the_first_item_is_not_a_header() {
++        assert_eq!(
++            parse_stock("BOLT-7,3\nSKU,UNITS\n"),
++            Err(ImportError::BadUnits {
++                line: 2,
++                units: "UNITS".to_string()
++            })
++        );
++    }
++
++    #[test]
++    fn a_line_with_no_comma_is_a_bad_line() {
++        assert_eq!(
++            parse_stock("BOLT-7,3\nNUT-1 1\n"),
++            Err(ImportError::BadLine { line: 2 })
++        );
++    }
++
++    #[test]
++    fn a_line_with_more_than_one_comma_is_a_bad_line() {
++        assert_eq!(
++            parse_stock("BOLT-7,3,4\n"),
++            Err(ImportError::BadLine { line: 1 })
++        );
++        assert_eq!(
++            parse_stock("sku,units,\n"),
++            Err(ImportError::BadLine { line: 1 })
++        );
++    }
++
++    fn bad_sku(line: usize, sku: &str) -> Result<Stock, ImportError> {
++        Err(ImportError::BadSku {
++            line,
++            sku: sku.to_string(),
++        })
++    }
++
++    #[test]
++    fn a_sku_of_1_to_32_upper_case_letters_digits_or_dashes_is_good() {
++        let longest = "A".repeat(32);
++        let stock = parse_stock(&format!("X,1\n{longest},2\n-0Z9-,3\n")).unwrap();
++        assert_eq!(stock.units("X"), 1);
++        assert_eq!(stock.units(&longest), 2);
++        assert_eq!(stock.units("-0Z9-"), 3);
++    }
++
++    #[test]
++    fn an_empty_or_too_long_sku_is_a_bad_sku() {
++        assert_eq!(parse_stock(" \t,3\n"), bad_sku(1, ""));
++        let too_long = "A".repeat(33);
++        assert_eq!(
++            parse_stock(&format!("{too_long},3\n")),
++            bad_sku(1, &too_long)
++        );
++    }
++
++    #[test]
++    fn a_sku_with_any_other_character_is_a_bad_sku() {
++        assert_eq!(parse_stock("BOLT-7,1\nbolt-7,3\n"), bad_sku(2, "bolt-7"));
++        assert_eq!(parse_stock("BOLT_7,3\n"), bad_sku(1, "BOLT_7"));
++        assert_eq!(parse_stock("BOLT 7,3\n"), bad_sku(1, "BOLT 7"));
++        assert_eq!(parse_stock("ÄRM,3\n"), bad_sku(1, "ÄRM"));
++        assert_eq!(parse_stock("\u{a0}BOLT,3\n"), bad_sku(1, "\u{a0}BOLT"));
++    }
++
++    #[test]
++    fn the_sku_is_checked_before_the_units() {
++        assert_eq!(parse_stock("bolt,lots\n"), bad_sku(1, "bolt"));
++    }
++
++    fn bad_units(line: usize, units: &str) -> Result<Stock, ImportError> {
++        Err(ImportError::BadUnits {
++            line,
++            units: units.to_string(),
++        })
++    }
++
++    #[test]
++    fn units_from_0_to_1000000_in_ascii_digits_are_good() {
++        let stock = parse_stock("NONE,0\nMOST,1000000\nZEROS,007\n").unwrap();
++        assert_eq!(stock.units("NONE"), 0);
++        assert_eq!(stock.units("MOST"), 1_000_000);
++        assert_eq!(stock.units("ZEROS"), 7);
++    }
++
++    #[test]
++    fn units_above_1000000_are_bad_units() {
++        assert_eq!(parse_stock("BOLT-7,1000001\n"), bad_units(1, "1000001"));
++        assert_eq!(
++            parse_stock("BOLT-7,99999999999999999999\n"),
++            bad_units(1, "99999999999999999999")
++        );
++    }
++
++    #[test]
++    fn units_that_are_not_only_ascii_digits_are_bad_units() {
++        for units in ["", "+5", "-1", "1_000", "3.0", "1e3", "\u{663}", "3 4"] {
++            assert_eq!(
++                parse_stock(&format!("BOLT-7,{units}\n")),
++                bad_units(1, units)
++            );
++        }
++    }
++
++    #[test]
++    fn units_of_one_sku_on_many_lines_add_up_to_at_most_1000000() {
++        let stock = parse_stock("BOLT-7,600000\nNUT-1,1\nBOLT-7,400000\n").unwrap();
++        assert_eq!(stock.units("BOLT-7"), 1_000_000);
++        assert_eq!(stock.units("NUT-1"), 1);
++    }
++
++    #[test]
++    fn the_line_whose_units_pass_1000000_for_a_sku_gives_too_many_units() {
++        assert_eq!(
++            parse_stock("BOLT-7,1000000\nNUT-1,1000000\n\nBOLT-7,0\nBOLT-7,1\n"),
++            Err(ImportError::TooManyUnits {
++                line: 5,
++                sku: "BOLT-7".to_string()
++            })
++        );
++    }
++
++    #[test]
++    fn a_text_of_exactly_1048576_bytes_is_read() {
++        let text = "A,1\n".repeat(1_048_576 / 4);
++        assert_eq!(text.len(), 1_048_576);
++        assert_eq!(parse_stock(&text).unwrap().units("A"), 262_144);
++    }
++
++    #[test]
++    fn a_text_over_1048576_bytes_is_too_large_before_any_line_is_read() {
++        let text = format!("{}\n", "A,1\n".repeat(1_048_576 / 4));
++        assert_eq!(
++            parse_stock(&text),
++            Err(ImportError::TooLarge { bytes: 1_048_577 })
++        );
++        let bad_first_line = "x".repeat(2_000_000);
++        assert_eq!(
++            parse_stock(&bad_first_line),
++            Err(ImportError::TooLarge { bytes: 2_000_000 })
++        );
++    }
++
++    #[test]
++    fn each_error_message_says_what_was_wrong_and_names_its_line() {
++        let messages = [
++            ImportError::BadLine { line: 7 },
++            ImportError::BadSku {
++                line: 7,
++                sku: "bolt".to_string(),
++            },
++            ImportError::BadUnits {
++                line: 7,
++                units: "-1".to_string(),
++            },
++            ImportError::TooManyUnits {
++                line: 7,
++                sku: "BOLT-7".to_string(),
++            },
++        ]
++        .map(|error| error.to_string());
++        assert_eq!(
++            messages,
++            [
++                "line 7 must be SKU,UNITS with exactly one comma",
++                "line 7 has sku \"bolt\", but a sku must be 1 to 32 characters, each A-Z, 0-9 or -",
++                "line 7 has units \"-1\", but units must be a whole number from 0 to 1000000",
++                "line 7 brings the units of sku \"BOLT-7\" above 1000000",
++            ]
++        );
++        let too_large = ImportError::TooLarge { bytes: 2_000_000 };
++        assert_eq!(
++            too_large.to_string(),
++            "the stock list is 2000000 bytes, but the limit is 1048576 bytes"
++        );
++    }
++
++    #[test]
++    fn import_error_is_a_std_error() {
++        let error: Box<dyn std::error::Error> = Box::new(ImportError::BadLine { line: 1 });
++        assert!(error.source().is_none());
++    }
++
++    #[test]
++    fn the_first_error_ends_the_parse() {
++        assert_eq!(
++            parse_stock("BOLT-7,1\nNUT-1\nbolt,1\nCAP-2,x\n"),
++            Err(ImportError::BadLine { line: 2 })
++        );
++    }
++
++    #[test]
++    fn a_carriage_return_outside_a_final_crlf_is_content() {
++        assert_eq!(
++            parse_stock("BOLT-7,3\r\r\nNUT-1,1\r"),
++            Err(ImportError::BadUnits {
++                line: 1,
++                units: "3\r".to_string()
++            })
++        );
++        assert_eq!(
++            parse_stock("NUT-1,1\r"),
++            Err(ImportError::BadUnits {
++                line: 1,
++                units: "1\r".to_string()
++            })
++        );
++    }
++}
+diff --git a/src/lib.rs b/src/lib.rs
+index 908a9e0..f4cc036 100644
+--- a/src/lib.rs
++++ b/src/lib.rs
+@@ -1,5 +1,7 @@
+ //! Keeps the stock count of a small shop: how many units of each item are on the shelf.
+ 
++pub mod import;
+ pub mod stock;
+ 
++pub use import::{parse_stock, ImportError};
+ pub use stock::Stock;
+diff --git a/tests/contract.rs b/tests/contract.rs
+new file mode 100644
+index 0000000..de25b34
+--- /dev/null
++++ b/tests/contract.rs
+@@ -0,0 +1,74 @@
++//! Holds what `parse_stock` promises its callers: the stock it gives for a good list and
++//! the error, with its line and text, for each kind of bad list.
++
++use stockroom::{parse_stock, ImportError, Stock};
++
++#[test]
++fn a_good_stock_list_gives_the_summed_units_of_each_sku() {
++    let text = "# stock from the supplier\r\n\
++                SKU , Units\r\n\
++                \r\n\
++                BOLT-7 ,\t12\r\n\
++                NUT-1, 007\n\
++                \t# a comment after blanks\n\
++                BOLT-7,1000\n";
++
++    let stock: Stock = parse_stock(text).expect("the list is good");
++
++    assert_eq!(stock.skus().collect::<Vec<_>>(), ["BOLT-7", "NUT-1"]);
++    assert_eq!(stock.units("BOLT-7"), 1012);
++    assert_eq!(stock.units("NUT-1"), 7);
++    assert_eq!(stock.total(), 1019);
++}
++
++#[test]
++fn a_line_without_exactly_one_comma_gives_bad_line_at_that_line() {
++    let error = parse_stock("BOLT-7,1\n\nNUT-1,2,3\n").unwrap_err();
++
++    assert!(matches!(error, ImportError::BadLine { line: 3 }));
++    assert!(error.to_string().contains("line 3"));
++}
++
++#[test]
++fn a_sku_outside_the_format_gives_bad_sku_with_the_trimmed_sku() {
++    let error = parse_stock("BOLT-7,1\n  bolt-8\t,2\n").unwrap_err();
++
++    assert!(matches!(
++        &error,
++        ImportError::BadSku { line: 2, sku } if sku == "bolt-8"
++    ));
++    assert!(error.to_string().contains("line 2"));
++}
++
++#[test]
++fn units_outside_0_to_1000000_give_bad_units_with_the_trimmed_units() {
++    let error = parse_stock("sku,units\nBOLT-7, +5 \n").unwrap_err();
++
++    assert!(matches!(
++        &error,
++        ImportError::BadUnits { line: 2, units } if units == "+5"
++    ));
++    assert!(error.to_string().contains("line 2"));
++}
++
++#[test]
++fn the_line_that_brings_a_sku_above_1000000_gives_too_many_units() {
++    let error = parse_stock("BOLT-7,999999\nNUT-1,5\nBOLT-7,1\nBOLT-7,1\n").unwrap_err();
++
++    assert!(matches!(
++        &error,
++        ImportError::TooManyUnits { line: 4, sku } if sku == "BOLT-7"
++    ));
++    assert!(error.to_string().contains("line 4"));
++}
++
++#[test]
++fn a_text_over_1048576_bytes_gives_too_large_before_any_line_is_read() {
++    let text = "bad line\n".repeat(200_000);
++
++    let error = parse_stock(&text).unwrap_err();
++
++    assert!(matches!(error, ImportError::TooLarge { bytes: 1_800_000 }));
++    let as_std_error: &dyn std::error::Error = &error;
++    assert!(as_std_error.to_string().contains("1800000"));
++}

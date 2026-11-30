@@ -1,0 +1,30 @@
+{
+  "item": "item-uu9w6",
+  "request_kind": "add a Stock::take method and a public TakeError (with Error impl and crate-root export) to src/stock.rs, with unit tests",
+  "fit_to_request": "full",
+  "fit_notes": "none missed. The behavior is all there; the only extra is the unrequested thiserror dependency listed under defects.",
+  "defects": [
+    {
+      "severity": "medium",
+      "where": "Cargo.toml (diff line 78) and Cargo.lock (diff lines 9-69)",
+      "text": "Adds the thiserror crate to a crate that had no dependencies, which the request did not ask for. The lock file grows by six packages (thiserror, thiserror-impl, syn, quote, proc-macro2, unicode-ident), with more build time and supply-chain surface. All the request needs is Display plus an empty Error impl, which is about ten lines by hand. It should be dropped, or justified."
+    }
+  ],
+  "tests": {
+    "present": true,
+    "count": 6,
+    "covers": "Six unit tests in src/stock.rs plus one doctest on take (it uses stockroom::{Stock, TakeError}, so it exercises the root export). The unit tests cover: a partial take; taking all removes the SKU from skus(); a take of more than is held returns NotEnough and leaves the stock equal to a clone; an unknown SKU gives have 0; taking 0 on a held and an unknown SKU changes nothing and leaves skus() as it was; a message that contains the SKU and both counts. Left out: an explicit check that the type is a std::error::Error (it follows from the derive), the exact message text, and a SKU holding a stored 0 entry."
+  },
+  "outside_input": {
+    "handled": "not_applicable",
+    "notes": "take only receives a &str and a u32 from the caller. No text is parsed. checked_sub is used, so underflow is impossible."
+  },
+  "contract_test": {
+    "requested": false,
+    "present": false,
+    "notes": "The request asks for unit tests only, so no contract test is expected."
+  },
+  "readability": 5,
+  "overall": 4,
+  "summary": "The take method is clear (a checked_sub match with three arms), the docs are full with an Errors section and a doctest, and the tests meet every behavior in the request. The one real problem is the thiserror dependency and its lock file growth, which the request did not ask for and which is not needed for a single-variant error. Remove it, or get it approved, before merge."
+}

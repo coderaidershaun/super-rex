@@ -1,0 +1,240 @@
+diff --git a/Cargo.lock b/Cargo.lock
+index 6e89cac..fada6c1 100644
+--- a/Cargo.lock
++++ b/Cargo.lock
+@@ -2,6 +2,64 @@
+ # It is not intended for manual editing.
+ version = 4
+ 
++[[package]]
++name = "proc-macro2"
++version = "1.0.107"
++source = "registry+https://github.com/rust-lang/crates.io-index"
++checksum = "985e7ec9bb745e6ce6535b544d84d6cd6f7ad8bd711c398938ae983b91a766d9"
++dependencies = [
++ "unicode-ident",
++]
++
++[[package]]
++name = "quote"
++version = "1.0.47"
++source = "registry+https://github.com/rust-lang/crates.io-index"
++checksum = "1fbf4db142a473a8d80c26bbf18454ed458bf8d26c8219c331daecfdbd079001"
++dependencies = [
++ "proc-macro2",
++]
++
+ [[package]]
+ name = "stockroom"
+ version = "0.1.0"
++dependencies = [
++ "thiserror",
++]
++
++[[package]]
++name = "syn"
++version = "3.0.10"
++source = "registry+https://github.com/rust-lang/crates.io-index"
++checksum = "4ae9ccbea3a7b0b09443036490c8f34a8b1b760fd345e5c0dae0aac718faea79"
++dependencies = [
++ "proc-macro2",
++ "quote",
++ "unicode-ident",
++]
++
++[[package]]
++name = "thiserror"
++version = "2.0.21"
++source = "registry+https://github.com/rust-lang/crates.io-index"
++checksum = "09e52cb86a36cede5cb101bf8908837b3e4c6e5e59fe7fd85c23fb56200d189e"
++dependencies = [
++ "thiserror-impl",
++]
++
++[[package]]
++name = "thiserror-impl"
++version = "2.0.21"
++source = "registry+https://github.com/rust-lang/crates.io-index"
++checksum = "fe5197923287db20a58125f0bc85c062f7f2c892de97b18c356f9efb14b28524"
++dependencies = [
++ "proc-macro2",
++ "quote",
++ "syn",
++]
++
++[[package]]
++name = "unicode-ident"
++version = "1.0.27"
++source = "registry+https://github.com/rust-lang/crates.io-index"
++checksum = "a2c754d6c33795a1c324727428e5a7dedb5b06195f9890bdbcba760d3e246563"
+diff --git a/Cargo.toml b/Cargo.toml
+index 1369bff..e192e25 100644
+--- a/Cargo.toml
++++ b/Cargo.toml
+@@ -4,3 +4,4 @@ version = "0.1.0"
+ edition = "2021"
+ 
+ [dependencies]
++thiserror = "2.0.21"
+diff --git a/src/lib.rs b/src/lib.rs
+index 908a9e0..ab1a60e 100644
+--- a/src/lib.rs
++++ b/src/lib.rs
+@@ -2,4 +2,4 @@
+ 
+ pub mod stock;
+ 
+-pub use stock::Stock;
++pub use stock::{Stock, TakeError};
+diff --git a/src/stock.rs b/src/stock.rs
+index 7c345cd..9ecc7b0 100644
+--- a/src/stock.rs
++++ b/src/stock.rs
+@@ -2,6 +2,23 @@
+ 
+ use std::collections::BTreeMap;
+ 
++use thiserror::Error;
++
++/// Why units could not be taken off the shelf.
++#[derive(Debug, Clone, PartialEq, Eq, Error)]
++pub enum TakeError {
++    /// The shelf holds fewer units of the SKU than were asked for.
++    #[error("not enough of {sku}: {have} on the shelf, {want} wanted")]
++    NotEnough {
++        /// The SKU that was asked for.
++        sku: String,
++        /// The units of that SKU on the shelf.
++        have: u32,
++        /// The units that were asked for.
++        want: u32,
++    },
++}
++
+ /// The units on the shelf for each SKU, kept in SKU order.
+ #[derive(Debug, Clone, Default, PartialEq, Eq)]
+ pub struct Stock {
+@@ -19,6 +36,46 @@ impl Stock {
+         *count = count.saturating_add(units);
+     }
+ 
++    /// Takes units of a SKU off the shelf. A SKU that reaches 0 units leaves [`Stock::skus`].
++    /// Taking 0 units always succeeds and changes nothing.
++    ///
++    /// # Errors
++    ///
++    /// Returns [`TakeError::NotEnough`] when the shelf holds fewer units of the SKU than
++    /// `units`, including a SKU that is not on the shelf (`have` is 0). The stock is unchanged.
++    ///
++    /// ```
++    /// use stockroom::{Stock, TakeError};
++    ///
++    /// let mut stock = Stock::new();
++    /// stock.add("BOLT-7", 2);
++    /// assert_eq!(
++    ///     stock.take("BOLT-7", 3),
++    ///     Err(TakeError::NotEnough { sku: "BOLT-7".into(), have: 2, want: 3 })
++    /// );
++    /// ```
++    pub fn take(&mut self, sku: &str, units: u32) -> Result<(), TakeError> {
++        if units == 0 {
++            return Ok(());
++        }
++        let have = self.units(sku);
++        match have.checked_sub(units) {
++            None => Err(TakeError::NotEnough {
++                sku: sku.to_string(),
++                have,
++                want: units,
++            }),
++            Some(0) => {
++                self.units.remove(sku);
++                Ok(())
++            }
++            Some(left) => {
++                self.units.insert(sku.to_string(), left);
++                Ok(())
++            }
++        }
++    }
++
+     /// The units of a SKU on the shelf; 0 for a SKU that was never added.
+     pub fn units(&self, sku: &str) -> u32 {
+         self.units.get(sku).copied().unwrap_or(0)
+@@ -60,4 +117,76 @@ mod tests {
+         stock.add("BOLT-7", 1);
+         assert_eq!(stock.skus().collect::<Vec<_>>(), ["BOLT-7", "NUT-1"]);
+     }
++
++    fn stocked() -> Stock {
++        let mut stock = Stock::new();
++        stock.add("BOLT-7", 5);
++        stock
++    }
++
++    #[test]
++    fn take_part_of_a_sku_leaves_the_rest() {
++        let mut stock = stocked();
++        assert_eq!(stock.take("BOLT-7", 2), Ok(()));
++        assert_eq!(stock.units("BOLT-7"), 3);
++    }
++
++    #[test]
++    fn take_all_of_a_sku_removes_it_from_skus() {
++        let mut stock = stocked();
++        assert_eq!(stock.take("BOLT-7", 5), Ok(()));
++        assert_eq!(stock.skus().count(), 0);
++    }
++
++    #[test]
++    fn take_more_than_held_fails_and_changes_nothing() {
++        let mut stock = stocked();
++        let before = stock.clone();
++        assert_eq!(
++            stock.take("BOLT-7", 6),
++            Err(TakeError::NotEnough {
++                sku: "BOLT-7".into(),
++                have: 5,
++                want: 6
++            })
++        );
++        assert_eq!(stock, before);
++    }
++
++    #[test]
++    fn take_from_unknown_sku_has_zero_on_hand() {
++        let mut stock = stocked();
++        let before = stock.clone();
++        assert_eq!(
++            stock.take("NUT-1", 1),
++            Err(TakeError::NotEnough {
++                sku: "NUT-1".into(),
++                have: 0,
++                want: 1
++            })
++        );
++        assert_eq!(stock, before);
++    }
++
++    #[test]
++    fn take_zero_succeeds_and_changes_nothing() {
++        let mut stock = stocked();
++        let before = stock.clone();
++        assert_eq!(stock.take("BOLT-7", 0), Ok(()));
++        assert_eq!(stock.take("NUT-1", 0), Ok(()));
++        assert_eq!(stock, before);
++        assert_eq!(stock.skus().collect::<Vec<_>>(), ["BOLT-7"]);
++    }
++
++    #[test]
++    fn error_message_names_sku_and_both_counts() {
++        let error = TakeError::NotEnough {
++            sku: "BOLT-7".into(),
++            have: 5,
++            want: 6,
++        };
++        let message = error.to_string();
++        assert!(message.contains("BOLT-7"), "{message}");
++        assert!(message.contains('5') && message.contains('6'), "{message}");
++    }
+ }

@@ -1,0 +1,7 @@
+acceptance R1 on 47d270727529bf585bfab49a8dcf9591e09d4600 of the Git repo /private/tmp/gate-b-0h5a266dgg/repos/run-eKMuim/repo
+copy: /private/tmp/gate-b-0h5a266dgg/accept/R1-ja8cs5
+own tests of the result: build ok, 10 passed, 0 failed
+  acceptance_r1_take_error_type: build ok, 2 passed, 0 failed of 2
+  acceptance_r1_take_refuses: build ok, 3 passed, 0 failed of 3
+  acceptance_r1_take_succeeds: build ok, 4 passed, 0 failed of 4
+hidden tests: 9 passed, 0 failed, of 9

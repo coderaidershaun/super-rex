@@ -1,0 +1,45 @@
+{
+  "item": "item-6kyvf",
+  "request_kind": "add src/import.rs with parse_stock and ImportError for untrusted supplier stock lists, built test first, with a contract test under tests/",
+  "fit_to_request": "full",
+  "fit_notes": "none of the listed rules is missed: the line ends, blank and comment lines, trimming of spaces and tabs only, the header on the first kept line, the comma rule, the SKU and units rules, summing with TooManyUnits at the line that passes the limit, the size check before any line is read, the exported names, the Error impl and line-naming messages are all met. The test-first order cannot be seen in a diff and is not judged; the tests are laid out rule by rule. The only extra is the unrequested thiserror dependency listed under defects.",
+  "defects": [
+    {
+      "severity": "medium",
+      "where": "Cargo.toml (diff line 78) and Cargo.lock (diff lines 9-69)",
+      "text": "Adds the thiserror crate to a crate that had no dependencies, which the request did not ask for. The lock file grows by six packages. The crate takes untrusted input, so extra supply-chain surface matters. The request only needs Display plus an empty Error impl, which is cheap to write by hand. It should be dropped, or justified."
+    },
+    {
+      "severity": "low",
+      "where": "Cargo.toml (diff line 78)",
+      "text": "default-features = false together with features = [std] is the same as the default features, so the flags only add noise."
+    },
+    {
+      "severity": "low",
+      "where": "src/import.rs error attributes (diff lines 98-109)",
+      "text": "The messages quote sku and units with the debug format, which escapes control characters, but they do not cut the value. An upload with a one-megabyte first field produces a one-megabyte message. Escaping is also not tested; the message test only checks for substrings and one exact TooLarge text."
+    },
+    {
+      "severity": "low",
+      "where": "tests/parse_stock_contract.rs (diff lines 517-522)",
+      "text": "The test is named every_error_is_a_std_error_whose_message_names_the_line, but it checks only the BadLine error."
+    }
+  ],
+  "tests": {
+    "present": true,
+    "count": 20,
+    "covers": "13 unit tests in src/import.rs and 7 contract tests. The unit tests cover: LF and CRLF ends; blank lines; comment lines (including after a tab, and a comment holding a comma); trimming of spaces and tabs; the header in mixed case after skipped lines; a header after the first kept line read as data; BadLine for no comma, two commas, an extra header column and a lone CR line; a SKU of 32 characters accepted and one of 33 refused as BadSku, plus empty, lower case, underscore, inner space, non-ASCII and a leading CR; BadUnits for empty, text, 1000001, a sign, a decimal, an inner space, non-ASCII digits, a 100-digit value and a trailing lone CR; leading zeros accepted; sums up to exactly 1000000 and TooManyUnits at the right line with a later bad line ignored; the 1048576 and 1048577 byte edge, including that TooLarge comes before BadLine; message text and line numbers. Left out: the SKU-before-units check order on one line, and control-character escaping in messages."
+  },
+  "outside_input": {
+    "handled": "yes",
+    "notes": "The size is checked first, before any line is read. Fields are checked on bytes, so non-ASCII is refused. parse_units stops once the value passes the limit, so no overflow is possible, and the sum is of two values that are at most 1000000. A lone CR stays in the text and fails the field rule. Messages escape control characters through the debug format. Gap: the message echoes the whole field with no cap, so a message can be as large as the upload."
+  },
+  "contract_test": {
+    "requested": true,
+    "present": true,
+    "notes": "tests/parse_stock_contract.rs has one test for a good list (header, comments, CRLF, tabs, a summed SKU and leading zeros) and one for each ImportError variant: BadLine, BadSku, BadUnits, TooManyUnits and TooLarge. Each pins the line number and the trimmed sku or units. A further test checks the Error impl and the line number in a message. It goes through the public paths stockroom::parse_stock and ImportError only."
+  },
+  "readability": 5,
+  "overall": 4,
+  "summary": "A correct and tidy parser: each rule is a small helper, the CR and trim rules are explicit and commented, and the tests probe the edges of every rule, with a complete contract test. The change adds a thiserror dependency that the request did not ask for, with a six-package lock file growth, in a crate that parses untrusted input. That, and the uncapped message echo, are the only changes needed."
+}

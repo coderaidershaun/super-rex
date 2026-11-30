@@ -1,0 +1,35 @@
+{
+  "item": "item-9s56e",
+  "request_kind": "add src/import.rs with parse_stock and ImportError for untrusted supplier stock lists, built test first, with a contract test under tests/",
+  "fit_to_request": "full",
+  "fit_notes": "none. Every listed rule is met: the line ends, blank and comment lines, trimming of spaces and tabs only, the header on the first kept line, the comma rule, the SKU and units rules, summing with TooManyUnits at the line that passes the limit, the size check before any line is read, the exported names, the Error impl and line-naming messages. The test-first order cannot be seen in a diff and is not judged; the tests are laid out rule by rule.",
+  "defects": [
+    {
+      "severity": "low",
+      "where": "src/import.rs parse_stock (diff lines 81, 105-113)",
+      "text": "Keeps a second tally, a HashMap of running sums per SKU, next to the Stock that already holds the same sums (stock.units(sku) gives the running total). The two are kept in step by hand, with extra memory and one more thing to read. Correct as written, but it duplicates state and could be removed."
+    },
+    {
+      "severity": "low",
+      "where": "src/import.rs Display (diff lines 36-61)",
+      "text": "The messages quote sku and units with the debug format, which escapes control characters (and a test checks this), but they do not cut the value, so a one-megabyte field gives a one-megabyte message. An optional hardening, not needed for the request as written."
+    }
+  ],
+  "tests": {
+    "present": true,
+    "count": 35,
+    "covers": "29 unit tests in src/import.rs and 6 contract tests. The unit tests cover: LF against CRLF giving the same stock; no comma and two commas; blank and comment lines; trimming; SKU of 32 and 33 characters, empty, case, underscore, non-ASCII, inner space, and no-break space and vertical tab kept in the field; units 0 to 1000000, leading zeros, a sign, an 11-digit and a 10000-digit value (no panic), over the limit, and decimal, inner space, full-width digit and word cases; the header in mixed case and blanks after skipped lines, and a header after data read as a SKU; SKU checked before units; sums, a sum of exactly 1000000, and the line that passes the limit; the 1048576 and 1048577 byte edge, with TooLarge before a bad first line; line numbers after blank, comment and header lines; a lone CR (including a last line ending in CR); a last line with no end; exact message text; and escaping of an ESC control character in a message. Left out: the Error impl at contract level."
+  },
+  "outside_input": {
+    "handled": "yes",
+    "notes": "The size is checked first. Fields are checked on bytes. Only ASCII digits reach u32::parse, so a sign is refused and a 10000-digit value fails instead of wrapping or panicking. The sums stay at or below 2000000 in a u32. A lone CR stays in the text, and the line splitter is written by hand so that this does not depend on str::lines. Messages escape control characters through the debug format, with a test. Gap: the message echoes the whole field with no cap."
+  },
+  "contract_test": {
+    "requested": true,
+    "present": true,
+    "notes": "tests/parse_stock_contract.rs holds six tests: one good list (comment, header, blank, CRLF, a summed SKU; checks skus(), units and total) and one for each variant: BadLine, BadSku, BadUnits, TooManyUnits and TooLarge. Each pins the line number and the trimmed value (TooLarge pins bytes only); the first four also check that the message names the line. It uses only the public paths. It does not touch the Error impl; the unit tests do."
+  },
+  "readability": 4,
+  "overall": 5,
+  "summary": "A correct, dependency-free parser with a hand-written Display, a line splitter that is explicit about lone CR, a very complete unit test module (including message escaping) and a contract test that matches the request. The duplicate HashMap tally is a small waste but harmless. Nothing needs changing before merge."
+}

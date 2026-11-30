@@ -1,0 +1,10 @@
+acceptance R2 on 786bf3ca8e8943a86d3cf76801a4ed67bda4e320 of the Git repo /private/tmp/gate-b-0h5a266dgg/repos/run-M2wgOK/repo
+copy: /private/tmp/gate-b-0h5a266dgg/accept/R2-sZ0MFw
+own tests of the result: build ok, 23 passed, 0 failed
+  acceptance_r2_bad_line: build ok, 5 passed, 0 failed of 5
+  acceptance_r2_bad_sku: build ok, 6 passed, 0 failed of 6
+  acceptance_r2_bad_units: build ok, 9 passed, 0 failed of 9
+  acceptance_r2_error_type: build ok, 1 passed, 0 failed of 1
+  acceptance_r2_good_lists: build ok, 13 passed, 0 failed of 13
+  acceptance_r2_limits: build ok, 4 passed, 0 failed of 4
+hidden tests: 38 passed, 0 failed, of 38

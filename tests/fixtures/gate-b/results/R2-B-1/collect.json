@@ -1,0 +1,534 @@
+{
+  "collector": "gate-b collect 1",
+  "store": {
+    "path": "/private/tmp/gate-b-0h5a266dgg/repos/run-C0z6LG/repo/.rex/rex.db",
+    "read_from": {
+      "copy": "/private/tmp/gate-b-0h5a266dgg/collect/store-heJs5p",
+      "filled_by": "(cd /private/tmp/gate-b-0h5a266dgg/repos/run-C0z6LG/repo && REX_STORE=/private/tmp/gate-b-0h5a266dgg/collect/store-heJs5p /private/tmp/gate-b-0h5a266dgg/build/0ff1f82aca6dd40f1e85c8d274c48d374f4cb4fd/target/debug/rex job show 0h5fcjtfpt), exit 0",
+      "cost_usd": "4.841926",
+      "cost_unpriced_requests": "0",
+      "tokens_provisional": "yes",
+      "incomplete": "no",
+      "run_store_before": "rex.db=6452dcfa3e9a15fdca6db7044302670d1cf5d0290dfaff6198a492f259d3380b rex.db-wal=e3b0c44298fc1c149afbf4c8996fb92427ae41e4649b934ca495991b7852b855 rex.db-shm=fd4c9fda9cd3f9ae7c962b0ddf37232294d55580e1aa165aa06129b8549389eb",
+      "run_store_after": "rex.db=6452dcfa3e9a15fdca6db7044302670d1cf5d0290dfaff6198a492f259d3380b rex.db-wal=e3b0c44298fc1c149afbf4c8996fb92427ae41e4649b934ca495991b7852b855 rex.db-shm=fd4c9fda9cd3f9ae7c962b0ddf37232294d55580e1aa165aa06129b8549389eb"
+    },
+    "store_version": "2",
+    "record_version": "2",
+    "new_flow_tables": true
+  },
+  "jobs_in_store": 1,
+  "job": {
+    "id": "0h5fcjtfpt",
+    "status": "delivered",
+    "outcome": "parse_stock and ImportError built test first on rex/0h5fcjtfpt; tests and clippy pass; reviewed; kept unmerged as requested",
+    "branch": "rex/0h5fcjtfpt",
+    "base": "main",
+    "worktree": "/private/tmp/gate-b-0h5a266dgg/repos/run-C0z6LG/repo.worktrees/0h5fcjtfpt",
+    "degraded": null,
+    "orchestrator": "single-builder-reviewer",
+    "created_at": "2026-11-30T09:50:43.704Z",
+    "updated_at": "2026-11-30T10:04:24.259Z"
+  },
+  "reached_planned": {
+    "value": true,
+    "at": "2026-11-30T09:56:24.537Z"
+  },
+  "closed_delivered": {
+    "value": true,
+    "status": "delivered",
+    "at": "2026-11-30T10:04:24.259Z"
+  },
+  "transitions": [
+    {
+      "from_status": null,
+      "to_status": "created",
+      "event": "job open",
+      "at": "2026-11-30T09:50:43.704Z"
+    },
+    {
+      "from_status": "created",
+      "to_status": "planned",
+      "event": "job plan",
+      "at": "2026-11-30T09:56:24.537Z"
+    },
+    {
+      "from_status": "planned",
+      "to_status": "delivered",
+      "event": "job close",
+      "at": "2026-11-30T10:04:24.259Z"
+    }
+  ],
+  "cap_lines": {
+    "rex_assign": [
+      {
+        "cap": "3",
+        "cap_from": "session"
+      },
+      {
+        "cap": "3",
+        "cap_from": "session"
+      },
+      {
+        "cap": "3",
+        "cap_from": "session"
+      }
+    ],
+    "rex_job_plan": [
+      {
+        "cap": "3",
+        "status": "planned"
+      }
+    ]
+  },
+  "tasks": [
+    {
+      "task": "T1",
+      "full": [
+        {
+          "skill": "rex-code-essentials",
+          "source": "rule",
+          "declared_by": null
+        },
+        {
+          "skill": "rex-code-tests-contract-seams",
+          "source": "declared",
+          "declared_by": null
+        },
+        {
+          "skill": "rex-code-tdd",
+          "source": "declared",
+          "declared_by": null
+        }
+      ],
+      "open_when": [
+        {
+          "item": "open_when.rex-code-tests-unit-testing",
+          "case": "you write an inline unit test in src/import.rs; each rule test stays in the final tree, never delete it, because the contract test covers only the good list and the five variants",
+          "source": "override",
+          "declared_by": null
+        },
+        {
+          "item": "open_when.rex-code-failure-policy",
+          "case": "you decide what parse_stock does on each ImportError variant of the untrusted upload",
+          "source": "declared",
+          "declared_by": null
+        },
+        {
+          "item": "open_when.rex-code-folder-management",
+          "case": "you add src/import.rs, its export in src/lib.rs, or the contract test file under tests/",
+          "source": "override",
+          "declared_by": null
+        },
+        {
+          "item": "open_when.rex-code-philosophy",
+          "case": "you weigh simplicity against abstraction, tests or speed, and this page is not enough",
+          "source": "rule",
+          "declared_by": "rex-code-essentials"
+        },
+        {
+          "item": "open_when.rex-code-commenting",
+          "case": "you write a module comment, doc comment or flag, and this page is not enough",
+          "source": "rule",
+          "declared_by": "rex-code-essentials"
+        },
+        {
+          "item": "open_when.rex-code-ergonomics",
+          "case": "you design a public API, names, types or signatures, and this page is not enough",
+          "source": "rule",
+          "declared_by": "rex-code-essentials"
+        },
+        {
+          "item": "open_when.rex-code-error-writing",
+          "case": "you design error types or error messages, and this page is not enough",
+          "source": "rule",
+          "declared_by": "rex-code-essentials"
+        },
+        {
+          "item": "file.rex-code-tests-contract-seams/examples.md",
+          "case": "you write a contract test and want its shape",
+          "source": "declared",
+          "declared_by": "rex-code-tests-contract-seams"
+        },
+        {
+          "item": "file.rex-code-tdd/mocking.md",
+          "case": "a test crosses to an outside API or database, depends on time or randomness, or crosses the file system",
+          "source": "declared",
+          "declared_by": "rex-code-tests-contract-seams"
+        },
+        {
+          "item": "file.rex-code-failure-policy/failure-table.md",
+          "case": "you write the failure class of each ImportError variant of the untrusted upload",
+          "source": "override",
+          "declared_by": null
+        },
+        {
+          "item": "file.rex-code-commenting/module-comments.md",
+          "case": "you write the opening comment of src/import.rs or of the contract test file",
+          "source": "override",
+          "declared_by": null
+        }
+      ],
+      "left_out": [
+        "rex-code-spike",
+        "rex-code-tests-integration-testing",
+        "rex-gap-ts"
+      ],
+      "other": [],
+      "rows": 19
+    },
+    {
+      "task": "reviewer",
+      "full": [
+        {
+          "skill": "rex-pr-review",
+          "source": "override",
+          "declared_by": null
+        }
+      ],
+      "open_when": [
+        {
+          "item": "open_when.rex-code-failure-policy",
+          "case": "you judge how parse_stock rejects untrusted supplier input on each error",
+          "source": "override",
+          "declared_by": null
+        },
+        {
+          "item": "open_when.rex-code-essentials",
+          "case": "you judge whether ImportError, parse_stock, or the tests break a coding rule",
+          "source": "override",
+          "declared_by": null
+        }
+      ],
+      "left_out": [],
+      "other": [],
+      "rows": 3
+    }
+  ],
+  "plan_file": [
+    {
+      "task": "T1",
+      "skill": "rex-code-essentials",
+      "file": "SKILL.md",
+      "placement": "full",
+      "origin": null
+    },
+    {
+      "task": "T1",
+      "skill": "rex-code-tdd",
+      "file": "SKILL.md",
+      "placement": "full",
+      "origin": null
+    },
+    {
+      "task": "T1",
+      "skill": "rex-code-tests-contract-seams",
+      "file": "SKILL.md",
+      "placement": "full",
+      "origin": null
+    },
+    {
+      "task": "T1",
+      "skill": "rex-code-commenting",
+      "file": "SKILL.md",
+      "placement": "open-when",
+      "origin": "declared"
+    },
+    {
+      "task": "T1",
+      "skill": "rex-code-commenting",
+      "file": "module-comments.md",
+      "placement": "open-when",
+      "origin": "added"
+    },
+    {
+      "task": "T1",
+      "skill": "rex-code-ergonomics",
+      "file": "SKILL.md",
+      "placement": "open-when",
+      "origin": "declared"
+    },
+    {
+      "task": "T1",
+      "skill": "rex-code-error-writing",
+      "file": "SKILL.md",
+      "placement": "open-when",
+      "origin": "declared"
+    },
+    {
+      "task": "T1",
+      "skill": "rex-code-failure-policy",
+      "file": "SKILL.md",
+      "placement": "open-when",
+      "origin": "added"
+    },
+    {
+      "task": "T1",
+      "skill": "rex-code-failure-policy",
+      "file": "failure-table.md",
+      "placement": "open-when",
+      "origin": "added"
+    },
+    {
+      "task": "T1",
+      "skill": "rex-code-folder-management",
+      "file": "SKILL.md",
+      "placement": "open-when",
+      "origin": "added"
+    },
+    {
+      "task": "T1",
+      "skill": "rex-code-philosophy",
+      "file": "SKILL.md",
+      "placement": "open-when",
+      "origin": "declared"
+    },
+    {
+      "task": "T1",
+      "skill": "rex-code-tdd",
+      "file": "mocking.md",
+      "placement": "open-when",
+      "origin": "declared"
+    },
+    {
+      "task": "T1",
+      "skill": "rex-code-tests-contract-seams",
+      "file": "examples.md",
+      "placement": "open-when",
+      "origin": "declared"
+    },
+    {
+      "task": "T1",
+      "skill": "rex-code-tests-unit-testing",
+      "file": "SKILL.md",
+      "placement": "open-when",
+      "origin": "added"
+    },
+    {
+      "task": "reviewer",
+      "skill": "rex-pr-review",
+      "file": "SKILL.md",
+      "placement": "full",
+      "origin": null
+    },
+    {
+      "task": "reviewer",
+      "skill": "rex-code-essentials",
+      "file": "SKILL.md",
+      "placement": "open-when",
+      "origin": "added"
+    },
+    {
+      "task": "reviewer",
+      "skill": "rex-code-failure-policy",
+      "file": "SKILL.md",
+      "placement": "open-when",
+      "origin": "added"
+    }
+  ],
+  "briefs": [
+    {
+      "agent_id": "ae1d5215fd1a8f631",
+      "role": "decision-maker",
+      "agent_type": "super-rex:model-high-effort-medium",
+      "assembled": "yes",
+      "headers": [
+        "Rex-Job: 0h5fcjtfpt",
+        "Rex-Role: decision-maker"
+      ],
+      "skills_attached": "orchestration-builder",
+      "skills_opened": "",
+      "brief_words": 5611,
+      "skill_words_total": 4317,
+      "skill_words_of_task_skills": 0,
+      "skills": [
+        {
+          "name": "orchestration-builder",
+          "file": "stages/1-skills/stage.md",
+          "words": 1491
+        },
+        {
+          "name": "orchestration-builder",
+          "file": "stages/2-work-breakdown/stage.md",
+          "words": 1365
+        },
+        {
+          "name": "orchestration-builder",
+          "file": "stages/3-orchestration/stage.md",
+          "words": 1461
+        }
+      ]
+    },
+    {
+      "agent_id": "a22b6890d18ee398d",
+      "role": "decision-challenger",
+      "agent_type": "super-rex:model-high-effort-medium",
+      "assembled": "yes",
+      "headers": [
+        "Rex-Job: 0h5fcjtfpt",
+        "Rex-Role: decision-challenger"
+      ],
+      "skills_attached": "orchestration-builder",
+      "skills_opened": "",
+      "brief_words": 4517,
+      "skill_words_total": 3535,
+      "skill_words_of_task_skills": 0,
+      "skills": [
+        {
+          "name": "orchestration-builder",
+          "file": "stages/challenge/stage.md",
+          "words": 1483
+        },
+        {
+          "name": "orchestration-builder",
+          "file": "stages/1-skills/assign.md",
+          "words": 2052
+        }
+      ]
+    },
+    {
+      "agent_id": "a11e7f2451bd23395",
+      "role": "engineer",
+      "agent_type": "super-rex:model-high-effort-high",
+      "assembled": "yes",
+      "headers": [
+        "Rex-Job: 0h5fcjtfpt",
+        "Rex-Role: engineer"
+      ],
+      "skills_attached": "rex-code-essentials,rex-code-tdd,rex-code-tests-contract-seams",
+      "skills_opened": "",
+      "brief_words": 3910,
+      "skill_words_total": 2325,
+      "skill_words_of_task_skills": 2325,
+      "skills": [
+        {
+          "name": "rex-code-essentials",
+          "file": "SKILL.md",
+          "words": 662
+        },
+        {
+          "name": "rex-code-tests-contract-seams",
+          "file": "SKILL.md",
+          "words": 742
+        },
+        {
+          "name": "rex-code-tdd",
+          "file": "SKILL.md",
+          "words": 921
+        }
+      ]
+    },
+    {
+      "agent_id": "a1b9afd8fc94d74f1",
+      "role": "reviewer",
+      "agent_type": "super-rex:model-high-effort-medium",
+      "assembled": "yes",
+      "headers": [
+        "Rex-Job: 0h5fcjtfpt",
+        "Rex-Role: reviewer"
+      ],
+      "skills_attached": "rex-pr-review",
+      "skills_opened": "",
+      "brief_words": 2536,
+      "skill_words_total": 1509,
+      "skill_words_of_task_skills": 1509,
+      "skills": [
+        {
+          "name": "rex-pr-review",
+          "file": "SKILL.md",
+          "words": 1509
+        }
+      ]
+    }
+  ],
+  "close": {
+    "answered": true,
+    "status": "delivered",
+    "spent_usd": "4.64",
+    "cost_of_record_usd": "4.84",
+    "runs": "4",
+    "degraded": "none",
+    "open_when": [
+      "open_when.T1.rex-code-tests-unit-testing=added,not_opened",
+      "open_when.T1.rex-code-failure-policy=added,not_opened",
+      "open_when.T1.rex-code-folder-management=added,not_opened",
+      "open_when.T1.rex-code-philosophy=declared,not_opened",
+      "open_when.T1.rex-code-commenting=declared,not_opened",
+      "open_when.T1.rex-code-ergonomics=declared,not_opened",
+      "open_when.T1.rex-code-error-writing=declared,not_opened",
+      "open_when.T1.rex-code-tests-contract-seams/examples.md=declared,not_opened",
+      "open_when.T1.rex-code-tdd/mocking.md=declared,not_opened",
+      "open_when.T1.rex-code-failure-policy/failure-table.md=added,not_opened",
+      "open_when.T1.rex-code-commenting/module-comments.md=added,not_opened",
+      "open_when.reviewer.rex-code-failure-policy=added,not_opened",
+      "open_when.reviewer.rex-code-essentials=added,not_opened"
+    ],
+    "missed": [],
+    "extra": [],
+    "kept": [
+      "kept.branch=rex/0h5fcjtfpt: it holds commits that are not on main"
+    ],
+    "removed": [
+      "removed.worktree=/private/tmp/gate-b-0h5a266dgg/repos/run-C0z6LG/repo.worktrees/0h5fcjtfpt"
+    ]
+  },
+  "agents": {
+    "store_runs": 4,
+    "transcript_agent_calls": 4
+  },
+  "passes": {
+    "rule": "breakdown lines that name 'pass <n>'",
+    "count": 0,
+    "lines": [],
+    "tasks": 2,
+    "task_ids": [
+      "T1",
+      "reviewer"
+    ],
+    "breakdown": "Job has one outcome: one task T1, plus builder task row `reviewer`.\n\n| Task | Outcome | Evidence | Depends on | Owns | Group |\n| --- | --- | --- | --- | --- | --- |\n| T1 | `stockroom::parse_stock(text: &str) -> Result<Stock, ImportError>` and `stockroom::ImportError` in new module src/import.rs, exported from src/lib.rs, obeying every rule of the request. Built test first. std only, Cargo.toml + Cargo.lock unchanged; ImportError implements Display + std::error::Error by hand. | (1) cargo test passes; (2) cargo clippy --all-targets -- -D warnings passes; (3) git diff main -- Cargo.toml Cargo.lock empty; (4) contract test under tests/: one good list + one per variant; (5) inline rule tests in src/import.rs stay, report lists test per rule; (6) named edge tests: `+5`, `5 0`, non-ASCII digit, 99999999999 -> BadUnits; 1000000 ok, 1000001 BadUnits; oversized text with bad first line -> TooLarge; line numbers count blank/comment lines; \\r\\n parses; header after first non-skipped line errors; 33-char SKU and lower-case SKU -> BadSku; TooManyUnits names passing line; (7) report shows failing test before code of each rule; (8) module comments on new files. | — | src/import.rs, src/lib.rs, tests/ | 1 |\n\nDECISION CHECK: challenger a22b6890d18ee398d, 11 findings: 9 confirmed (unit-test retention, no dependency, edge-case evidence, failure-table.md, module-comments.md, folder-management case, reviewer coding rules, engineer reliability high, builder confirms repairs), 2 rejected (error-writing/examples.md uses thiserror; tdd sibling files reachable from SKILL.md)."
+  },
+  "spend": {
+    "result_total_cost_usd": 5.2111572,
+    "store_usd": 4.8419,
+    "store_rule": "session_tokens.cost_nanodollars + sum(sub_agent_run.cost_nanodollars) of the job, at list prices",
+    "session_tokens_provisional": "1",
+    "rex_job_show_cost_usd": 4.841926
+  },
+  "wall": {
+    "job_created_at": "2026-11-30T09:50:43.704Z",
+    "job_last_transition_at": "2026-11-30T10:04:24.259Z",
+    "job_minutes": 13.68,
+    "runner_started_at": "2026-11-30T09:50:20.599Z",
+    "runner_ended_at": "2026-11-30T10:04:33.426Z",
+    "runner_minutes": 14.21,
+    "result_duration_ms": 19397
+  },
+  "session": {
+    "result_subtype": "success",
+    "num_turns": 5,
+    "claude_code": "2.1.332",
+    "model": "claude-opus-5-5"
+  },
+  "raw_library_calls": 0,
+  "tool_calls": 167,
+  "permission_denials": [],
+  "diff": {
+    "base": "27f0b2a83f04be0e54be3472cdfaf83c85adce8d",
+    "branch": "rex/0h5fcjtfpt",
+    "head": "37e88c139f008d072875f1f214ef9fcc1fc70eff",
+    "commits": 5,
+    "files_changed": 4,
+    "insertions": 573,
+    "deletions": 0,
+    "files": [
+      "src/import.rs",
+      "src/lib.rs",
+      "tests/contract/main.rs",
+      "tests/contract/parse_stock.rs"
+    ],
+    "branches": [
+      "main 27f0b2a83f04be0e54be3472cdfaf83c85adce8d",
+      "rex/0h5fcjtfpt 37e88c139f008d072875f1f214ef9fcc1fc70eff"
+    ],
+    "patch_file": "diff.patch"
+  }
+}

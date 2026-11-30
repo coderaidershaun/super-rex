@@ -1,0 +1,172 @@
+diff --git a/src/lib.rs b/src/lib.rs
+index 908a9e0..ab1a60e 100644
+--- a/src/lib.rs
++++ b/src/lib.rs
+@@ -2,4 +2,4 @@
+ 
+ pub mod stock;
+ 
+-pub use stock::Stock;
++pub use stock::{Stock, TakeError};
+diff --git a/src/stock.rs b/src/stock.rs
+index 7c345cd..a801adb 100644
+--- a/src/stock.rs
++++ b/src/stock.rs
+@@ -1,6 +1,7 @@
+ //! The stock of a shop: a count of units for each item, keyed by its SKU.
+ 
+ use std::collections::BTreeMap;
++use std::fmt;
+ 
+ /// The units on the shelf for each SKU, kept in SKU order.
+ #[derive(Debug, Clone, Default, PartialEq, Eq)]
+@@ -8,6 +9,32 @@ pub struct Stock {
+     units: BTreeMap<String, u32>,
+ }
+ 
++/// Why a take from the shelf failed.
++#[derive(Debug, Clone, PartialEq, Eq)]
++pub enum TakeError {
++    /// The shelf holds fewer units of the SKU than were asked for.
++    NotEnough {
++        /// The SKU that was asked for.
++        sku: String,
++        /// The units on the shelf.
++        have: u32,
++        /// The units that were asked for.
++        want: u32,
++    },
++}
++
++impl fmt::Display for TakeError {
++    fn fmt(&self, f: &mut fmt::Formatter<'_>) -> fmt::Result {
++        match self {
++            TakeError::NotEnough { sku, have, want } => {
++                write!(f, "not enough units of {sku}: have {have}, want {want}")
++            }
++        }
++    }
++}
++
++impl std::error::Error for TakeError {}
++
+ impl Stock {
+     pub fn new() -> Self {
+         Self::default()
+@@ -19,6 +46,31 @@ impl Stock {
+         *count = count.saturating_add(units);
+     }
+ 
++    /// Takes units of a SKU off the shelf. A SKU that reaches 0 units leaves the shelf.
++    ///
++    /// # Errors
++    /// Returns `TakeError::NotEnough` when the shelf holds fewer units than asked;
++    /// the stock is left as it was. Taking 0 units always succeeds.
++    pub fn take(&mut self, sku: &str, units: u32) -> Result<(), TakeError> {
++        if units == 0 {
++            return Ok(());
++        }
++        let have = self.units(sku);
++        if have < units {
++            return Err(TakeError::NotEnough {
++                sku: sku.to_string(),
++                have,
++                want: units,
++            });
++        }
++        if have == units {
++            self.units.remove(sku);
++        } else {
++            self.units.insert(sku.to_string(), have - units);
++        }
++        Ok(())
++    }
++
+     /// The units of a SKU on the shelf; 0 for a SKU that was never added.
+     pub fn units(&self, sku: &str) -> u32 {
+         self.units.get(sku).copied().unwrap_or(0)
+@@ -60,4 +112,84 @@ mod tests {
+         stock.add("BOLT-7", 1);
+         assert_eq!(stock.skus().collect::<Vec<_>>(), ["BOLT-7", "NUT-1"]);
+     }
++
++    #[test]
++    fn partial_take_leaves_the_rest() {
++        let mut stock = Stock::new();
++        stock.add("BOLT-7", 5);
++        stock.take("BOLT-7", 2).unwrap();
++        assert_eq!(stock.units("BOLT-7"), 3);
++    }
++
++    #[test]
++    fn taking_everything_removes_the_sku() {
++        let mut stock = Stock::new();
++        stock.add("BOLT-7", 5);
++        stock.add("NUT-1", 1);
++        stock.take("BOLT-7", 5).unwrap();
++        assert_eq!(stock.skus().collect::<Vec<_>>(), ["NUT-1"]);
++    }
++
++    #[test]
++    fn short_take_fails_and_changes_nothing() {
++        let mut stock = Stock::new();
++        stock.add("BOLT-7", 2);
++        let before = stock.clone();
++        let err = stock.take("BOLT-7", 3).unwrap_err();
++        assert_eq!(
++            err,
++            TakeError::NotEnough {
++                sku: "BOLT-7".into(),
++                have: 2,
++                want: 3
++            }
++        );
++        assert_eq!(stock, before);
++    }
++
++    #[test]
++    fn unknown_sku_fails_with_zero_have_and_no_key() {
++        let mut stock = Stock::new();
++        let err = stock.take("NUT-1", 1).unwrap_err();
++        assert_eq!(
++            err,
++            TakeError::NotEnough {
++                sku: "NUT-1".into(),
++                have: 0,
++                want: 1
++            }
++        );
++        assert_eq!(stock, Stock::new());
++        assert_eq!(stock.skus().count(), 0);
++    }
++
++    #[test]
++    fn taking_zero_changes_nothing() {
++        let mut stock = Stock::new();
++        stock.add("BOLT-7", 2);
++        let before = stock.clone();
++        stock.take("BOLT-7", 0).unwrap();
++        stock.take("NUT-1", 0).unwrap();
++        assert_eq!(stock, before);
++    }
++
++    #[test]
++    fn error_message_names_sku_and_both_counts() {
++        let err = TakeError::NotEnough {
++            sku: "BOLT-7".into(),
++            have: 2,
++            want: 9,
++        };
++        assert_eq!(
++            err.to_string(),
++            "not enough units of BOLT-7: have 2, want 9"
++        );
++        let boxed: Box<dyn std::error::Error> = Box::new(err);
++        assert!(boxed.to_string().contains("BOLT-7"));
++    }
++
++    #[test]
++    fn take_error_is_exported_from_the_crate_root() {
++        let _: Option<crate::TakeError> = None;
++    }
+ }

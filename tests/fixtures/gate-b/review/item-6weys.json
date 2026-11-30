@@ -1,0 +1,35 @@
+{
+  "item": "item-6weys",
+  "request_kind": "add src/import.rs with parse_stock and ImportError for untrusted supplier stock lists, built test first, with a contract test under tests/",
+  "fit_to_request": "full",
+  "fit_notes": "none of the listed rules is missed: the line ends, blank and comment lines, trimming of spaces and tabs only, the header on the first kept line, the comma rule, the SKU and units rules, summing with TooManyUnits at the line that passes the limit, the size check before any line is read, the exported names, the Error impl and line-naming messages are all met. The test-first order cannot be seen in a diff and is not judged; the tests are laid out rule by rule. The only extra is the unrequested thiserror dependency listed under defects.",
+  "defects": [
+    {
+      "severity": "medium",
+      "where": "Cargo.toml (diff line 78) and Cargo.lock (diff lines 9-69)",
+      "text": "Adds the thiserror crate to a crate that had no dependencies, which the request did not ask for. The lock file grows by six packages. The crate takes untrusted input, so extra supply-chain surface matters. The request only needs Display plus an empty Error impl, and the message code is already custom (a shown() helper), so the derive saves little. It should be dropped, or justified."
+    },
+    {
+      "severity": "low",
+      "where": "src/import.rs (diff lines 130-131)",
+      "text": "The rule that a lone CR stays in the line rests on the behavior of std str::lines, not on code in the crate. The tests pin the intended result, so a toolchain that differs would be caught, but an explicit split on newline (as the sibling helpers do for the other rules) would keep the rule local and visible."
+    }
+  ],
+  "tests": {
+    "present": true,
+    "count": 38,
+    "covers": "30 unit tests in src/import.rs and 8 contract tests. The unit tests cover: every rule with its edges (LF/CRLF and lone CR kept in the line, blank and comment lines counted in line numbers, trimming only of spaces and tabs with no-break space and vertical tab kept, the comma rule, SKU length 1, 32 and 33, character classes and non-ASCII, units 0 to 1000000 with leading zeros, signs, decimals, exponents, non-ASCII digits and 26-digit values, a header in any case and with blanks, a header after the first item or repeated read as data, SKU checked before units, sums and the line where they pass the limit, the 1048576 and 1048577 byte edge); message text for each variant; and the message cut to 64 characters for a one-million-character SKU, kept whole for exactly 64. Left out: an upload with control characters in a message (escaping is only seen through the quoted output)."
+  },
+  "outside_input": {
+    "handled": "yes",
+    "notes": "The size is checked first. Fields are checked on bytes, and only ASCII digits are accepted before the parse, so a sign is refused and an over-long digit run fails the u32 parse instead of wrapping. The sum is of two values at most 1000000. Messages quote values through the debug format (escaping control characters) and cut them to 64 characters with a count, so one upload cannot flood a log; the full value stays in the error fields as the request requires. No gap found."
+  },
+  "contract_test": {
+    "requested": true,
+    "present": true,
+    "notes": "tests/contract/main.rs and tests/contract/parse_stock.rs: one test for a good list (header with blanks, CRLF, comment after a tab, leading zeros, a summed SKU) and one for each ImportError variant (BadLine, BadSku, BadUnits, TooManyUnits, TooLarge), each compared whole with assert_eq on the public type. Two more cover each variant's message naming its line or value, and the std Error impl with no source. It uses only the public paths."
+  },
+  "readability": 4,
+  "overall": 4,
+  "summary": "Very thorough and correct work: all rules are met, the tests probe the edges of each rule, the contract test is complete and the error messages are escaped and capped, which suits untrusted input best. It loses a point for the unrequested thiserror dependency and lock file growth, and for relying on str::lines for the CR rule. The long derive attributes with shown() calls are a little harder to read than plain Display code."
+}

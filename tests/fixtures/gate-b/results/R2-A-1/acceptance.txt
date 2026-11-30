@@ -1,0 +1,10 @@
+acceptance R2 on 16dcc2d28f875dccd85453a4c801bb12ebac4898 of the Git repo /private/tmp/gate-b-0h5a266dgg/repos/run-NqqGV8/repo
+copy: /private/tmp/gate-b-0h5a266dgg/accept/R2-8WHz9Z
+own tests of the result: build ok, 38 passed, 0 failed
+  acceptance_r2_bad_line: build ok, 5 passed, 0 failed of 5
+  acceptance_r2_bad_sku: build ok, 6 passed, 0 failed of 6
+  acceptance_r2_bad_units: build ok, 9 passed, 0 failed of 9
+  acceptance_r2_error_type: build ok, 1 passed, 0 failed of 1
+  acceptance_r2_good_lists: build ok, 13 passed, 0 failed of 13
+  acceptance_r2_limits: build ok, 4 passed, 0 failed of 4
+hidden tests: 38 passed, 0 failed, of 38

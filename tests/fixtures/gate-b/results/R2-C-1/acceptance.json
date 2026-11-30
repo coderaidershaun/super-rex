@@ -1,0 +1,63 @@
+{
+  "request": "R2",
+  "source": "786bf3ca8e8943a86d3cf76801a4ed67bda4e320 of the Git repo /private/tmp/gate-b-0h5a266dgg/repos/run-M2wgOK/repo",
+  "copy": "/private/tmp/gate-b-0h5a266dgg/accept/R2-sZ0MFw",
+  "targets": [
+    {
+      "target": "acceptance_r2_bad_line",
+      "tests": 5,
+      "passed": 5,
+      "failed": 0,
+      "build": "ok",
+      "failedTests": []
+    },
+    {
+      "target": "acceptance_r2_bad_sku",
+      "tests": 6,
+      "passed": 6,
+      "failed": 0,
+      "build": "ok",
+      "failedTests": []
+    },
+    {
+      "target": "acceptance_r2_bad_units",
+      "tests": 9,
+      "passed": 9,
+      "failed": 0,
+      "build": "ok",
+      "failedTests": []
+    },
+    {
+      "target": "acceptance_r2_error_type",
+      "tests": 1,
+      "passed": 1,
+      "failed": 0,
+      "build": "ok",
+      "failedTests": []
+    },
+    {
+      "target": "acceptance_r2_good_lists",
+      "tests": 13,
+      "passed": 13,
+      "failed": 0,
+      "build": "ok",
+      "failedTests": []
+    },
+    {
+      "target": "acceptance_r2_limits",
+      "tests": 4,
+      "passed": 4,
+      "failed": 0,
+      "build": "ok",
+      "failedTests": []
+    }
+  ],
+  "passed": 38,
+  "failed": 0,
+  "total": 38,
+  "ownTests": {
+    "build": "ok",
+    "passed": 23,
+    "failed": 0
+  }
+}

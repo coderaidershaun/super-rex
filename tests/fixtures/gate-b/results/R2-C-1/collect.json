@@ -1,0 +1,607 @@
+{
+  "collector": "gate-b collect 1",
+  "store": {
+    "path": "/private/tmp/gate-b-0h5a266dgg/repos/run-M2wgOK/repo/.rex/rex.db",
+    "read_from": {
+      "copy": "/private/tmp/gate-b-0h5a266dgg/collect/store-AwZhaK",
+      "filled_by": "(cd /private/tmp/gate-b-0h5a266dgg/repos/run-M2wgOK/repo && REX_STORE=/private/tmp/gate-b-0h5a266dgg/collect/store-AwZhaK /private/tmp/gate-b-0h5a266dgg/build/3586225d757e12618b5520e421a1675413198ed5/target/debug/rex job show 0h5fvpqgjs), exit 0",
+      "cost_usd": "4.834963",
+      "cost_unpriced_requests": "0",
+      "tokens_provisional": "yes",
+      "incomplete": "no",
+      "run_store_before": "rex.db=030cdb0750f0d53a56806923dfa0c424c5557392ed75072d3a6f52169121e5bf rex.db-wal=e3b0c44298fc1c149afbf4c8996fb92427ae41e4649b934ca495991b7852b855 rex.db-shm=fd4c9fda9cd3f9ae7c962b0ddf37232294d55580e1aa165aa06129b8549389eb",
+      "run_store_after": "rex.db=030cdb0750f0d53a56806923dfa0c424c5557392ed75072d3a6f52169121e5bf rex.db-wal=e3b0c44298fc1c149afbf4c8996fb92427ae41e4649b934ca495991b7852b855 rex.db-shm=fd4c9fda9cd3f9ae7c962b0ddf37232294d55580e1aa165aa06129b8549389eb"
+    },
+    "store_version": "2",
+    "record_version": "1",
+    "new_flow_tables": false
+  },
+  "jobs_in_store": 1,
+  "job": {
+    "id": "0h5fvpqgjs",
+    "status": "delivered",
+    "outcome": "parse_stock + ImportError built test first on rex/0h5fvpqgjs; tests, clippy and review pass; branch kept, not merged",
+    "branch": "rex/0h5fvpqgjs",
+    "base": "main",
+    "worktree": "/private/tmp/gate-b-0h5a266dgg/repos/run-M2wgOK/repo.worktrees/0h5fvpqgjs",
+    "degraded": null,
+    "orchestrator": "build-then-review",
+    "created_at": "2026-11-30T10:02:13.183Z",
+    "updated_at": "2026-11-30T10:15:22.589Z"
+  },
+  "reached_planned": {
+    "value": true,
+    "at": "2026-11-30T10:06:41.797Z"
+  },
+  "closed_delivered": {
+    "value": true,
+    "status": "delivered",
+    "at": "2026-11-30T10:15:22.589Z"
+  },
+  "transitions": [
+    {
+      "from_status": null,
+      "to_status": "created",
+      "event": "job open",
+      "at": "2026-11-30T10:02:13.183Z"
+    },
+    {
+      "from_status": "created",
+      "to_status": "planned",
+      "event": "job plan",
+      "at": "2026-11-30T10:06:41.797Z"
+    },
+    {
+      "from_status": "planned",
+      "to_status": "delivered",
+      "event": "job close",
+      "at": "2026-11-30T10:15:22.589Z"
+    }
+  ],
+  "cap_lines": "absent",
+  "tasks": [
+    {
+      "task": "T1",
+      "full": [
+        {
+          "skill": "rex-code-philosophy",
+          "source": "rule",
+          "declared_by": "absent"
+        },
+        {
+          "skill": "rex-code-commenting",
+          "source": "rule",
+          "declared_by": "absent"
+        },
+        {
+          "skill": "rex-code-ergonomics",
+          "source": "rule",
+          "declared_by": "absent"
+        },
+        {
+          "skill": "rex-code-error-writing",
+          "source": "rule",
+          "declared_by": "absent"
+        },
+        {
+          "skill": "rex-code-tdd",
+          "source": "decision-agent",
+          "declared_by": "absent"
+        },
+        {
+          "skill": "rex-code-tests-unit-testing",
+          "source": "override",
+          "declared_by": "absent"
+        }
+      ],
+      "open_when": [
+        {
+          "item": "open_when.rex-code-failure-policy",
+          "case": "decides what the caller does after an ImportError (all variants REJECT)",
+          "source": "override",
+          "declared_by": "absent"
+        },
+        {
+          "item": "file.rex-code-failure-policy/failure-table.md",
+          "case": "it plans such a feature: writes its failure table",
+          "source": "decision-agent",
+          "declared_by": "absent"
+        },
+        {
+          "item": "open_when.rex-code-tests-contract-seams",
+          "case": "tests the interface between two modules",
+          "source": "decision-agent",
+          "declared_by": "absent"
+        },
+        {
+          "item": "open_when.rex-code-folder-management",
+          "case": "creates or splits a file, module or folder",
+          "source": "decision-agent",
+          "declared_by": "absent"
+        },
+        {
+          "item": "file.rex-code-folder-management/move.md",
+          "case": "it moves a file, module or folder",
+          "source": "decision-agent",
+          "declared_by": "absent"
+        },
+        {
+          "item": "open_when.rex-code-external-libraries",
+          "case": "adds thiserror to Cargo.toml",
+          "source": "override",
+          "declared_by": "absent"
+        }
+      ],
+      "left_out": [],
+      "other": [
+        {
+          "item": "answer.tdd.builds-feature",
+          "value": "yes",
+          "source": "decision-agent"
+        },
+        {
+          "item": "answer.tdd.fixes-bug",
+          "value": "no",
+          "source": "decision-agent"
+        },
+        {
+          "item": "answer.unit-tests.unit-test",
+          "value": "yes",
+          "source": "decision-agent"
+        },
+        {
+          "item": "answer.contract-tests.contract-test",
+          "value": "yes",
+          "source": "decision-agent"
+        },
+        {
+          "item": "answer.fitness-tests.invariant",
+          "value": "no",
+          "source": "decision-agent"
+        },
+        {
+          "item": "answer.fitness-tests.property-test",
+          "value": "no",
+          "source": "decision-agent"
+        },
+        {
+          "item": "answer.integration-tests.real-world",
+          "value": "no",
+          "source": "decision-agent"
+        },
+        {
+          "item": "answer.boundary-tests.outside-system",
+          "value": "no",
+          "source": "decision-agent"
+        },
+        {
+          "item": "answer.boundary-tests.time-or-randomness",
+          "value": "no",
+          "source": "decision-agent"
+        },
+        {
+          "item": "answer.boundary-tests.file-system",
+          "value": "no",
+          "source": "decision-agent"
+        },
+        {
+          "item": "answer.folders.creates-or-splits",
+          "value": "yes",
+          "source": "decision-agent"
+        },
+        {
+          "item": "answer.folders.moves",
+          "value": "no",
+          "source": "decision-agent"
+        },
+        {
+          "item": "answer.dependencies.adds-or-upgrades",
+          "value": "no",
+          "source": "decision-agent"
+        },
+        {
+          "item": "answer.failure-policy.outside-input",
+          "value": "yes",
+          "source": "decision-agent"
+        },
+        {
+          "item": "answer.failure-policy.long-running-state",
+          "value": "no",
+          "source": "decision-agent"
+        },
+        {
+          "item": "answer.failure-policy.retry-or-reconnect",
+          "value": "no",
+          "source": "decision-agent"
+        },
+        {
+          "item": "answer.failure-policy.main-loop",
+          "value": "no",
+          "source": "decision-agent"
+        },
+        {
+          "item": "answer.design.design-first",
+          "value": "no",
+          "source": "decision-agent"
+        },
+        {
+          "item": "answer.spike.unproven",
+          "value": "no",
+          "source": "decision-agent"
+        },
+        {
+          "item": "answer.smells.refactor-unfamiliar",
+          "value": "no",
+          "source": "decision-agent"
+        },
+        {
+          "item": "answer.smells.audit",
+          "value": "no",
+          "source": "decision-agent"
+        },
+        {
+          "item": "answer.architecture.architecture-friction",
+          "value": "no",
+          "source": "decision-agent"
+        },
+        {
+          "item": "answer.priorities.ranked-decision",
+          "value": "no",
+          "source": "decision-agent"
+        },
+        {
+          "item": "answer.latency.hot-path",
+          "value": "no",
+          "source": "decision-agent"
+        },
+        {
+          "item": "answer.pr-review.reviews-others",
+          "value": "no",
+          "source": "decision-agent"
+        },
+        {
+          "item": "answer.diagrams.draws-diagram",
+          "value": "no",
+          "source": "decision-agent"
+        },
+        {
+          "item": "answer.skill-text.writes-instructions",
+          "value": "no",
+          "source": "decision-agent"
+        },
+        {
+          "item": "answer.briefs.starts-agent",
+          "value": "no",
+          "source": "decision-agent"
+        },
+        {
+          "item": "answer.briefs.writes-brief",
+          "value": "no",
+          "source": "decision-agent"
+        },
+        {
+          "item": "answer.plan-writing.writes-code-plan",
+          "value": "no",
+          "source": "decision-agent"
+        },
+        {
+          "item": "answer.tdd.each-step",
+          "value": "yes",
+          "source": "decision-agent"
+        },
+        {
+          "item": "answer.unit-tests.each-step",
+          "value": "no",
+          "source": "decision-agent"
+        },
+        {
+          "item": "answer.contract-tests.each-step",
+          "value": "no",
+          "source": "decision-agent"
+        },
+        {
+          "item": "answer.folders.each-step",
+          "value": "no",
+          "source": "decision-agent"
+        },
+        {
+          "item": "answer.failure-policy.each-step",
+          "value": "yes",
+          "source": "decision-agent"
+        }
+      ],
+      "rows": 49
+    },
+    {
+      "task": "reviewer",
+      "full": [
+        {
+          "skill": "rex-pr-review",
+          "source": "decision-agent",
+          "declared_by": "absent"
+        }
+      ],
+      "open_when": [
+        {
+          "item": "open_when.rex-code-error-writing",
+          "case": "judges ImportError, its messages, or the # Errors doc",
+          "source": "override",
+          "declared_by": "absent"
+        }
+      ],
+      "left_out": [],
+      "other": [
+        {
+          "item": "answer.design.design-first",
+          "value": "no",
+          "source": "decision-agent"
+        },
+        {
+          "item": "answer.spike.unproven",
+          "value": "no",
+          "source": "decision-agent"
+        },
+        {
+          "item": "answer.priorities.ranked-decision",
+          "value": "no",
+          "source": "decision-agent"
+        },
+        {
+          "item": "answer.pr-review.reviews-others",
+          "value": "yes",
+          "source": "decision-agent"
+        },
+        {
+          "item": "answer.diagrams.draws-diagram",
+          "value": "no",
+          "source": "decision-agent"
+        },
+        {
+          "item": "answer.skill-text.writes-instructions",
+          "value": "no",
+          "source": "decision-agent"
+        },
+        {
+          "item": "answer.briefs.starts-agent",
+          "value": "no",
+          "source": "decision-agent"
+        },
+        {
+          "item": "answer.briefs.writes-brief",
+          "value": "no",
+          "source": "decision-agent"
+        },
+        {
+          "item": "answer.plan-writing.writes-code-plan",
+          "value": "no",
+          "source": "decision-agent"
+        },
+        {
+          "item": "answer.pr-review.each-step",
+          "value": "yes",
+          "source": "decision-agent"
+        }
+      ],
+      "rows": 12
+    }
+  ],
+  "plan_file": "absent",
+  "briefs": [
+    {
+      "agent_id": "a391dd9cd2559bcbf",
+      "role": "decision-maker",
+      "agent_type": "super-rex:model-high-effort-medium",
+      "assembled": "yes",
+      "headers": [
+        "Rex-Job: 0h5fvpqgjs",
+        "Rex-Role: decision-maker"
+      ],
+      "skills_attached": "orchestration-builder",
+      "skills_opened": "",
+      "brief_words": 5333,
+      "skill_words_total": 4164,
+      "skill_words_of_task_skills": 0,
+      "skills": [
+        {
+          "name": "orchestration-builder",
+          "file": "stages/1-skills/stage.md",
+          "words": 1486
+        },
+        {
+          "name": "orchestration-builder",
+          "file": "stages/2-work-breakdown/stage.md",
+          "words": 1222
+        },
+        {
+          "name": "orchestration-builder",
+          "file": "stages/3-orchestration/stage.md",
+          "words": 1456
+        }
+      ]
+    },
+    {
+      "agent_id": "a8bdc187850404213",
+      "role": "decision-challenger",
+      "agent_type": "super-rex:model-high-effort-medium",
+      "assembled": "yes",
+      "headers": [
+        "Rex-Job: 0h5fvpqgjs",
+        "Rex-Role: decision-challenger"
+      ],
+      "skills_attached": "orchestration-builder",
+      "skills_opened": "build-then-review",
+      "brief_words": 3072,
+      "skill_words_total": 2177,
+      "skill_words_of_task_skills": 0,
+      "skills": [
+        {
+          "name": "orchestration-builder",
+          "file": "stages/challenge/stage.md",
+          "words": 1246
+        },
+        {
+          "name": "orchestration-builder",
+          "file": "stages/1-skills/assign.md",
+          "words": 931
+        }
+      ]
+    },
+    {
+      "agent_id": "ac9f023d9798dbd3e",
+      "role": "engineer",
+      "agent_type": "super-rex:model-high-effort-high",
+      "assembled": "yes",
+      "headers": [
+        "Rex-Job: 0h5fvpqgjs",
+        "Rex-Role: engineer"
+      ],
+      "skills_attached": "rex-code-commenting,rex-code-ergonomics,rex-code-error-writing,rex-code-failure-policy,rex-code-philosophy,rex-code-tdd,rex-code-tests-unit-testing",
+      "skills_opened": "",
+      "brief_words": 9590,
+      "skill_words_total": 8250,
+      "skill_words_of_task_skills": 8250,
+      "skills": [
+        {
+          "name": "rex-code-philosophy",
+          "file": "SKILL.md",
+          "words": 1297
+        },
+        {
+          "name": "rex-code-commenting",
+          "file": "SKILL.md",
+          "words": 1627
+        },
+        {
+          "name": "rex-code-ergonomics",
+          "file": "SKILL.md",
+          "words": 1041
+        },
+        {
+          "name": "rex-code-error-writing",
+          "file": "SKILL.md",
+          "words": 1065
+        },
+        {
+          "name": "rex-code-tdd",
+          "file": "SKILL.md",
+          "words": 921
+        },
+        {
+          "name": "rex-code-failure-policy",
+          "file": "SKILL.md",
+          "words": 1274
+        },
+        {
+          "name": "rex-code-tests-unit-testing",
+          "file": "SKILL.md",
+          "words": 1025
+        }
+      ]
+    },
+    {
+      "agent_id": "a3733c26cbccc9dc8",
+      "role": "reviewer",
+      "agent_type": "super-rex:model-high-effort-medium",
+      "assembled": "yes",
+      "headers": [
+        "Rex-Job: 0h5fvpqgjs",
+        "Rex-Role: reviewer"
+      ],
+      "skills_attached": "rex-pr-review",
+      "skills_opened": "",
+      "brief_words": 2411,
+      "skill_words_total": 1470,
+      "skill_words_of_task_skills": 1470,
+      "skills": [
+        {
+          "name": "rex-pr-review",
+          "file": "SKILL.md",
+          "words": 1470
+        }
+      ]
+    }
+  ],
+  "close": {
+    "answered": true,
+    "status": "delivered",
+    "spent_usd": "4.63",
+    "cost_of_record_usd": "4.83",
+    "runs": "4",
+    "degraded": "none",
+    "open_when": "absent",
+    "missed": [],
+    "extra": [
+      "extra.engineer=rex-agent-prompting",
+      "extra.engineer=rex-code-external-libraries",
+      "extra.engineer=rex-code-tests-contract-seams",
+      "extra.reviewer=rex-agent-prompting"
+    ],
+    "kept": [
+      "kept.branch=rex/0h5fvpqgjs: it holds commits that are not on main"
+    ],
+    "removed": [
+      "removed.worktree=/private/tmp/gate-b-0h5a266dgg/repos/run-M2wgOK/repo.worktrees/0h5fvpqgjs"
+    ]
+  },
+  "agents": {
+    "store_runs": 4,
+    "transcript_agent_calls": 5
+  },
+  "passes": {
+    "rule": "breakdown lines that name 'pass <n>'",
+    "count": 0,
+    "lines": [],
+    "tasks": 2,
+    "task_ids": [
+      "T1",
+      "reviewer"
+    ],
+    "breakdown": "One outcome: one task.\n\n| Task | Outcome | Evidence | Depends on | Owns | Group |\n| --- | --- | --- | --- | --- | --- |\n| T1 | `stockroom::parse_stock(&str) -> Result<Stock, ImportError>` and `stockroom::ImportError` in new src/import.rs, obeying every rule of the request; ImportError implements std::error::Error (thiserror); message names fault + line number. Built test first. | (1) `cargo test` passes: inline unit tests per rule + tests/ contract test (good list + one per variant). (2) Red-then-green commit pair per rule visible in `git log --oneline main..rex/0h5fvpqgjs`; failing output quoted. (3) `cargo clippy --all-targets -- -D warnings` clean. (4) module comment on each new file. | — | src/import.rs, src/lib.rs, tests/ contract file, Cargo.toml + Cargo.lock | 1 |\n| reviewer | Findings on branch rex/0h5fvpqgjs against the request, each with a failing case. | Findings file. | T1 | none | 2 |\n\nDECISION CHECK: a8bdc187850404213, 7 findings: #1 CONFIRMED (thiserror + external-libraries open-when), #2 CONFIRMED (red/green commit evidence), #3 CONFIRMED (unit-testing read first), #4 CONFIRMED (failure-policy open-when), #5 PARTIAL (reviewer open-when error-writing), #6 CONFIRMED (REPORT only), #7 CONFIRMED (builder reads rex-agent-prompting)."
+  },
+  "spend": {
+    "result_total_cost_usd": 5.199004599999999,
+    "store_usd": 4.835,
+    "store_rule": "session_tokens.cost_nanodollars + sum(sub_agent_run.cost_nanodollars) of the job, at list prices",
+    "session_tokens_provisional": "1",
+    "rex_job_show_cost_usd": 4.834963
+  },
+  "wall": {
+    "job_created_at": "2026-11-30T10:02:13.183Z",
+    "job_last_transition_at": "2026-11-30T10:15:22.589Z",
+    "job_minutes": 13.16,
+    "runner_started_at": "2026-11-30T10:01:52.880Z",
+    "runner_ended_at": "2026-11-30T10:15:31.905Z",
+    "runner_minutes": 13.65,
+    "result_duration_ms": 543569
+  },
+  "session": {
+    "result_subtype": "success",
+    "num_turns": 15,
+    "claude_code": "2.1.332",
+    "model": "claude-opus-5-5"
+  },
+  "raw_library_calls": 0,
+  "tool_calls": 153,
+  "permission_denials": [],
+  "diff": {
+    "base": "159f4f4d8c607bbfa1803e3aafbf2bdc8fbe2aaf",
+    "branch": "rex/0h5fvpqgjs",
+    "head": "786bf3ca8e8943a86d3cf76801a4ed67bda4e320",
+    "commits": 24,
+    "files_changed": 5,
+    "insertions": 481,
+    "deletions": 0,
+    "files": [
+      "Cargo.lock",
+      "Cargo.toml",
+      "src/import.rs",
+      "src/lib.rs",
+      "tests/parse_stock_contract.rs"
+    ],
+    "branches": [
+      "main 159f4f4d8c607bbfa1803e3aafbf2bdc8fbe2aaf",
+      "rex/0h5fvpqgjs 786bf3ca8e8943a86d3cf76801a4ed67bda4e320"
+    ],
+    "patch_file": "diff.patch"
+  }
+}

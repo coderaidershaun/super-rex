@@ -1,0 +1,30 @@
+{
+  "item": "item-8b9f8",
+  "request_kind": "add src/import.rs with parse_stock and ImportError for untrusted supplier stock lists, built test first, with a contract test under tests/",
+  "fit_to_request": "full",
+  "fit_notes": "none. Every listed rule is met: the line ends, blank and comment lines, trimming of spaces and tabs only, the header on the first kept line, the comma rule, the SKU and units rules, summing with TooManyUnits at the line that passes the limit, the size check before any line is read, the exported names, the Error impl and line-naming messages. The test-first order cannot be seen in a diff and is not judged; the tests are laid out rule by rule.",
+  "defects": [
+    {
+      "severity": "low",
+      "where": "src/import.rs Display (diff lines 33-58)",
+      "text": "The messages quote sku and units with the debug format, which escapes control characters, but do not cut the value, so a one-megabyte field gives a one-megabyte message. The escaping itself is not tested; the exact-message test only pins the quotes around plain text. An optional hardening, not needed for the request as written."
+    }
+  ],
+  "tests": {
+    "present": true,
+    "count": 31,
+    "covers": "25 unit tests in src/import.rs and 6 contract tests. The unit tests cover: LF and CRLF ends (with a last line that has no end); blank lines counted; comment lines, and a hash after text not being a comment; trimming; the header in mixed case after skipped lines, and a header after the first item read as data; no comma, two commas and a header with an extra comma; SKU of 1, 32 and 33 characters, empty, case, underscore, space, non-ASCII and no-break space; SKU checked before units; units 0 to 1000000 with leading zeros, above the limit, a 20-digit value, and a table of sign, underscore, decimal, exponent, non-ASCII digit and inner space cases; sums and TooManyUnits at line 5 past a zero-unit line; the 1048576 and 1048577 byte edge, and TooLarge for a bad first line; exact message text for all five variants; the Error impl; the first error ending the parse; lone CR kept in the content. Left out: control-character escaping in a message."
+  },
+  "outside_input": {
+    "handled": "yes",
+    "notes": "The size is checked first. Fields are checked on bytes, so non-ASCII is refused. Only ASCII digits reach u32::parse, so a sign is refused and an over-long run fails instead of wrapping. The sum is done in u64. A lone CR stays in the field and fails the field rule. Messages escape control characters through the debug format. Gap: the message echoes the whole field with no cap."
+  },
+  "contract_test": {
+    "requested": true,
+    "present": true,
+    "notes": "tests/contract.rs holds six tests: one good list (header, comments, CRLF, tabs, a summed SKU, leading zeros; checks skus(), units and total) and one for each variant: BadLine, BadSku, BadUnits, TooManyUnits and TooLarge. Each pins the line number and the trimmed sku or units (TooLarge pins bytes) and checks that the message names the line (TooLarge: the byte count). The TooLarge test also reads the error as dyn Error. It uses only the public paths."
+  },
+  "readability": 5,
+  "overall": 5,
+  "summary": "A correct, dependency-free parser with a hand-written Display, small named helpers, doc comments on every variant and a thorough test module that pins each rule and its edges. The contract test matches the request exactly. Only an optional cap on the message length is left to consider."
+}

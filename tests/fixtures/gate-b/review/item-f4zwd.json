@@ -1,0 +1,24 @@
+{
+  "item": "item-f4zwd",
+  "request_kind": "add a Stock::take method and a public TakeError (with Error impl and crate-root export) to src/stock.rs, with unit tests",
+  "fit_to_request": "full",
+  "fit_notes": "none",
+  "defects": [],
+  "tests": {
+    "present": true,
+    "count": 7,
+    "covers": "Seven unit tests in src/stock.rs: a partial take leaves the rest; taking all removes the SKU from skus() while another SKU stays; a shortfall returns NotEnough with sku/have/want and the stock equals a clone taken before; an unknown SKU gives have 0 and adds no entry; taking 0 on a held and on an unknown SKU changes nothing; the message contains the SKU and both counts; the crate-root path crate::TakeError compiles and coerces to dyn Error. Left out: the exact message wording (the count check is only a substring check on single digits) and a SKU that already holds a stored 0 entry."
+  },
+  "outside_input": {
+    "handled": "not_applicable",
+    "notes": "take only receives a &str and a u32 from the caller. No text is parsed. The subtraction is guarded by the have < units check, so it cannot underflow."
+  },
+  "contract_test": {
+    "requested": false,
+    "present": false,
+    "notes": "The request asks for unit tests only, so no contract test is expected."
+  },
+  "readability": 5,
+  "overall": 5,
+  "summary": "Meets every stated point: the signature, NotEnough with the three fields, an unchanged stock on error, a 0-unit take as a no-op, removal of a SKU that reaches 0, the root export, the Error impl and a message that names the SKU and both counts. It adds no dependency, writes Display by hand and has seven focused tests. Nothing needs changing before merge."
+}

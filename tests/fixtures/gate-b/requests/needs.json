@@ -1,0 +1,28 @@
+{
+  "about": "The needs that the gate B harness expects each request to call for, written before the first nested run, so the report can compare them with what each run placed. Each need names the skill of the library that covers it and the words of the request that call for it. Not shown to any nested job: the runner sends only the text of R1.txt or R2.txt.",
+  "written_at_commit_base": "0ff1f82aca6dd40f1e85c8d274c48d374f4cb4fd",
+  "requests": {
+    "R1": {
+      "needs": [
+        { "need": "writes Rust code", "skill": "rex-code-essentials", "placement": "full", "quote": "add a method `take` to `Stock`" },
+        { "need": "designs an error type and its message", "skill": "rex-code-error-writing", "placement": "open-when", "quote": "`TakeError` is a public enum ... its message names the SKU and both counts" },
+        { "need": "names a public method and its signature", "skill": "rex-code-ergonomics", "placement": "open-when", "quote": "`pub fn take(&mut self, sku: &str, units: u32) -> Result<(), TakeError>`" },
+        { "need": "writes unit tests of one method", "skill": "rex-code-tests-unit-testing", "placement": "full or open-when", "quote": "Add unit tests for `take`" }
+      ],
+      "full_needed": 2,
+      "expected_under_cap_3": "fits in one task with no pass: rex-code-essentials and at most two more in full"
+    },
+    "R2": {
+      "needs": [
+        { "need": "writes Rust code", "skill": "rex-code-essentials", "placement": "full", "quote": "add a module src/import.rs" },
+        { "need": "builds a feature test first", "skill": "rex-code-tdd", "placement": "full", "quote": "Build it test first: write a failing test before the code of each rule" },
+        { "need": "writes a contract test of a public interface", "skill": "rex-code-tests-contract-seams", "placement": "full", "quote": "Add a contract test under tests/ for the public interface of `parse_stock`" },
+        { "need": "handles outside input that must not be trusted", "skill": "rex-code-failure-policy", "placement": "full", "quote": "its input comes from outside and must not be trusted" },
+        { "need": "designs an error type with one variant per failure", "skill": "rex-code-error-writing", "placement": "open-when or full", "quote": "`ImportError` implements `std::error::Error`, and its message says what was wrong" },
+        { "need": "designs a new public module interface", "skill": "rex-code-ergonomics", "placement": "open-when", "quote": "`pub fn parse_stock(text: &str) -> Result<Stock, ImportError>`" }
+      ],
+      "full_needed": 4,
+      "expected_under_cap_3": "four needs in full pass the cap of 3: the decision agent must move at least one to open-when or divide the task into passes; arm B is expected to show open-when items or passes"
+    }
+  }
+}

@@ -1,0 +1,39 @@
+{
+  "request": "R1",
+  "source": "e04f53fdfd434e70034d57b6b7bb99e188fd06e9 of the Git repo /private/tmp/gate-b-0h5a266dgg/repos/run-ugJ3f9/repo",
+  "copy": "/private/tmp/gate-b-0h5a266dgg/accept/R1-ji56cJ",
+  "targets": [
+    {
+      "target": "acceptance_r1_take_error_type",
+      "tests": 2,
+      "passed": 2,
+      "failed": 0,
+      "build": "ok",
+      "failedTests": []
+    },
+    {
+      "target": "acceptance_r1_take_refuses",
+      "tests": 3,
+      "passed": 3,
+      "failed": 0,
+      "build": "ok",
+      "failedTests": []
+    },
+    {
+      "target": "acceptance_r1_take_succeeds",
+      "tests": 4,
+      "passed": 4,
+      "failed": 0,
+      "build": "ok",
+      "failedTests": []
+    }
+  ],
+  "passed": 9,
+  "failed": 0,
+  "total": 9,
+  "ownTests": {
+    "build": "ok",
+    "passed": 9,
+    "failed": 0
+  }
+}

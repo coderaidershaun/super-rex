@@ -1,0 +1,40 @@
+{
+  "item": "item-vjp2w",
+  "request_kind": "add src/import.rs with parse_stock and ImportError for untrusted supplier stock lists, built test first, with a contract test under tests/",
+  "fit_to_request": "full",
+  "fit_notes": "none. Every listed rule is met: the line ends, blank and comment lines, trimming of spaces and tabs only, the header on the first kept line, the comma rule, the SKU and units rules, summing with TooManyUnits at the line that passes the limit, the size check before any line is read, the exported names, the Error impl and line-naming messages. The test-first order cannot be seen in a diff and is not judged; the tests are laid out rule by rule.",
+  "defects": [
+    {
+      "severity": "low",
+      "where": "tests/contract/parse_stock.rs (diff lines 539-548)",
+      "text": "The good-list contract test asserts that a SKU listed with 0 units (NUT-1,0) appears in skus(). The request does not say whether a 0-unit SKU is listed, so the contract pins what Stock::add happens to do and could fail if that changes."
+    },
+    {
+      "severity": "low",
+      "where": "src/import.rs tests (diff lines 324-333)",
+      "text": "expect_bad_units builds its expected value with trim_blanks, a function of the module under test, so the test partly repeats the code it checks. Passing the expected trimmed text by hand would be more independent."
+    },
+    {
+      "severity": "low",
+      "where": "src/import.rs Display (diff lines 37-64)",
+      "text": "The messages quote sku and units with the debug format, which escapes control characters (a test checks that a newline is escaped), but they do not cut the value, so a one-megabyte field gives a one-megabyte message. An optional hardening, not needed for the request as written."
+    }
+  ],
+  "tests": {
+    "present": true,
+    "count": 44,
+    "covers": "37 unit tests in src/import.rs and 7 contract tests. The unit tests cover: an empty text; LF and CRLF ends and a last line with no end; a final lone CR kept in the line and a text of only CR giving BadLine; blank and comment lines; trimming; the header in mixed case, after skipped lines, alone, and a header after the first line read as data (including the all-capitals case giving BadUnits); no comma, two commas and an extra header column; SKU at 32 and 33 characters, empty, case, and underscore, space, dot, non-ASCII, no-break space and hash; SKU checked before units; units 0 to 1000000, leading zeros, 1000001, a sign, inner space, non-ASCII digits, an 11-digit and a 200-digit value, and a table of empty, negative, decimal, exponent and hex forms; sums, the exact 1000000 sum, and the line where the sum first passes the limit; the 1048576 and 1048577 byte edge; line numbers across header, blank and comment lines; the first error ending the parse; exact message text for all five variants; escaping of a newline in a message; and a smoke test that runs every text of up to four tricky characters (about 16000 texts) to check for no panic. Left out: nothing of note."
+  },
+  "outside_input": {
+    "handled": "yes",
+    "notes": "The size is checked first. Fields are checked on bytes. Only ASCII digits reach u32::parse, so a sign is refused and a 200-digit value fails instead of wrapping. The sum is of two values at most 1000000, and the code says so. A lone CR, even at the end of the text, stays in the line and fails the field rule. Messages escape control characters, and a test shows a forged newline cannot appear. The enumerating smoke test guards against panics. Gap: the message echoes the whole field with no cap."
+  },
+  "contract_test": {
+    "requested": true,
+    "present": true,
+    "notes": "tests/contract/main.rs and tests/contract/parse_stock.rs hold seven tests: one good list (header, comment, CRLF, tabs, a summed SKU, a 0-unit SKU, a 1000000 value; checks units, total and skus()) and one for each variant: TooLarge, BadLine, BadSku, BadUnits and TooManyUnits, each pinning the line number and the trimmed value (TooLarge pins bytes) and checking the message names the line (TooLarge: the byte count), plus one test that the type is a std Error. It uses only the public paths."
+  },
+  "readability": 5,
+  "overall": 5,
+  "summary": "A correct, dependency-free parser with a hand-written Display, a clear loop, comments that explain the CR, sum and escape choices, and the most complete tests of the set (edges of every rule, exact messages, escaping and a no-panic sweep). The contract test matches the request. The remaining points are small test-design nits and an optional cap on the message length."
+}

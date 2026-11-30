@@ -1,0 +1,24 @@
+{
+  "item": "item-rm96r",
+  "request_kind": "add a Stock::take method and a public TakeError (with Error impl and crate-root export) to src/stock.rs, with unit tests",
+  "fit_to_request": "full",
+  "fit_notes": "none",
+  "defects": [],
+  "tests": {
+    "present": true,
+    "count": 7,
+    "covers": "Seven unit tests in src/stock.rs plus one doctest on TakeError (it uses stockroom::TakeError, so it also exercises the crate-root export from outside the module). The unit tests cover: a partial take leaves the rest and the total; an exact take removes the SKU from skus(); a shortfall returns NotEnough and leaves the stock equal to a clone; an absent SKU reports have 0; taking 0 on a held and an absent SKU changes nothing and adds no key; the exact message text 'not enough BOLT-7 on the shelf: have 2, want 5'; the error works through a generic E: Error bound. Left out: a SKU holding a stored 0 entry."
+  },
+  "outside_input": {
+    "handled": "not_applicable",
+    "notes": "take only receives a &str and a u32 from the caller. No text is parsed. The have < units guard prevents underflow."
+  },
+  "contract_test": {
+    "requested": false,
+    "present": false,
+    "notes": "The request asks for unit tests only, so no contract test is expected."
+  },
+  "readability": 5,
+  "overall": 5,
+  "summary": "Meets every point of the request: signature, NotEnough fields, an unchanged stock on error, a 0-unit no-op, removal of a SKU that reaches 0, the root export, the Error impl and a message naming the SKU and both counts. It adds no dependency, and the doctest and the exact-message test give good protection. Nothing needs changing before merge."
+}
