@@ -187,7 +187,7 @@ sequenceDiagram
         M->>L: search (plugin library, other libraries, .rex/skills, .claude/skills, ~/.claude/skills)
         L-->>M: up to 10 skills for each form, each tier A, B or C
     end
-    M->>M: merge by tier, then library, then rank; drop a skill an earlier library shadows
+    M->>M: merge by tier, then library, then rank, and drop a skill an earlier library shadows
     M->>R: record the forms and what came back
     M-->>D: candidates, each with its tier, reason and search card (hash)
 
