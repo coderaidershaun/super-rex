@@ -365,6 +365,8 @@ export type RexTree = {
   readonly timeMs: number | null
   /** When that time ends; null for no limit. */
   readonly deadlineAt: number | null
+  /** How many builders the person lets run at once; null when nobody was asked, and `max_parallel_builders` of the policy decides. */
+  readonly maxBuilders: number | null
   readonly builders: readonly RexTreeBuilder[]
   readonly ticks: readonly RexTreeTick[]
   readonly notes: readonly RexTreeNote[]

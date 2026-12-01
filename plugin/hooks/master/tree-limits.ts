@@ -1,5 +1,6 @@
-// The budget and the time of a master tree as pure decisions: the options the person chooses from when a tree opens, how a typed amount or span is read, whether a tree has reached one of the two, and the one question the mod asks then.
+// The budget, the time and the builders of a master tree as pure decisions: the options the person chooses from when a tree opens, how a typed amount or span is read, whether a tree has reached one of the two, and the one question the mod asks then.
 import type { RexBook, RexQuestion, RexTree } from '../../types'
+import { usd } from '../tools/text'
 import { treeSpentNano } from './gates'
 
 /** Every amount in dollars stays at most this, so nanodollars stay safe integers. */
@@ -10,27 +11,36 @@ const DAY_MS = 24 * HOUR_MS
 /** No tree is given less than a minute or more than a year. */
 const MAX_TIME_MS = 365 * DAY_MS
 
-export type BudgetTier = { readonly name: string; readonly label: string; readonly usd: number }
-export type TimeTier = { readonly name: string; readonly label: string; readonly timeMs: number | null }
+/** A group of budgets: its name, which typed alone means its usual amount, and the amounts the second dialog offers, lowest first. */
+export type BudgetGroup = { readonly name: string; readonly label: string; readonly usd: number; readonly amounts: readonly number[] }
+/** A group of times: its name, which typed alone means its usual span, and the spans the second dialog offers, shortest first. No spans means no limit. */
+export type TimeGroup = { readonly name: string; readonly label: string; readonly timeMs: number | null; readonly spans: readonly number[] }
 
-/** The four budgets of the question, lowest first. */
-export const BUDGET_TIERS: readonly BudgetTier[] = [
-  { name: 'low', label: 'Low', usd: 10 },
-  { name: 'medium', label: 'Medium', usd: 250 },
-  { name: 'high', label: 'High', usd: 5_000 },
-  { name: 'xhigh', label: 'Extra high', usd: 100_000 },
+/** The four groups of the first budget dialog, lowest first; the person picks an amount of the group in a second dialog. */
+export const BUDGET_GROUPS: readonly BudgetGroup[] = [
+  { name: 'low', label: 'Low', usd: 10, amounts: [5, 10, 25, 50] },
+  { name: 'medium', label: 'Medium', usd: 250, amounts: [100, 250, 500, 1_000] },
+  { name: 'high', label: 'High', usd: 5_000, amounts: [2_500, 5_000, 10_000, 25_000] },
+  { name: 'xhigh', label: 'Extra high', usd: 100_000, amounts: [50_000, 100_000, 250_000, 500_000] },
 ]
 
-/** The four times of the question, shortest first. */
-export const TIME_TIERS: readonly TimeTier[] = [
-  { name: 'short', label: 'Short term', timeMs: HOUR_MS },
-  { name: 'medium', label: 'Medium term', timeMs: 8 * HOUR_MS },
-  { name: 'long', label: 'Long term', timeMs: 3 * DAY_MS },
-  { name: 'unlimited', label: 'Unlimited', timeMs: null },
+/** The four groups of the first time dialog, shortest first; the person picks a span of the group in a second dialog. */
+export const TIME_GROUPS: readonly TimeGroup[] = [
+  { name: 'short', label: 'Short term', timeMs: HOUR_MS, spans: [1, 2, 3, 4].map(hours => hours * HOUR_MS) },
+  { name: 'medium', label: 'Medium term', timeMs: 8 * HOUR_MS, spans: [6, 8, 12, 18].map(hours => hours * HOUR_MS) },
+  { name: 'long', label: 'Long term', timeMs: 3 * DAY_MS, spans: [1, 2, 3, 7].map(days => days * DAY_MS) },
+  { name: 'unlimited', label: 'Unlimited', timeMs: null, spans: [] },
 ]
+
+/** The builders that may run at once, as the dialog offers them; another whole number up to MAX_BUILDERS may be typed. */
+export const BUILDER_COUNTS: readonly number[] = [1, 2, 3, 5]
+const MAX_BUILDERS = 20
 
 export const BUDGET_QUESTION = 'How much may this master tree spend?'
+export const BUDGET_PICK_QUESTION = 'Which budget, exactly?'
 export const TIME_QUESTION = 'How long may this master tree run?'
+export const TIME_PICK_QUESTION = 'Which time, exactly?'
+export const BUILDERS_QUESTION = 'How many builders may run at once?'
 
 /** An amount as the person reads it: `$5,000`, or `$12.50` when it has cents. */
 export function moneyText(nano: number): string {
@@ -63,27 +73,51 @@ export function whenText(at: number): string {
   return `${new Date(at).toISOString().slice(0, 16).replace('T', ' ')} UTC`
 }
 
-export function budgetLabel(tier: BudgetTier): string {
-  return `${tier.label} (${moneyText(tier.usd * 1e9)})`
+/** A group as the first dialog shows it: `Low ($5 to $50)`. */
+export function budgetGroupLabel(group: BudgetGroup): string {
+  const first = group.amounts[0] ?? group.usd
+  const last = group.amounts.at(-1) ?? group.usd
+  return `${group.label} (${moneyText(first * 1e9)} to ${moneyText(last * 1e9)})`
 }
 
-export function timeLabel(tier: TimeTier): string {
-  return tier.timeMs === null ? tier.label : `${tier.label} (${spanText(tier.timeMs)})`
+/** A group as the first dialog shows it: `Short term (1 to 4 hours)`; `Unlimited` alone. */
+export function timeGroupLabel(group: TimeGroup): string {
+  const first = group.spans[0]
+  const last = group.spans.at(-1)
+  if (first === undefined || last === undefined) {
+    return group.label
+  }
+  const [count, ...unit] = spanText(last).split(' ')
+  const from = spanText(first).split(' ')[0] ?? ''
+  return `${group.label} (${from} to ${count ?? ''} ${unit.join(' ')})`
+}
+
+export function builderLabel(count: number): string {
+  return count === 1 ? 'One at a time' : `Up to ${String(count)}`
 }
 
 function sameWords(a: string, b: string): boolean {
   return a.trim().toLowerCase() === b.trim().toLowerCase()
 }
 
+/** The group a typed answer names: its option in the first dialog, its name or its label. */
+export function budgetGroupOf(typed: string): BudgetGroup | undefined {
+  return BUDGET_GROUPS.find(each => sameWords(typed, budgetGroupLabel(each)) || sameWords(typed, each.name) || sameWords(typed, each.label))
+}
+
+export function timeGroupOf(typed: string): TimeGroup | undefined {
+  return TIME_GROUPS.find(each => sameWords(typed, timeGroupLabel(each)) || sameWords(typed, each.name) || sameWords(typed, each.label))
+}
+
 /**
- * The budget a typed answer names, in nanodollars: an option of the question,
- * the name of one (`low`, `medium`, `high`, `xhigh`), or an amount in dollars
- * such as `750` or `$1,500`. Null when it names none.
+ * The budget a typed answer names, in nanodollars: the name of a group
+ * (`low`, `medium`, `high`, `xhigh`) for its usual amount, or an amount in
+ * dollars such as `750` or `$1,500`. Null when it names none.
  */
 export function budgetOf(typed: string): number | null {
-  const tier = BUDGET_TIERS.find(each => sameWords(typed, budgetLabel(each)) || sameWords(typed, each.name) || sameWords(typed, each.label))
-  if (tier !== undefined) {
-    return tier.usd * 1e9
+  const group = budgetGroupOf(typed)
+  if (group !== undefined) {
+    return group.usd * 1e9
   }
   const amount = typed.trim().replace(/^\$/, '').replace(/,/g, '')
   if (!/^\d+(\.\d+)?$/.test(amount)) {
@@ -101,15 +135,15 @@ const UNIT_MS: readonly (readonly [RegExp, number])[] = [
 ]
 
 /**
- * The time a typed answer names: an option of the question, the name of one
- * (`short`, `medium`, `long`, `unlimited`), or a span such as `90m`, `36h`,
+ * The time a typed answer names: the name of a group (`short`, `medium`,
+ * `long`, `unlimited`) for its usual span, or a span such as `90m`, `36h`,
  * `2 days`; a number alone is hours. `{ timeMs: null }` is no limit; null
  * means the text names no time.
  */
 export function timeOf(typed: string): { readonly timeMs: number | null } | null {
-  const tier = TIME_TIERS.find(each => sameWords(typed, timeLabel(each)) || sameWords(typed, each.name) || sameWords(typed, each.label))
-  if (tier !== undefined) {
-    return { timeMs: tier.timeMs }
+  const group = timeGroupOf(typed)
+  if (group !== undefined) {
+    return { timeMs: group.timeMs }
   }
   if (/^(none|no limit|forever)$/i.test(typed.trim())) {
     return { timeMs: null }
@@ -123,9 +157,26 @@ export function timeOf(typed: string): { readonly timeMs: number | null } | null
   return timeMs >= MINUTE_MS && timeMs <= MAX_TIME_MS ? { timeMs } : null
 }
 
-/** How a budget and a time may be typed, for a refusal. */
-export const BUDGET_FORMS = `${BUDGET_TIERS.map(tier => tier.name).join(', ')}, or an amount in dollars such as 750`
-export const TIME_FORMS = `${TIME_TIERS.map(tier => tier.name).join(', ')}, or a span such as 90m, 36h or 2d`
+/** The builders a typed answer allows at once: an option of the dialog, or a whole number from 1 to MAX_BUILDERS. Null when it names none. */
+export function buildersOf(typed: string): number | null {
+  const count = BUILDER_COUNTS.find(each => sameWords(typed, builderLabel(each)))
+  if (count !== undefined) {
+    return count
+  }
+  const number = /^(?:up to\s+)?(\d+)$/i.exec(typed.trim())
+  const whole = number === null ? 0 : Number(number[1])
+  return whole >= 1 && whole <= MAX_BUILDERS ? whole : null
+}
+
+/** How a budget, a time and a count of builders may be typed, for a refusal. */
+export const BUDGET_FORMS = `${BUDGET_GROUPS.map(group => group.name).join(', ')}, or an amount in dollars such as 750`
+export const TIME_FORMS = `${TIME_GROUPS.map(group => group.name).join(', ')}, or a span such as 90m, 36h or 2d`
+export const BUILDERS_FORMS = `a whole number from 1 to ${String(MAX_BUILDERS)}`
+
+/** The limits of a tree as the master reads them: its budget, its time, when that ends, and how many builders may run at once. */
+export function treeLimitLines(tree: RexTree): readonly string[] {
+  return [`budget_usd=${usd(tree.capNano)}`, `time=${spanText(tree.timeMs)}`, `ends_at=${tree.deadlineAt === null ? 'none' : whenText(tree.deadlineAt)}`, `max_builders=${tree.maxBuilders === null ? 'policy' : String(tree.maxBuilders)}`]
+}
 
 /** The limit a tree has reached: its budget, by what the master and every job spent, or its time. */
 export type TreeOver =
@@ -151,9 +202,9 @@ export function overWords(over: TreeOver): string {
     : `has run for its time of ${spanText(over.timeMs)}, which ended at ${whenText(over.deadlineAt)}`
 }
 
-/** The budget after one raise: the next budget of the question above it, else double; never past what an amount may be. */
+/** The budget after one raise: the usual amount of the next group above it, else double; never past what an amount may be. */
 export function raisedCapNano(capNano: number): number {
-  const next = BUDGET_TIERS.map(tier => tier.usd * 1e9).find(nano => nano > capNano)
+  const next = BUDGET_GROUPS.map(group => group.usd * 1e9).find(nano => nano > capNano)
   return Math.min(next ?? capNano * 2, MAX_USD * 1e9)
 }
 
@@ -251,8 +302,8 @@ export function limitCommands(tree: RexTree, over: TreeOver, question: string): 
     `rex: master tree ${tree.id} ${overWords(over)}. Nothing new starts. What you can type:`,
     `  /rex answer ${question} 1      ${goOn}`,
     `  /rex answer ${question} 2      stop the tree`,
-    `  /rex budget <amount>        set the budget: ${BUDGET_TIERS.map(tier => `${tier.name} (${moneyText(tier.usd * 1e9)})`).join(', ')}, or dollars`,
-    `  /rex time <span>            set how long the tree may run from now: ${TIME_TIERS.map(tier => tier.name).join(', ')}, or 90m, 36h, 2d`,
+    `  /rex budget <amount>        set the budget: ${BUDGET_GROUPS.map(group => `${group.name} (${moneyText(group.usd * 1e9)})`).join(', ')}, or dollars`,
+    `  /rex time <span>            set how long the tree may run from now: ${TIME_GROUPS.map(group => group.name).join(', ')}, or 90m, 36h, 2d`,
     '  /rex limit <job> <usd>      set the spend limit of one job',
     '  /rex policy show            see what the master may decide as you',
     '  You can also tell the master to raise it: it asks the mod with rex_raise, and you confirm in a dialog.',

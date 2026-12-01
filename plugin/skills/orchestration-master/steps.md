@@ -51,7 +51,7 @@ Standing rules: <each rule of the charter that touches the step, in the words of
 
 | `rex_build` refusal | Then |
 | --- | --- |
-| `max_parallel_builders` | End turn. Next builder end wakes you. |
+| `may run at once` | End turn. Next builder end, OR person raising `/rex builders`, wakes you. |
 | `is not delivered` | Start step after hand-off of that job. |
 | `plan usage at` | End turn. Mod wakes you later. |
 | `master tree <id> has spent` | Tell person commands of refusal. End turn. |

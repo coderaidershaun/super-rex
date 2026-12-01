@@ -227,6 +227,7 @@ sequenceDiagram
 | `/rex limit <job> [usd]` | Show or set a job's spend limit. |
 | `/rex budget [amount]` | Show or set the master tree's budget (`low`, `medium`, `high`, `xhigh` or dollars). |
 | `/rex time [span]` | Show or set how long the tree may run (`short`, `medium`, `long`, `unlimited`, or `90m`, `36h`, `2d`). |
+| `/rex builders [count]` | Show or set how many builders of the tree may run at once (1 to 20). |
 | `/rex policy [show\|confirm\|set <key> <value>]` | What a master may decide as you in this repo. |
 | `/rex answer [question id] <option>` | Answer a parked question. |
 | `/rex prompts <off\|observe\|improve>` | Set the prompt mode. |

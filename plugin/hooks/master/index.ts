@@ -84,6 +84,9 @@ export function register(on: On, parts: Parts): void {
   on('command.run', { command: 'rex', args: /^time(\s|$)/ }, ($, e) => serveTreeLimit($, e, 'time')).catch((_$, _e, next) => ({
     text: `rex time: failed (${next.error.message ?? next.error.kind}); run /rex time to see what the tree holds`,
   }))
+  on('command.run', { command: 'rex', args: /^builders(\s|$)/ }, ($, e) => serveTreeLimit($, e, 'builders')).catch((_$, _e, next) => ({
+    text: `rex builders: failed (${next.error.message ?? next.error.kind}); run /rex builders to see what the tree holds`,
+  }))
   on('command.run', { command: 'rex', args: /^answer(\s|$)/ }, ($, e) => serveAnswer($, e)).catch((_$, _e, next) => ({
     text: `rex answer: failed (${next.error.message ?? next.error.kind}); run /rex status to see whether it was recorded`,
   }))

@@ -5,7 +5,7 @@ import type { RexTree, RexTreeStartPrompt } from '../../types'
 import { dropTreeStart, errorText, fail, mainTree, openTree, pluginVersion, readBook } from '../book/index'
 import type { StatusSection, Table } from '../parts'
 import { hashText } from '../skills/index'
-import { callerOf, deny, linesText, usd } from '../tools/index'
+import { callerOf, deny, linesText } from '../tools/index'
 import { openLimits, timeFrom } from './budget'
 import { TREE_OPEN_TOOL } from './entries'
 import { treeIdOf } from './ids'
@@ -13,7 +13,7 @@ import { DEFAULT_POLICY, PolicyShapeError } from './policy'
 import type { MergeRule, Policy } from './policy'
 import { resumeLive, resumeTree } from './resume'
 import { briefOf } from './start'
-import { spanText, whenText } from './tree-limits'
+import { treeLimitLines } from './tree-limits'
 import { startWatchdog } from './watch'
 import { readPolicy, realRoot, writePolicy } from './store'
 import type { StoredPolicy } from './store'
@@ -125,8 +125,7 @@ async function refuse($: EngineInterface, step: number, text: string): Promise<T
  */
 async function opened($: EngineInterface, tree: RexTree, policy: Policy, state: EntryState, rows: readonly string[], brief: string): Promise<ToolCallResult> {
   const merge = (await readBook($)).autoMerge && policy.merge !== 'never' ? 'auto' : policy.merge
-  const limits = [`budget_usd=${usd(tree.capNano)}`, `time=${spanText(tree.timeMs)}`, `ends_at=${tree.deadlineAt === null ? 'none' : whenText(tree.deadlineAt)}`]
-  const lines = [`tree=${tree.id}`, `state=${tree.state}`, ...rows, `merge=${merge}`, ...limits, `person=${state.isInteractive ? 'yes' : 'no'}`]
+  const lines = [`tree=${tree.id}`, `state=${tree.state}`, ...rows, `merge=${merge}`, ...treeLimitLines(tree), `person=${state.isInteractive ? 'yes' : 'no'}`]
   return { result: `${linesText(lines)}\n${brief}` }
 }
 
@@ -199,14 +198,14 @@ export async function serveTreeOpen($: EngineInterface, event: { readonly agentI
   if ('refused' in charter) {
     return deny(charter.refused)
   }
-  // The person gives the tree its budget and its time; the time counts from their answer.
+  // The person gives the tree its budget, its time and its builders at once; the time counts from their answer.
   const limits = await openLimits($, state.isInteractive, confirmed.policy)
   if (typeof limits === 'string') {
     return deny(limits)
   }
   const now = await $.clock.now()
   const id = treeIdOf(now)
-  await openTree($, { id, charter: charter.text, charterHash: await hashText(charter.text), policyHash: confirmed.hash, state: 'running', capNano: limits.capNano, ...timeFrom(limits.timeMs, now) })
+  await openTree($, { id, charter: charter.text, charterHash: await hashText(charter.text), policyHash: confirmed.hash, state: 'running', capNano: limits.capNano, ...timeFrom(limits.timeMs, now), maxBuilders: limits.maxBuilders })
   startWatchdog($, id, confirmed.policy.watchdog_minutes, sections)
   const tree = (await readBook($)).trees.find(each => each.id === id)
   if (tree === undefined) {

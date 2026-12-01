@@ -67,7 +67,7 @@
     },
     "rex_tree_open": {
       "arguments": [],
-      "keys": ["asked", "budget_usd", "continued", "ends_at", "existing", "merge", "person", "resumed", "state", "time", "tree"]
+      "keys": ["asked", "budget_usd", "continued", "ends_at", "existing", "max_builders", "merge", "person", "resumed", "state", "time", "tree"]
     },
     "rex_worktree": {
       "arguments": ["unit"],

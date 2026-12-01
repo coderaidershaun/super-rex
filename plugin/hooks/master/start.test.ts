@@ -143,7 +143,7 @@ test("the tree's brief holds the charter's reading with no Missing line, the bud
     'raise_limits=ask',
   ].join('\n')
   expect(prompt).toContain(`\n<policy>\n${block}\n</policy>\n`)
-  expect(prompt).toContain('\n<limits>\nbudget_usd=100000.00\ntime=unlimited\nends_at=none\n</limits>\n')
+  expect(prompt).toContain('\n<limits>\nbudget_usd=100000.00\ntime=unlimited\nends_at=none\nmax_builders=5\n</limits>\n')
   expect(prompt.indexOf('</reading>')).toBeLessThan(prompt.indexOf('<limits>'))
   expect(prompt.indexOf('</limits>')).toBeLessThan(prompt.indexOf('<policy>'))
   expect(prompt).toContain('\n<codebase>\nsrc/file1.rs  The file number 1.\nsrc/file2.rs  The file number 2.\nsrc/file3.rs  The file number 3.\n</codebase>\n')

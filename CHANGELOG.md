@@ -2,6 +2,18 @@
 
 This file lists the changes to SuperRex that a user can see, newest first. The format follows [Keep a Changelog](https://keepachangelog.com/en/1.1.0/), and the version numbers follow [Semantic Versioning](https://semver.org/spec/v2.0.0.html).
 
+## 0.18.0 - 2026-12-01
+
+What changes for you:
+
+- **You choose how many builders of a master tree may run at once, when the tree opens.** After the budget and the time, a third dialog asks: one at a time, up to 2, up to 3, up to 5, or a number you type from 1 to 20. Your answer replaces `max_parallel_builders` of the policy for that tree, whatever the size of each job. A resumed tree asks again. `rex_tree_open` answers it as `max_builders`. A tree that opens with nobody at the terminal still follows the policy (`max_builders=policy`).
+- **`/rex builders [count]` shows or changes it while the tree runs.** Raising it wakes the master, so steps that waited for a free builder start.
+- **The budget and the time dialogs offer more choices, in two steps.** First a group, then an exact value from that group:
+  - Budget: low ($5, $10, $25, $50), medium ($100, $250, $500, $1,000), high ($2,500, $5,000, $10,000, $25,000) or extra high ($50,000, $100,000, $250,000, $500,000).
+  - Time: short term (1, 2, 3 or 4 hours), medium term (6, 8, 12 or 18 hours), long term (1, 2, 3 or 7 days) or unlimited.
+  - An amount or a span typed into the first dialog, such as `750` or `36h`, needs no second dialog. `/rex budget` and `/rex time` read the same names as before.
+- **The refusal at the builder limit says who set it.** It reads `rex gate: 2 builders may run at once, set by the person, …` or `… set by max_parallel_builders of the policy; …`.
+
 ## 0.17.0 - 2026-12-01
 
 What changes for you:

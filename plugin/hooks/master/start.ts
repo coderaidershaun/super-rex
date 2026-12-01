@@ -2,13 +2,13 @@
 import type { EngineInterface } from 'claude-code'
 
 import { READ_CHARTER, restate } from '../prompts/index'
-import { repoPlaces, usd } from '../tools/index'
+import { repoPlaces } from '../tools/index'
 import type { RepoPlaces } from '../tools/index'
 import type { RexTree } from '../../types'
 import { masterPolicyLines } from './policy'
 import type { Policy } from './policy'
 import { realRoot } from './store'
-import { spanText, whenText } from './tree-limits'
+import { treeLimitLines } from './tree-limits'
 
 /** The map of the code is cut here, so a big repo does not fill the master's context. */
 export const CODEBASE_MAX_LINES = 150
@@ -63,6 +63,5 @@ export async function briefOf($: EngineInterface, input: TreeStart): Promise<str
   const read = await restate($, tree.charter, READ_CHARTER)
   const repo = await repoPlaces($, await realRoot($))
   const codebase = await codebaseMap($)
-  const limits = [`budget_usd=${usd(tree.capNano)}`, `time=${spanText(tree.timeMs)}`, `ends_at=${tree.deadlineAt === null ? 'none' : whenText(tree.deadlineAt)}`]
-  return treeBrief(tree.charter, { restatement: read.isRestated ? read.text : null, limits, policy: input.policy, repo, codebase, digest: input.digest })
+  return treeBrief(tree.charter, { restatement: read.isRestated ? read.text : null, limits: treeLimitLines(tree), policy: input.policy, repo, codebase, digest: input.digest })
 }

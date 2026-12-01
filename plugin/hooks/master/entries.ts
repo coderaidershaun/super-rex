@@ -6,8 +6,9 @@ export const ANSWER_SUBCOMMAND: Subcommand = { name: 'answer', summary: 'Answers
 
 export const BUDGET_SUBCOMMAND: Subcommand = { name: 'budget', summary: "Shows or sets the budget of this session's master tree", grantsAuthority: true }
 export const TIME_SUBCOMMAND: Subcommand = { name: 'time', summary: "Shows or sets how long this session's master tree may run", grantsAuthority: true }
+export const BUILDERS_SUBCOMMAND: Subcommand = { name: 'builders', summary: "Shows or sets how many builders of this session's master tree may run at once", grantsAuthority: true }
 
-export const SUBCOMMANDS: readonly Subcommand[] = [POLICY_SUBCOMMAND, ANSWER_SUBCOMMAND, BUDGET_SUBCOMMAND, TIME_SUBCOMMAND]
+export const SUBCOMMANDS: readonly Subcommand[] = [POLICY_SUBCOMMAND, ANSWER_SUBCOMMAND, BUDGET_SUBCOMMAND, TIME_SUBCOMMAND, BUILDERS_SUBCOMMAND]
 
 const LEVEL = { type: 'string', enum: ['low', 'medium', 'high'] } as const
 const RATING = { type: 'string', enum: ['low', 'medium', 'high', 'none'] } as const

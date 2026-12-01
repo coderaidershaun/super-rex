@@ -1,4 +1,4 @@
-// Proves the pure rules of a master tree's budget and time: how an option, a tier name, a typed amount or span is read and what is refused, how amounts, spans and moments read, when a tree stands at a limit, the raise, which question is the mod's, and the master's requests.
+// Proves the pure rules of a master tree's budget, time and builders at once: how an option, a group name, a typed amount or span is read and what is refused, how amounts, spans and moments read, when a tree stands at a limit, the raise, which question is the mod's, and the master's requests.
 import { expect, test } from 'claude-code/testing'
 
 import type { RexBook, RexQuestion, RexTree } from '../../types'
@@ -11,7 +11,12 @@ import {
   allowOption,
   budgetOf,
   isTreeLimitQuestion,
+  BUDGET_GROUPS,
+  budgetGroupLabel,
+  buildersOf,
   limitCommands,
+  TIME_GROUPS,
+  timeGroupLabel,
   moneyText,
   raisedCapNano,
   requestKind,
@@ -60,20 +65,32 @@ function question(keys: Partial<RexQuestion>): RexQuestion {
   return { id: 'q1', tree: 't1', job: null, question: 'Q?', options: ['Raise it', 'Stop the tree'], recommendation: 'Stop the tree', category: 'spend', mergeFor: null, askedAt: START_MS, answer: null, ...keys }
 }
 
-test('budgetOf reads each option of the budget dialog, each tier name and label in any case, and a typed amount in dollars', () => {
-  const read = ['Low ($10)', 'Medium ($250)', 'High ($5,000)', 'Extra high ($100,000)', 'low', 'MEDIUM', 'high', 'xhigh', 'Extra high', ' 750 ', '$1,500', '12.50', '9000000'].map(budgetOf)
+test('budgetOf reads each amount of the second budget dialog, each group name and label in any case for its usual amount, and a typed amount in dollars', () => {
+  const amounts = BUDGET_GROUPS.flatMap(group => group.amounts)
+  const read = [...amounts.map(usd => moneyText(usd * DOLLAR)), 'low', 'MEDIUM', 'high', 'xhigh', 'Extra high', 'Low ($5 to $50)', ' 750 ', '$1,500', '12.50', '9000000'].map(budgetOf)
 
-  expect(read).toEqual([10, 250, 5_000, 100_000, 10, 250, 5_000, 100_000, 100_000, 750, 1_500, 12.5, 9_000_000].map(usd => usd * DOLLAR))
+  expect(read).toEqual([...amounts, 10, 250, 5_000, 100_000, 100_000, 10, 750, 1_500, 12.5, 9_000_000].map(usd => usd * DOLLAR))
 })
 
 test('budgetOf refuses nothing, a negative amount, words, and more than $9,000,000', () => {
   expect(['0', '$0', '-5', 'lots', 'ten dollars', '', '9000000.01', '$9,000,001', '1e6'].map(budgetOf)).toEqual([null, null, null, null, null, null, null, null, null])
 })
 
-test('timeOf reads each option of the time dialog, each tier name, the words for no limit, and a typed span; a number alone is hours', () => {
-  const read = ['Short term (1 hour)', 'Medium term (8 hours)', 'Long term (3 days)', 'Unlimited', 'short', 'medium', 'LONG', 'unlimited', 'none', 'no limit', 'forever', '90m', '36h', '2d', '2 days', '1w', '3', '1.5h', '365d'].map(timeOf)
+test('timeOf reads each span of the second time dialog, each group name for its usual span, the words for no limit, and a typed span; a number alone is hours', () => {
+  const spans = TIME_GROUPS.flatMap(group => group.spans)
+  const read = [...spans.map(spanText), 'Short term (1 to 4 hours)', 'Unlimited', 'short', 'medium', 'LONG', 'unlimited', 'none', 'no limit', 'forever', '90m', '36h', '2d', '2 days', '1w', '3', '1.5h', '365d'].map(timeOf)
 
-  expect(read).toEqual([HOUR, 8 * HOUR, 3 * DAY, null, HOUR, 8 * HOUR, 3 * DAY, null, null, null, null, 90 * MINUTE, 36 * HOUR, 2 * DAY, 2 * DAY, 7 * DAY, 3 * HOUR, 90 * MINUTE, 365 * DAY].map(timeMs => ({ timeMs })))
+  expect(read).toEqual([...spans, HOUR, null, HOUR, 8 * HOUR, 3 * DAY, null, null, null, null, 90 * MINUTE, 36 * HOUR, 2 * DAY, 2 * DAY, 7 * DAY, 3 * HOUR, 90 * MINUTE, 365 * DAY].map(timeMs => ({ timeMs })))
+})
+
+test('the first dialogs name each group with the range of its second dialog', () => {
+  expect(BUDGET_GROUPS.map(budgetGroupLabel)).toEqual(['Low ($5 to $50)', 'Medium ($100 to $1,000)', 'High ($2,500 to $25,000)', 'Extra high ($50,000 to $500,000)'])
+  expect(TIME_GROUPS.map(timeGroupLabel)).toEqual(['Short term (1 to 4 hours)', 'Medium term (6 to 18 hours)', 'Long term (1 to 7 days)', 'Unlimited'])
+})
+
+test('buildersOf reads each option of the builders dialog and a whole number from 1 to 20, and refuses the rest', () => {
+  expect(['One at a time', 'up to 2', 'Up to 3', 'Up to 5', '7', 'Up to 20'].map(buildersOf)).toEqual([1, 2, 3, 5, 7, 20])
+  expect(['0', '21', '2.5', '-1', 'many', ''].map(buildersOf)).toEqual([null, null, null, null, null, null])
 })
 
 test('timeOf refuses nothing, a negative span, words, less than a minute and more than a year', () => {

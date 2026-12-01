@@ -6,16 +6,23 @@ import { fail, isOpen, mainTree, noteTree, readBook, setTreeLimits, tickTree } f
 import { originRefusal, rexLine } from '../commands/index'
 import { usd } from '../tools/index'
 import { parkQuestion, personNow, settleMoot } from './ask'
-import { BUDGET_SUBCOMMAND, TIME_SUBCOMMAND } from './entries'
+import { BUDGET_SUBCOMMAND, BUILDERS_SUBCOMMAND, TIME_SUBCOMMAND } from './entries'
 import { treeJobs, treeSpentNano } from './gates'
 import { isLiveTree } from './pin'
 import type { Policy } from './policy'
 import {
   BUDGET_FORMS,
+  BUDGET_GROUPS,
+  BUDGET_PICK_QUESTION,
   BUDGET_QUESTION,
-  BUDGET_TIERS,
-  budgetLabel,
+  budgetGroupLabel,
+  budgetGroupOf,
   budgetOf,
+  BUILDER_COUNTS,
+  builderLabel,
+  BUILDERS_FORMS,
+  BUILDERS_QUESTION,
+  buildersOf,
   goOnOption,
   isTreeLimitQuestion,
   limitCommands,
@@ -26,10 +33,13 @@ import {
   spanText,
   STOP_TREE,
   TIME_FORMS,
+  TIME_GROUPS,
+  TIME_PICK_QUESTION,
   TIME_QUESTION,
-  TIME_TIERS,
-  timeLabel,
+  timeGroupLabel,
+  timeGroupOf,
   timeOf,
+  treeLimitLines,
   treeOver,
   whenText,
 } from './tree-limits'
@@ -38,8 +48,8 @@ import { CONTINUE_TEXT, wakeLater, wakeMaster } from './wake'
 
 const SKILL = '/super-rex:orchestration-master'
 
-/** What the person gave a tree when it opened. */
-export type OpenLimits = { readonly capNano: number; readonly timeMs: number | null }
+/** What the person gave a tree when it opened; `maxBuilders` is null when nobody was asked. */
+export type OpenLimits = { readonly capNano: number; readonly timeMs: number | null; readonly maxBuilders: number | null }
 
 /** The person's choice in one dialog, or null when they dismissed it. */
 async function chosen($: EngineInterface, question: string, header: string, options: readonly string[]): Promise<string | null> {
@@ -53,28 +63,52 @@ async function chosen($: EngineInterface, question: string, header: string, opti
   }
 }
 
+/** The person's last answer, null when they dismissed it, and the value it names, null when it names none. */
+type Chosen<T> = { readonly typed: string | null; readonly value: T | null }
+
+/** The budget the person chose: a group in the first dialog, then an amount of it in a second; an amount typed in the first needs no second. */
+async function chosenBudget($: EngineInterface): Promise<Chosen<number>> {
+  const typed = await chosen($, BUDGET_QUESTION, 'Budget', BUDGET_GROUPS.map(budgetGroupLabel))
+  const group = typed === null ? undefined : budgetGroupOf(typed)
+  const last = group === undefined ? typed : await chosen($, BUDGET_PICK_QUESTION, group.label, group.amounts.map(each => moneyText(each * 1e9)))
+  return { typed: last, value: last === null ? null : budgetOf(last) }
+}
+
+/** The time the person chose, as the budget: `Unlimited` and a span typed in the first dialog need no second. */
+async function chosenTime($: EngineInterface): Promise<Chosen<{ readonly timeMs: number | null }>> {
+  const typed = await chosen($, TIME_QUESTION, 'Time', TIME_GROUPS.map(timeGroupLabel))
+  const group = typed === null ? undefined : timeGroupOf(typed)
+  const last = group === undefined || group.spans.length === 0 ? typed : await chosen($, TIME_PICK_QUESTION, group.label, group.spans.map(spanText))
+  return { typed: last, value: last === null ? null : timeOf(last) }
+}
+
 /**
- * The budget and the time of a tree that opens. With a person at the
- * terminal, two dialogs ask for them, each with four options and free text
- * for another amount or span. With nobody there, the tree gets `tree_usd` of
- * the policy and no time limit. A text is the refusal: nothing opens with no
- * budget of the person's own choice.
+ * The budget, the time and the builders at once of a tree that opens. With a
+ * person at the terminal, dialogs ask for each: a group of budgets then an
+ * amount of it, a group of times then a span of it, and a count of builders;
+ * each takes free text for another value. With nobody there, the tree gets
+ * `tree_usd` of the policy, no time limit, and `max_parallel_builders` of the
+ * policy. A text is the refusal: nothing opens with no limit of the person's
+ * own choice.
  */
 export async function openLimits($: EngineInterface, isInteractive: boolean, policy: Policy): Promise<OpenLimits | string> {
   if (!isInteractive) {
-    return { capNano: Math.round(policy.tree_usd * 1e9), timeMs: null }
+    return { capNano: Math.round(policy.tree_usd * 1e9), timeMs: null, maxBuilders: null }
   }
-  const budget = await chosen($, BUDGET_QUESTION, 'Budget', BUDGET_TIERS.map(budgetLabel))
-  const capNano = budget === null ? null : budgetOf(budget)
-  if (capNano === null) {
-    return `rex_tree_open: the person chose no budget for the tree, got ${budget ?? 'a dismissed question'}; call rex_tree_open again, and the person chooses one of ${BUDGET_FORMS}`
+  const budget = await chosenBudget($)
+  if (budget.value === null) {
+    return `rex_tree_open: the person chose no budget for the tree, got ${budget.typed ?? 'a dismissed question'}; call rex_tree_open again, and the person chooses one of ${BUDGET_FORMS}`
   }
-  const time = await chosen($, TIME_QUESTION, 'Time', TIME_TIERS.map(timeLabel))
-  const span = time === null ? null : timeOf(time)
-  if (span === null) {
-    return `rex_tree_open: the person chose no time for the tree, got ${time ?? 'a dismissed question'}; call rex_tree_open again, and the person chooses one of ${TIME_FORMS}`
+  const time = await chosenTime($)
+  if (time.value === null) {
+    return `rex_tree_open: the person chose no time for the tree, got ${time.typed ?? 'a dismissed question'}; call rex_tree_open again, and the person chooses one of ${TIME_FORMS}`
   }
-  return { capNano, timeMs: span.timeMs }
+  const builders = await chosen($, BUILDERS_QUESTION, 'Builders', BUILDER_COUNTS.map(builderLabel))
+  const maxBuilders = builders === null ? null : buildersOf(builders)
+  if (maxBuilders === null) {
+    return `rex_tree_open: the person chose no count of builders for the tree, got ${builders ?? 'a dismissed question'}; call rex_tree_open again, and the person chooses ${BUILDERS_FORMS}`
+  }
+  return { capNano: budget.value, timeMs: time.value.timeMs, maxBuilders }
 }
 
 /** The time of a tree as the book holds it, counted from `now`. */
@@ -84,7 +118,8 @@ export function timeFrom(timeMs: number | null, now: number): { readonly timeMs:
 
 /** The `key=value` lines of a tree's budget and time, for the tool that opens it and the two commands. */
 export function limitLines(book: RexBook, tree: RexTree): readonly string[] {
-  return [`budget_usd=${usd(tree.capNano)}`, `spent_usd=${usd(treeSpentNano(book, tree))}`, `time=${spanText(tree.timeMs)}`, `ends_at=${tree.deadlineAt === null ? 'none' : whenText(tree.deadlineAt)}`]
+  const [budget = '', ...rest] = treeLimitLines(tree)
+  return [budget, `spent_usd=${usd(treeSpentNano(book, tree))}`, ...rest]
 }
 
 /** One limit by its own name, which stays the same while the tree spends on: `its budget of $10`. */
@@ -259,13 +294,15 @@ function shown(book: RexBook, tree: RexTree): CommandRunResult {
 }
 
 /**
- * `/rex budget [amount]` and `/rex time [span]`: shows the budget and the
- * time of this session's tree, or sets one of them, from the person's own
- * typing only. A time counts from now. A tree that stood at the limit goes
- * on: its question is closed, and its master and its stopped builders are woken.
+ * `/rex budget [amount]`, `/rex time [span]` and `/rex builders [count]`:
+ * shows the limits of this session's tree, or sets one of them, from the
+ * person's own typing only. A time counts from now. A tree that stood at the
+ * limit goes on: its question is closed, and its master and its stopped
+ * builders are woken. More builders at once wake the master, which may start
+ * steps that waited.
  */
-export async function serveTreeLimit($: EngineInterface, event: CommandRunInput, which: 'budget' | 'time'): Promise<CommandRunResult> {
-  const entry = which === 'budget' ? BUDGET_SUBCOMMAND : TIME_SUBCOMMAND
+export async function serveTreeLimit($: EngineInterface, event: CommandRunInput, which: 'budget' | 'time' | 'builders'): Promise<CommandRunResult> {
+  const entry = which === 'budget' ? BUDGET_SUBCOMMAND : which === 'time' ? TIME_SUBCOMMAND : BUILDERS_SUBCOMMAND
   const refusal = originRefusal(event, entry, false)
   if (refusal !== null) {
     await fail($, { kind: 'origin-not-person', action: `rex ${which}`, origin: event.origin.kind })
@@ -275,13 +312,29 @@ export async function serveTreeLimit($: EngineInterface, event: CommandRunInput,
   const book = await readBook($)
   const tree = mainTree(book)
   if (tree === undefined) {
-    return { text: `rex ${which}: no master tree runs in this session, got none; the mod asks for a budget and a time when a tree opens with ${SKILL} <goal>` }
+    return { text: `rex ${which}: no master tree runs in this session, got none; the mod asks for a budget, a time and builders at once when a tree opens with ${SKILL} <goal>` }
   }
   if (typed === '') {
     return shown(book, tree)
   }
   const now = await $.clock.now()
   let what: string
+  if (which === 'builders') {
+    const maxBuilders = buildersOf(typed)
+    if (maxBuilders === null) {
+      return { text: `rex builders: ${typed} is no count of builders, got ${typed}; type ${BUILDERS_FORMS}` }
+    }
+    await setTreeLimits($, tree.id, { maxBuilders })
+    what = `the person let ${String(maxBuilders)} builders run at once in this tree, with /rex builders`
+    await afterSetByPerson($, book, tree, what, true)
+    const { sections } = personNow()
+    // A tree at its budget or its time starts nothing, so more builders give the master nothing to do yet.
+    if (maxBuilders > (tree.maxBuilders ?? 0) && sections !== null && treeOver(book, tree, now) === null) {
+      wakeMaster($, await readBook($), tree, `${what}. Start each step that waited for a free builder`, sections)
+    }
+    const after = await readBook($)
+    return shown(after, liveTree(after, tree.id) ?? tree)
+  }
   if (which === 'budget') {
     const capNano = budgetOf(typed)
     if (capNano === null) {

@@ -37,7 +37,7 @@ Do not stop to ask whether to continue, or because task is large. Stop turn only
 | Tool | Use |
 | --- | --- |
 | `rex_status` | No argument: whole tree + policy. With `job`: that job, `merge_commit=`, `output=`, `done.<check>=`. |
-| `rex_tree_open` | Open tree of prompt of person. No argument. Mod first asks person for budget and time of tree: 2 dialogs. Answers `tree`, `state`, `existing`, `resumed`, `merge` (`auto` = repo has auto-merge: each job merges with no question), `budget_usd`, `time`, `ends_at`, `person`, then `<charter>`, `<reading>`, `<limits>`, `<policy>`, `<repo>`, `<codebase>`. Resume: also `continued`, `asked`, `<digest>`. |
+| `rex_tree_open` | Open tree of prompt of person. No argument. Mod first asks person for budget, time, and builders at once of tree, in dialogs. Answers `tree`, `state`, `existing`, `resumed`, `merge` (`auto` = repo has auto-merge: each job merges with no question), `budget_usd`, `time`, `ends_at`, `max_builders` (`policy` = `max_parallel_builders` of policy), `person`, then `<charter>`, `<reading>`, `<limits>`, `<policy>`, `<repo>`, `<codebase>`. Resume: also `continued`, `asked`, `<digest>`. |
 | `rex_build` | Open job, start builder. Answers `job`, `builder`, `status=created`, `worktree`. |
 | `rex_continue` | Wake builder of open `job` with `message`. |
 | `rex_cancel` | Give open `job` up, with `reason`. Job closes `cancelled`, builder stops. |
@@ -59,7 +59,7 @@ Load deferred tools, one call: ToolSearch `select:mcp__super-rex__rex_tree_open,
 5. Read <charter>, <reading>, <limits>, <policy>, <repo>, <codebase>. Read max 5 repo files (Read, Glob, Grep).
 6. Read orchestration-master/steps.md. Cut goal into steps that fit budget and time of <limits>: its ## Steps.
 7. Call rex_note: each step, why, cut not taken.
-8. Call rex_build for each step whose dependencies are delivered, up to max_parallel_builders open jobs: its ## Request + ## Refusals.
+8. Call rex_build for each step whose dependencies are delivered, up to `max_builders` open jobs: its ## Request + ## Refusals.
 9. Tell person in max 6 lines: steps, jobs that run, what waits. End turn.
 10. On each wake: rex_status, with job IF wake names job. Then ## Wakes.
 11. IF each step is delivered, OR no step can go on, THEN ## End of orchestration-master/jobs.md.

@@ -321,14 +321,32 @@ test('a wake that reaches no builder while the tree stands at its time parks no 
   expect(session.spawned).toHaveLength(1)
 })
 
-test('/rex budget and /rex time with no value show the tree budget, its spend and its time', async ($, on) => {
+test('/rex budget, /rex time and /rex builders with no value show the tree budget, its spend, its time and its builders at once', async ($, on) => {
   await treeWithJobs($, on, { limits: { capNano: 250 * DOLLAR, timeMs: HOUR, deadlineAt: DEADLINE } })
 
-  const budget = await $.command.run(rex('budget'))
-  const time = await $.command.run(rex('time'))
+  const shownBy = await Promise.all(['budget', 'time', 'builders'].map(async name => (await $.command.run(rex(name))).text))
 
-  const shown = `tree=t1\nbudget_usd=250.00\nspent_usd=0.00\ntime=1 hour\nends_at=${whenText(DEADLINE)}\n`
-  expect([budget.text, time.text]).toEqual([shown, shown])
+  const shown = `tree=t1\nbudget_usd=250.00\nspent_usd=0.00\ntime=1 hour\nends_at=${whenText(DEADLINE)}\nmax_builders=policy\n`
+  expect(shownBy).toEqual([shown, shown, shown])
+})
+
+test('/rex builders sets how many builders may run at once, notes the tree, wakes the master when more may run, and refuses a count it cannot read', async ($, on) => {
+  const { session } = await treeWithJobs($, on, { limits: { maxBuilders: 1 } })
+  const refused = await $.tool.call({ tool: BUILD, ...KIND, request: 'Fix part 2', consequence: 'low' })
+
+  const set = await $.command.run(rex('builders 3'))
+  const bad = await $.command.run(rex('builders lots'))
+  await settleLong(session.clock)
+  const built = await $.tool.call({ tool: BUILD, ...KIND, request: 'Fix part 2', consequence: 'low' })
+
+  const what = 'the person let 3 builders run at once in this tree, with /rex builders'
+  expect(refused.deny).toBe('rex gate: 1 builder may run at once, set by the person, at the start of the tree or with /rex builders; got 1 open jobs')
+  expect(lineOf({ result: set.text }, 'max_builders')).toBe('3')
+  expect(bad.text).toBe('rex builders: lots is no count of builders, got lots; type a whole number from 1 to 20')
+  expect(session.book().trees[0]?.maxBuilders).toBe(3)
+  expect(treeNotes(session)).toEqual([`rex: ${what}`])
+  expect(session.woken().filter(text => text.startsWith(`rex: ${what}. Start each step that waited for a free builder`))).toHaveLength(1)
+  expect(lineOf(built, 'status')).toBe('created')
 })
 
 test('/rex budget sets the budget by tier name and by a typed amount, and notes the tree', async ($, on) => {
@@ -384,8 +402,8 @@ test('/rex budget and /rex time with no tree in the session say so', async ($, o
   const budget = await $.command.run(rex('budget 500'))
   const time = await $.command.run(rex('time'))
 
-  expect(budget.text).toBe('rex budget: no master tree runs in this session, got none; the mod asks for a budget and a time when a tree opens with /super-rex:orchestration-master <goal>')
-  expect(time.text).toBe('rex time: no master tree runs in this session, got none; the mod asks for a budget and a time when a tree opens with /super-rex:orchestration-master <goal>')
+  expect(budget.text).toBe('rex budget: no master tree runs in this session, got none; the mod asks for a budget, a time and builders at once when a tree opens with /super-rex:orchestration-master <goal>')
+  expect(time.text).toBe('rex time: no master tree runs in this session, got none; the mod asks for a budget, a time and builders at once when a tree opens with /super-rex:orchestration-master <goal>')
 })
 
 test("/rex budget and /rex time run only on the person's own typing", async ($, on) => {

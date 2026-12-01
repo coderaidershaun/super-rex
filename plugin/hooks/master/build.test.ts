@@ -231,9 +231,27 @@ test('parallel_builders_auto_by_size', async ($, on) => {
   }
   const large = await $.tool.call({ tool: BUILD, ...KIND, request: 'large', consequence: 'low', size: 'large' })
 
-  expect(answers.map(answer => answer.deny ?? lineOf(answer, 'status'))).toEqual(['created', 'created', 'created', 'rex gate: max_parallel_builders of the policy, got 3 open jobs'])
-  expect(large.deny).toBe('rex gate: max_parallel_builders of the policy, got 3 open jobs')
+  const byPolicy = 'set by max_parallel_builders of the policy; got 3 open jobs'
+  expect(answers.map(answer => answer.deny ?? lineOf(answer, 'status'))).toEqual(['created', 'created', 'created', `rex gate: 3 builders may run at once, ${byPolicy}`])
+  expect(large.deny).toBe(`rex gate: 1 builder may run at once, ${byPolicy}`)
   expect(session.book().jobs).toHaveLength(3)
+})
+
+test('the builders at once the person chose for the tree win over max_parallel_builders of the policy, whatever the size of the job', async ($, on) => {
+  const policy = await confirmedPolicy({ max_parallel_builders: 'auto' })
+  const session = masterWorld(on, { seed: await treeBook(policy, { maxBuilders: 2 }), store: { [POLICY_KEY]: policy }, processAnswer: byRule(buildRules('model-high-effort-high'), []) })
+  await $.session.start(START)
+
+  const large = [1, 2].map(n => ({ tool: BUILD, ...KIND, request: `large ${String(n)}`, consequence: 'low', size: 'large' }))
+  const answers = []
+  for (const call of large) {
+    answers.push(await $.tool.call(call))
+  }
+  const small = await $.tool.call({ tool: BUILD, ...KIND, request: 'small', consequence: 'low', size: 'small' })
+
+  expect(answers.map(answer => lineOf(answer, 'status'))).toEqual(['created', 'created'])
+  expect(small.deny).toBe('rex gate: 2 builders may run at once, set by the person, at the start of the tree or with /rex builders; got 2 open jobs')
+  expect(session.book().jobs).toHaveLength(2)
 })
 
 test('rex_build refuses a job whose depends_on is not delivered, and a repo outside the policy', async ($, on) => {

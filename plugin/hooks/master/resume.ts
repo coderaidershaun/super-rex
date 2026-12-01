@@ -160,6 +160,7 @@ function treeOf(tree: unknown, session: string, policy: StoredPolicy): RexTree |
     capNano: nanoOf(policy.policy.tree_usd),
     timeMs: null,
     deadlineAt: null,
+    maxBuilders: null,
     builders: [],
     ticks: [],
     notes: [],
@@ -258,12 +259,12 @@ export async function resumeTree($: EngineInterface, policy: StoredPolicy, secti
   if (typeof stored === 'string') {
     return stored
   }
-  // A resumed tree gets a budget and a time of the person's own choice again; what its master and its jobs spent before counts against the budget.
+  // A resumed tree gets a budget, a time and builders at once of the person's own choice again; what its master and its jobs spent before counts against the budget.
   const limits = await openLimits($, isInteractive, policy.policy)
   if (typeof limits === 'string') {
     return limits
   }
-  const restored = { ...stored, tree: { ...stored.tree, capNano: limits.capNano, ...timeFrom(limits.timeMs, await $.clock.now()) } }
+  const restored = { ...stored, tree: { ...stored.tree, capNano: limits.capNano, ...timeFrom(limits.timeMs, await $.clock.now()), maxBuilders: limits.maxBuilders } }
   await restoreTree($, restored)
   const { tree } = restored
   const open = restored.jobs.filter(isOpen)

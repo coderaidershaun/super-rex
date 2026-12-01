@@ -13,7 +13,7 @@ import { treeIn } from '../book/trees'
 import { DEFAULT_POLICY } from './policy'
 import type { Policy } from './policy'
 import { policyHash } from './store'
-import { BUDGET_QUESTION, TIME_QUESTION } from './tree-limits'
+import { BUDGET_PICK_QUESTION, BUDGET_QUESTION, BUILDERS_QUESTION, TIME_PICK_QUESTION, TIME_QUESTION } from './tree-limits'
 
 export const BUILDER_TEXT = '# Builder brief\nYou are a builder that a master started.\n'
 /** The store key of the policy of ROOT: `policy:` and the sha256 of `/home/person/repo`. */
@@ -35,10 +35,16 @@ export type MasterOptions = WorldOptions & {
   readonly files?: Readonly<Record<string, string>>
   /** What `$.session.send` answers for each message; delivered when not given. */
   readonly deliver?: (e: SessionSendInput) => SessionSendResult
-  /** The person's answer to the budget dialog of a tree that opens; null dismisses it. `Extra high ($100,000)` when not given. */
+  /** The person's answer to the first budget dialog of a tree that opens; null dismisses it. `$100,000`, typed, when not given. */
   readonly budget?: string | null
-  /** The person's answer to the time dialog of a tree that opens; null dismisses it. `Unlimited` when not given. */
+  /** The person's answer to the second budget dialog, which a group asks; null dismisses it. Its first option when not given. */
+  readonly budgetPick?: string | null
+  /** The person's answer to the first time dialog of a tree that opens; null dismisses it. `Unlimited` when not given. */
   readonly time?: string | null
+  /** The person's answer to the second time dialog, which a group asks; null dismisses it. Its first option when not given. */
+  readonly timePick?: string | null
+  /** The person's answer to the builders dialog of a tree that opens; null dismisses it. `Up to 5` when not given. */
+  readonly builders?: string | null
   /** The person's answer to any other dialog: a text, null to dismiss it, undefined to leave it to the hooks beneath. */
   readonly dialog?: (question: string, labels: readonly string[]) => string | null | undefined
 }
@@ -46,10 +52,11 @@ export type MasterOptions = WorldOptions & {
 /** A dialog of the main loop as the person saw it. */
 export type SeenDialog = { readonly question: string; readonly header: string | null; readonly labels: readonly string[] }
 
-export { BUDGET_QUESTION, TIME_QUESTION }
-/** What the person answers the two dialogs of a tree that opens, unless a test says otherwise: the policy's default budget of $100,000, and no time limit. */
-export const DEFAULT_BUDGET = 'Extra high ($100,000)'
+export { BUDGET_PICK_QUESTION, BUDGET_QUESTION, BUILDERS_QUESTION, TIME_PICK_QUESTION, TIME_QUESTION }
+/** What the person answers the dialogs of a tree that opens, unless a test says otherwise: the policy's default budget of $100,000, no time limit, and five builders at once. */
+export const DEFAULT_BUDGET = '$100,000'
 export const DEFAULT_TIME = 'Unlimited'
+export const DEFAULT_BUILDERS = 'Up to 5'
 
 /** A spawn as the test saw it. The kit hands a plugin's own spawn over in the Agent tool's spelling, so each field is read in either. */
 export type SeenSpawn = { readonly type: string; readonly description: string; readonly prompt: string; readonly cwd: string | null }
@@ -107,8 +114,8 @@ export type MasterWorld = World & {
   readonly dialogs: SeenDialog[]
   /** The text of each line the mod wrote to the transcript with `$.ui.log`, in order. */
   readonly logs: string[]
-  /** What the person answers the next budget and time dialogs; a test changes them between two calls. */
-  readonly limitAnswers: { budget: string | null; time: string | null }
+  /** What the person answers the next budget, time and builders dialogs; a test changes them between two calls. */
+  readonly limitAnswers: { budget: string | null; time: string | null; builders: string | null }
 }
 
 /** A policy as the store holds it after the person confirmed it: the default with the keys given, and its own hash. */
@@ -141,7 +148,11 @@ export function masterWorld(on: On, options: MasterOptions = {}): MasterWorld {
   const agents: AgentInfo[] = []
   const tree: Record<string, string> = { ...(options.files ?? {}) }
   const dialogs: SeenDialog[] = []
-  const limitAnswers = { budget: options.budget === undefined ? DEFAULT_BUDGET : options.budget, time: options.time === undefined ? DEFAULT_TIME : options.time }
+  const limitAnswers = {
+    budget: options.budget === undefined ? DEFAULT_BUDGET : options.budget,
+    time: options.time === undefined ? DEFAULT_TIME : options.time,
+    builders: options.builders === undefined ? DEFAULT_BUILDERS : options.builders,
+  }
   const logs: string[] = []
   let spawns = 0
 
@@ -149,7 +160,7 @@ export function masterWorld(on: On, options: MasterOptions = {}): MasterWorld {
     logs.push(e.text)
     return { value: undefined }
   })
-  // The person at the terminal: the two dialogs of a tree that opens get the answers of the test, any other the test's own or none.
+  // The person at the terminal: the dialogs of a tree that opens get the answers of the test, any other the test's own or none.
   on('tool.call', { tool: 'AskUserQuestion' }, (_$, e, next) => {
     if (e.agentId !== undefined) {
       return next(e)
@@ -161,6 +172,13 @@ export function masterWorld(on: On, options: MasterOptions = {}): MasterWorld {
     }
     if (seen.question === TIME_QUESTION) {
       return dialogAnswer(seen.question, limitAnswers.time)
+    }
+    if (seen.question === BUILDERS_QUESTION) {
+      return dialogAnswer(seen.question, limitAnswers.builders)
+    }
+    if (seen.question === BUDGET_PICK_QUESTION || seen.question === TIME_PICK_QUESTION) {
+      const pick = seen.question === BUDGET_PICK_QUESTION ? options.budgetPick : options.timePick
+      return dialogAnswer(seen.question, pick === undefined ? (seen.labels[0] ?? null) : pick)
     }
     const chosen = options.dialog?.(seen.question, seen.labels)
     return chosen === undefined ? next(e) : dialogAnswer(seen.question, chosen)
@@ -249,13 +267,13 @@ export function sessionBook(): RexBook {
 }
 
 /** The budget and the time a seeded tree holds; a key left out is the budget `tree_usd` of the policy, or no time limit. */
-export type SeedLimits = { readonly capNano?: number; readonly timeMs?: number | null; readonly deadlineAt?: number | null }
+export type SeedLimits = { readonly capNano?: number; readonly timeMs?: number | null; readonly deadlineAt?: number | null; readonly maxBuilders?: number | null }
 
 /** A book after rex_tree_open opened tree t1 under the policy given, its master the main loop of this session, with storage on, as a reload finds it. */
 export async function treeBook(policy: Policy, limits: SeedLimits = {}): Promise<RexBook> {
   const charter = 'Ship the parser.\n\n## Constraints\n\n- Keep infra/ as it is.\n'
   const capNano = limits.capNano ?? Math.round(policy.tree_usd * 1e9)
-  return treeIn(sessionBook(), { id: TREE, charter, charterHash: 'sha256:c', policyHash: await policyHash(policy), state: 'running', capNano, timeMs: limits.timeMs ?? null, deadlineAt: limits.deadlineAt ?? null }, START_MS)
+  return treeIn(sessionBook(), { id: TREE, charter, charterHash: 'sha256:c', policyHash: await policyHash(policy), state: 'running', capNano, timeMs: limits.timeMs ?? null, deadlineAt: limits.deadlineAt ?? null, maxBuilders: limits.maxBuilders ?? null }, START_MS)
 }
 
 /** The job the main loop of this session builds, opened from the person's own job-start prompt. */

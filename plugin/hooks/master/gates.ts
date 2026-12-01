@@ -33,5 +33,8 @@ export function maxJobsRefusal(book: RexBook, tree: RexTree, policy: Policy, job
     return `rex gate: max_jobs of the policy, got ${String(jobs.length)}`
   }
   const open = jobs.filter(isOpen).length
-  return open >= parallelLimit(policy, job.size) ? `rex gate: max_parallel_builders of the policy, got ${String(open)} open jobs` : null
+  const limit = tree.maxBuilders ?? parallelLimit(policy, job.size)
+  const by = tree.maxBuilders === null ? 'max_parallel_builders of the policy' : 'the person, at the start of the tree or with /rex builders'
+  const builders = limit === 1 ? '1 builder' : `${String(limit)} builders`
+  return open >= limit ? `rex gate: ${builders} may run at once, set by ${by}; got ${String(open)} open jobs` : null
 }
