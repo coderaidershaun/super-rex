@@ -42,10 +42,14 @@ impl Apply<'_> {
     }
 
     /// Replaces the rows of the roles and the tasks the amendment names and
-    /// keeps the rest.
+    /// keeps the rest. A role keeps its skills and gains those of the amendment's
+    /// tasks, also when the amendment adds a task to a role it does not name.
     pub(super) fn job_amend(&self, event: &Event, data: &JobAmend) -> Result<(), IngestError> {
         let job = event.job()?;
         self.upsert_roles(event, job, &data.roles, &data.tasks)?;
+        for task in &data.tasks {
+            self.add_role_skills(job, task)?;
+        }
         self.upsert_manifest(job, &data.manifest)?;
         self.replace_plan_files(job, &data.tasks)?;
         let role_skills: Vec<Option<String>> = {
@@ -71,8 +75,40 @@ impl Apply<'_> {
         )
     }
 
+    /// Adds the skills `task` has in full to the row of its role.
+    // SMELL: the store keeps no task's role, so a skill that an amended task no
+    // longer has stays on its role until a stored task row can say which role
+    // still needs it.
+    fn add_role_skills(&self, job: &JobId, task: &Task) -> Result<(), IngestError> {
+        let kept: Option<Option<String>> = self
+            .tx
+            .query_row(
+                "SELECT skills FROM role WHERE job_id = ?1 AND role = ?2",
+                params![job.as_str(), task.role],
+                |row| row.get(0),
+            )
+            .optional()
+            .map_err(StoreError::from)?;
+        let Some(kept) = kept else {
+            return Ok(());
+        };
+        let kept = kept.unwrap_or_default();
+        let skills = comma_list(
+            kept.split(',')
+                .chain(skills_in_full([task]).map(String::as_str)),
+        );
+        self.tx
+            .execute(
+                "UPDATE role SET skills = ?3 WHERE job_id = ?1 AND role = ?2",
+                params![job.as_str(), task.role, skills],
+            )
+            .map_err(StoreError::from)?;
+        Ok(())
+    }
+
     /// Writes one row for each role, with what the selection function gives for
-    /// the job's preferences and the role's ratings, and the skills of its tasks.
+    /// the job's preferences and the role's ratings, and the skills of its tasks
+    /// for a new row; a row of an amended role keeps its skills.
     /// The agent is the one the plugin chose, which a cap of a master may hold
     /// below the function's; the rest is the function's own, so the record and
     /// the function never disagree.
@@ -100,19 +136,12 @@ impl Apply<'_> {
                 duration: stored_level(duration.as_deref()),
                 budget: stored_level(budget.as_deref()),
                 autonomy: stored_level(autonomy.as_deref()),
-                intelligence: rating(role.intelligence),
-                reliability: rating(role.reliability),
-                consequence: rating(role.consequence),
-                verification: rating(role.verification),
+                intelligence: role.intelligence.level(),
+                reliability: role.reliability.level(),
+                consequence: role.consequence.level(),
+                verification: role.verification.level(),
             };
             let chosen = oms::select(inputs);
-            let rules: Vec<&str> = chosen.rules.iter().map(|rule| rule.id()).collect();
-            let conflict: Vec<&str> = chosen.conflict.iter().map(|cap| cap.name()).collect();
-            let conflict = if conflict.is_empty() {
-                "none".to_owned()
-            } else {
-                conflict.join(",")
-            };
             let skills = comma_list(skills_in_full(
                 tasks.iter().filter(|task| task.role == role.role),
             ));
@@ -129,22 +158,21 @@ impl Apply<'_> {
                          in_consequence = excluded.in_consequence,
                          in_verification = excluded.in_verification,
                          agent = excluded.agent, demand = excluded.demand, rules = excluded.rules,
-                         conflict = excluded.conflict, oms_version = excluded.oms_version,
-                         skills = excluded.skills",
+                         conflict = excluded.conflict, oms_version = excluded.oms_version",
                     params![
                         job.as_str(),
                         role.role,
                         duration,
                         budget,
                         autonomy,
-                        rating_text(role.intelligence),
-                        rating_text(role.reliability),
-                        rating_text(role.consequence),
-                        rating_text(role.verification),
+                        role.intelligence.stored_text(),
+                        role.reliability.stored_text(),
+                        role.consequence.stored_text(),
+                        role.verification.stored_text(),
                         role.grid_agent,
                         chosen.demand.to_string(),
-                        rules.join(","),
-                        conflict,
+                        chosen.rules_text(),
+                        chosen.conflict_text(),
                         signed(role.oms_version),
                         skills,
                     ],
@@ -189,7 +217,7 @@ impl Apply<'_> {
                 .map_err(StoreError::from)?;
             for entry in &task.skills {
                 let (skill, file) = entry.split_once('/').unwrap_or((entry, SKILL_FILE));
-                self.insert_plan_file(job, &task.id, (skill, file), "full", None)?;
+                self.insert_plan_file(job, &task.id, (skill, file), Placement::Full)?;
             }
             for item in &task.open_when {
                 let file = item.file.as_deref().unwrap_or(SKILL_FILE);
@@ -197,8 +225,7 @@ impl Apply<'_> {
                     job,
                     &task.id,
                     (&item.skill, file),
-                    "open-when",
-                    item.origin,
+                    Placement::OpenWhen(item.origin),
                 )?;
             }
         }
@@ -210,8 +237,7 @@ impl Apply<'_> {
         job: &JobId,
         task: &str,
         (skill, file): (&str, &str),
-        placement: &str,
-        origin: Option<ItemOrigin>,
+        placement: Placement,
     ) -> Result<(), IngestError> {
         // A file that a task names twice keeps its first row. The files in
         // full are written first, and the agent has that text whatever a
@@ -226,8 +252,8 @@ impl Apply<'_> {
                     task,
                     skill,
                     file,
-                    placement,
-                    origin.map(ItemOrigin::as_str)
+                    placement.text(),
+                    placement.origin().map(ItemOrigin::as_str)
                 ],
             )
             .map_err(StoreError::from)?;
@@ -256,19 +282,48 @@ fn skills_in_full<'a>(
         .filter(|entry| !entry.contains('/'))
 }
 
-fn rating(rating: Rating) -> Option<oms::Level> {
-    match rating {
-        Rating::Low => Some(oms::Level::Low),
-        Rating::Medium => Some(oms::Level::Medium),
-        Rating::High => Some(oms::Level::High),
-        Rating::None => None,
+/// How a task has a file of a skill: in full in its brief, or as an
+/// open-when item, which alone records whether it was declared or added.
+#[derive(Clone, Copy, Debug)]
+enum Placement {
+    Full,
+    OpenWhen(Option<ItemOrigin>),
+}
+
+impl Placement {
+    /// The text of the `placement` column.
+    fn text(self) -> &'static str {
+        match self {
+            Placement::Full => "full",
+            Placement::OpenWhen(_) => "open-when",
+        }
+    }
+
+    fn origin(self) -> Option<ItemOrigin> {
+        match self {
+            Placement::Full => None,
+            Placement::OpenWhen(origin) => origin,
+        }
     }
 }
 
-fn rating_text(rating: Rating) -> Option<&'static str> {
-    match rating {
-        Rating::None => None,
-        other => Some(other.as_str()),
+impl Rating {
+    /// The level the selection function reads; `None` for a rating that does not apply.
+    fn level(self) -> Option<oms::Level> {
+        match self {
+            Rating::Low => Some(oms::Level::Low),
+            Rating::Medium => Some(oms::Level::Medium),
+            Rating::High => Some(oms::Level::High),
+            Rating::None => None,
+        }
+    }
+
+    /// The stored text; `None`, stored as NULL, for a rating that does not apply.
+    fn stored_text(self) -> Option<&'static str> {
+        match self {
+            Rating::None => None,
+            other => Some(other.as_str()),
+        }
     }
 }
 

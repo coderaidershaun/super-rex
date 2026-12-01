@@ -15,6 +15,7 @@ use crate::capture::{Run, RunState, TokenTotal};
 use crate::commands::job::{QUESTION_COLUMNS, read_job, read_question};
 use crate::commands::jobs::{JobFilter, load_summaries};
 use crate::commands::limit::SpendLimit;
+use crate::ingest::comma_items;
 use crate::store::{JobId, Store, StoreError};
 
 /// # Errors
@@ -57,13 +58,7 @@ pub fn load(store: &mut Store, now: SystemTime) -> Result<Part, WatchError> {
             spent: summary.cost.map(|cost| cost.0),
             spent_from: SpendFrom::Own,
             tokens: summary.tokens.map(|tokens| tokens.counts()),
-            degraded: record
-                .degraded
-                .as_deref()
-                .filter(|text| !text.is_empty())
-                .map_or_else(Vec::new, |text| {
-                    text.split(',').map(str::to_owned).collect()
-                }),
+            degraded: comma_items(record.degraded.as_deref()),
             deliveries: summary
                 .deliveries
                 .iter()
@@ -185,12 +180,7 @@ fn all_run_plans(conn: &Connection) -> Result<HashMap<(String, String), RunPlan>
                 task: row.get(6)?,
                 planned: row.get(2)?,
                 lint: row.get(3)?,
-                skills_attached: skills_attached
-                    .as_deref()
-                    .filter(|text| !text.is_empty())
-                    .map_or_else(Vec::new, |text| {
-                        text.split(',').map(str::to_owned).collect()
-                    }),
+                skills_attached: comma_items(skills_attached.as_deref()),
                 skills_opened: Vec::new(),
                 output_file: row.get(5)?,
             },

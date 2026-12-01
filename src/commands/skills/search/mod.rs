@@ -12,8 +12,10 @@ mod load;
 mod page;
 mod request;
 mod response;
-mod vocabulary;
 
+pub use crate::commands::skills::vocabulary::{
+    Alias, BroaderTerm, Relation, TermGroup, ValueAlias, Vocabulary,
+};
 pub use answer::{search, search_with};
 pub use claims::{BASE_LANGUAGE, language_gaps, lookup_a, lookup_b, required_skills};
 pub use files::{DEFAULT_MAX_TOPICS, choose_files};
@@ -36,7 +38,6 @@ pub use response::{
     Candidate, Dropped, FileChoice, FileItem, Found, Gap, Item, KeywordScore, Question,
     RequestResult, SearchError, SearchResponse, Slot, Tier,
 };
-pub use vocabulary::{Alias, BroaderTerm, Relation, TermGroup, ValueAlias, Vocabulary};
 
 pub(crate) use cli::run as run_search;
 pub(crate) use index_file::run as run_index;

@@ -160,8 +160,8 @@ async function repoOf($: EngineInterface, policy: Policy, asked: string | null):
   return allowed.includes(wanted) ? wanted : refused(TOOL, `repo ${asked} is not the session root or a repo of the policy`, asked, 'add it with /rex policy set repos')
 }
 
-/** The policy's merge answer for a new job; `ask` leaves the person to answer. */
-async function setPolicyAnswer($: EngineInterface, job: RexJob, policy: Policy, consequence: RexLevel, policyHash: string): Promise<void> {
+/** The policy's merge answer for a new job, or for a job whose answer an older policy gave; `ask` leaves the person to answer. */
+export async function setPolicyAnswer($: EngineInterface, job: RexJob, policy: Policy, consequence: RexLevel, policyHash: string): Promise<void> {
   if (policy.merge === 'never') {
     await setMergeAnswer($, job.id, { answer: 'no', source: 'policy', question: null, policyHash })
   }
@@ -175,7 +175,9 @@ async function cancel($: EngineInterface, job: RexJob, outcome: string): Promise
 }
 
 /** Spawns the builder of a job in its worktree with the fixed brief; a restart tells it to go on from its record. */
-async function spawnBuilder($: EngineInterface, job: RexJob, tree: RexTree, agent: string, request: string, worktree: string, isRestart: boolean, places: RepoPlaces) {
+type BuilderSpawn = { readonly agent: string; readonly request: string; readonly worktree: string; readonly isRestart: boolean; readonly places: RepoPlaces }
+
+async function spawnBuilder($: EngineInterface, job: RexJob, tree: RexTree, { agent, request, worktree, isRestart, places }: BuilderSpawn) {
   const description = `rex builder ${job.id}`
   await addPendingSpawn($, { description, kind: 'builder', tree: tree.id, job: job.id })
   const prompt = builderBrief(await readPluginFile($, BUILDER_BRIEF_FILE), job, request, isRestart, baseRef(places))
@@ -191,7 +193,7 @@ async function startBuilder($: EngineInterface, job: RexJob, tree: RexTree, agen
     await cancel($, job, `${added.command} failed: ${added.firstError}`)
     return deny(`${TOOL}: ${added.command} failed for job ${job.id}, got exit ${String(added.exitCode)}: ${added.firstError}; the job is cancelled, call rex_build again`)
   }
-  const spawned = await spawnBuilder($, job, tree, agent, request, worktree, false, started.places)
+  const spawned = await spawnBuilder($, job, tree, { agent, request, worktree, isRestart: false, places: started.places })
   if (spawned.deny !== undefined || spawned.agentId === undefined) {
     const reason = spawned.deny ?? 'no agent id'
     await cancel($, job, `the builder did not start: ${reason}`)
@@ -234,7 +236,7 @@ export async function restartBuilder($: EngineInterface, job: RexJob, tree: RexT
       return { refused: `${added.command} failed, got exit ${String(added.exitCode)}: ${added.firstError}` }
     }
   }
-  const spawned = await spawnBuilder($, job, tree, cappedAgent(oms.agent, policy.tier_cap), job.request, worktree, true, places)
+  const spawned = await spawnBuilder($, job, tree, { agent: cappedAgent(oms.agent, policy.tier_cap), request: job.request, worktree, isRestart: true, places })
   if (spawned.deny !== undefined || spawned.agentId === undefined) {
     return { refused: `the builder did not start, got ${spawned.deny ?? 'no agent id'}` }
   }

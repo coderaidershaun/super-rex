@@ -6,7 +6,7 @@ use rusqlite::Connection;
 use super::Read;
 use super::files::Standing;
 use crate::capture::error::CaptureError;
-use crate::capture::rows::{self, StoredRun, StoredTotal};
+use crate::capture::rows::{StoredRun, StoredTotal};
 use crate::capture::runs::{JobRuns, Run, RunState};
 use crate::capture::tokens::{TokenCounts, TokenTotal};
 
@@ -21,7 +21,7 @@ impl Read<'_> {
             states,
             last_active_ms,
         } = standing;
-        let session = rows::session_total(conn, self.job)?;
+        let session = self.session_total(conn)?;
         let session_tokens = session
             .as_ref()
             .map_or(TokenTotal::Unknown, StoredTotal::total);
@@ -39,7 +39,7 @@ impl Read<'_> {
             run.state == RunState::Unconfirmed
                 || (run.state != RunState::Open && run.tokens == TokenTotal::Unknown)
         });
-        let incomplete = self.has_unreadable_file
+        let is_incomplete = self.has_unreadable_file
             || has_damaged_transcript
             || has_unsure_run
             || (!runs.is_empty() && session_tokens == TokenTotal::Unknown);
@@ -65,7 +65,7 @@ impl Read<'_> {
             session_tokens,
             cost,
             session_cost,
-            incomplete,
+            is_incomplete,
             last_active_ms,
             runs,
         })
@@ -86,7 +86,7 @@ fn run_of(run: &StoredRun, state: RunState) -> Run {
         agent_type: run.agent_type.clone(),
         model_ran: run.model_ran.clone(),
         effort_ran: run.effort_ran.clone(),
-        background: run.background,
+        is_background: run.background,
         state,
         started_at: run.started_at.clone(),
         stopped_at: run.last_stop_at().map(str::to_owned),

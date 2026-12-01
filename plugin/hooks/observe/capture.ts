@@ -1,5 +1,5 @@
 // The 0.7 capture fixture of a run tree, converted once into the events the mod hears: spawns, model requests and ends, with the fixture's own totals.
-// It mirrors tests/fixtures/capture/tree: six agents, two of them children of other agents, and their token counts.
+// SMELL: no test sees this copy go stale when tests/fixtures/capture/tree changes, so convert it again after each change. It holds six agents, two of them children of other agents, and their token counts.
 
 export type CaptureEvent =
   | { readonly kind: 'spawn'; readonly agentId: string; readonly parentAgentId: string | null; readonly subagentType: string; readonly description: string; readonly toolUseId: string; readonly background: boolean }

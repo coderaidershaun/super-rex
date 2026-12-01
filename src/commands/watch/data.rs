@@ -283,12 +283,12 @@ impl WatchData {
 /// For each id, the first item of the best origin.
 fn best_by_id<'a, T: Clone + 'a>(
     items: impl Iterator<Item = &'a T>,
-    id: impl Fn(&T) -> &String,
+    id: impl Fn(&T) -> &str,
     origin: impl Fn(&T) -> Origin,
 ) -> Vec<T> {
     let mut best: HashMap<String, &T> = HashMap::new();
     for item in items {
-        let kept = best.entry(id(item).clone()).or_insert(item);
+        let kept = best.entry(id(item).to_owned()).or_insert(item);
         if origin(item) < origin(kept) {
             *kept = item;
         }

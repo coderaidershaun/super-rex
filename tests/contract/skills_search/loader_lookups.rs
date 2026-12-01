@@ -1,4 +1,4 @@
-//! The seam of the loader and the lookups: lookups A, B and C over an index
+//! The loader and the lookups together: lookups A, B and C over an index
 //! that the loader built from the fixture library.
 
 use std::path::Path;

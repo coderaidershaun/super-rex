@@ -1,5 +1,5 @@
 // The decisions view of the watch pane: every recorded skill, answer and grid agent of each job, with its source and its one-line reason.
-import type { PaneElements, PaneView, PaneViewContext } from '../parts'
+import type { PaneElements, PaneView, PaneViewContext } from './draw'
 
 function decisionsView({ elements, book }: PaneViewContext): ReturnType<PaneElements['Box']> {
   const { Box, Text } = elements

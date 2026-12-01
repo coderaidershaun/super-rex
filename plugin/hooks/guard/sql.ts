@@ -2,8 +2,9 @@
 // It reads only the text of the line: SQL in a file that a client reads is not seen.
 import { alertOf } from './alert'
 import type { Alert } from './alert'
-import { baseName, inputOf, isBelow, literal, namedBy, runsOf, splitArgs, written } from './shell'
-import type { RmPlaces, Run } from './shell'
+import { inputOf, isBelow, namedBy, runsOf, splitArgs } from './runs'
+import type { RmPlaces, Run } from './runs'
+import { baseName, literal, written } from './shell'
 
 /** How a client reads the text it gets: as SQL, as Redis commands, or as MongoDB scripts. */
 type Dialect = 'sql' | 'redis' | 'mongo'

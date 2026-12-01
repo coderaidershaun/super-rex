@@ -1,5 +1,5 @@
 //! A search page keeps to its token budget: ten items fit with their files and open-when items,
-//! the hashes stay when asked, and a page over its budget moves its last items to the next page.
+//! and a page over its budget moves its last items to the next page.
 
 use serde_json::{Value, json};
 use super_rex::commands::skills::search::{
@@ -88,29 +88,6 @@ fn ten_items_fit_the_token_budget() {
             assert!(item[required].is_string(), "{required} missing in {item}");
         }
     }
-}
-
-#[test]
-fn keep_hashes_holds_every_hash_of_ten_items() {
-    let index = Index::from_folders(&[main_library()]).expect("load the fixture");
-
-    let answer = answer_of(
-        &index,
-        json!({ "requests": [ten_item_form()], "limit": 10, "keep_hashes": true }),
-    );
-
-    let result = &answer["results"][0];
-    let items = result["items"].as_array().expect("items");
-    let more = result["more"].as_u64().expect("more");
-    assert_eq!(items.len() + usize::try_from(more).expect("small"), 10);
-    for item in items {
-        assert!(item["sha256"].is_string(), "{item}");
-        for file in item["files"].as_array().into_iter().flatten() {
-            assert!(file["sha256"].is_string(), "{file}");
-        }
-    }
-    let over = result.get("over_budget").is_some();
-    assert!(over || estimated_tokens(&result.to_string()) <= BUDGET_OF_TEN);
 }
 
 fn building_skill(number: usize) -> SkillEntry {

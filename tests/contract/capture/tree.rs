@@ -42,7 +42,7 @@ fn recorded_session_gives_correct_tree() {
         assert_eq!(run.model_ran, text("resolved_model"), "{id} model");
         assert_eq!(run.effort_ran, text("effort"), "{id} effort");
         assert_eq!(
-            run.background,
+            run.is_background,
             agent["background"].as_bool(),
             "{id} background"
         );
@@ -91,5 +91,5 @@ fn recorded_session_gives_correct_tree() {
     assert_eq!(runs.session_tokens, TokenTotal::Provisional(main_session));
     assert_eq!(runs.tokens, TokenTotal::Provisional(all_tokens));
     assert_eq!(all_tokens, expected_tokens(&expected["modelUsage"]));
-    assert!(!runs.incomplete);
+    assert!(!runs.is_incomplete);
 }

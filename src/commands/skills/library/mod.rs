@@ -1,24 +1,47 @@
 //! The folders (or the embedded copy) that the server and the search read skills from, with shadowing, hashing and safe file reads.
 
+mod folder;
+mod vocabulary;
+
+pub(super) use vocabulary::VocabularySource;
+
 use std::collections::BTreeMap;
 use std::fs;
 use std::io;
 use std::path::{Path, PathBuf};
 
-use sha2::{Digest, Sha256};
-
-use super::ServeError;
-use super::folder::{
+use crate::bundle;
+use crate::commands::skills::header::Header;
+use crate::hash::sha256_hex;
+use folder::{
     declares_metadata, has_real_skill_file, is_real_folder, is_skill_folder, is_skill_name,
     served_paths, skill_folder_names,
 };
-use super::vocabulary::Vocabulary;
-use crate::bundle;
-use crate::commands::skills::header::Header;
+
+/// Why the libraries could not be opened, or their vocabulary not read.
+#[derive(thiserror::Error, Debug)]
+pub enum LibraryError {
+    #[error("library folder {} does not exist or is not a folder", path.display())]
+    NoLibrary { path: PathBuf },
+
+    #[error("listed skills folder {} does not exist or is not a folder", path.display())]
+    NoListedFolder { path: PathBuf },
+
+    #[error("cannot read the vocabulary file {}", path.display())]
+    VocabularyRead {
+        path: PathBuf,
+        #[source]
+        source: io::Error,
+    },
+
+    #[error("vocabulary file {} is not valid: {reason}", path.display())]
+    VocabularyInvalid { path: PathBuf, reason: String },
+}
 
 /// The name `head` reports for the library embedded in the binary.
 const EMBEDDED_NAME: &str = "super-rex";
 
+#[derive(Debug)]
 pub(crate) enum Library {
     /// A folder of skill folders, and the folder of listed skills that joins
     /// it, if any.
@@ -30,6 +53,7 @@ pub(crate) enum Library {
 }
 
 /// Why `get` could not give a file.
+#[derive(Debug)]
 pub(crate) enum ReadError {
     NotFound,
     Unreadable(String),
@@ -37,26 +61,21 @@ pub(crate) enum ReadError {
 
 /// The libraries in priority order. A skill name in an earlier one hides the
 /// whole skill of that name in every later one.
+#[derive(Debug)]
 pub(crate) struct Libraries {
     list: Vec<Library>,
     name: String,
-    vocabulary: Vocabulary,
+    vocabulary: VocabularySource,
 }
 
 /// One skill folder of one library. `library` and `shadowed_by` are positions
 /// in the priority order.
+#[derive(Debug)]
 pub(crate) struct SkillPlace {
     pub(crate) skill: String,
     pub(crate) library: usize,
     /// The earlier library whose skill of the same name hides this one.
     pub(crate) shadowed_by: Option<usize>,
-}
-
-pub(super) fn sha256_hex(bytes: &[u8]) -> String {
-    Sha256::digest(bytes)
-        .iter()
-        .map(|byte| format!("{byte:02x}"))
-        .collect()
 }
 
 /// The `version` that `head` reports and every search answer carries:
@@ -85,19 +104,19 @@ impl Libraries {
         name: Option<String>,
         folders: &[PathBuf],
         listed: Option<&Path>,
-    ) -> Result<Libraries, ServeError> {
+    ) -> Result<Libraries, LibraryError> {
         if folders.is_empty() {
             return Ok(Libraries {
                 list: vec![Library::Embedded],
                 name: name.unwrap_or_else(|| EMBEDDED_NAME.to_string()),
-                vocabulary: Vocabulary::Embedded,
+                vocabulary: VocabularySource::Embedded,
             });
         }
         let mut list = Vec::new();
         for folder in folders {
             let canonical = folder.canonicalize().ok().filter(|path| path.is_dir());
             let Some(canonical) = canonical else {
-                return Err(ServeError::NoLibrary {
+                return Err(LibraryError::NoLibrary {
                     path: folder.clone(),
                 });
             };
@@ -109,7 +128,7 @@ impl Libraries {
         if let Some(listed) = listed {
             let canonical = listed.canonicalize().ok().filter(|path| path.is_dir());
             let Some(canonical) = canonical else {
-                return Err(ServeError::NoListedFolder {
+                return Err(LibraryError::NoListedFolder {
                     path: listed.to_path_buf(),
                 });
             };
@@ -122,7 +141,7 @@ impl Libraries {
         };
         Ok(Libraries {
             name: name.unwrap_or_else(|| folder_name(first)),
-            vocabulary: Vocabulary::beside(first),
+            vocabulary: VocabularySource::beside(first),
             list,
         })
     }
@@ -138,7 +157,7 @@ impl Libraries {
 
     /// The vocabulary version, or `None` for a folder with no
     /// `vocab/terms.json` beside it.
-    pub(crate) fn vocabulary_version(&self) -> Result<Option<String>, ServeError> {
+    pub(crate) fn vocabulary_version(&self) -> Result<Option<String>, LibraryError> {
         self.vocabulary.version()
     }
 

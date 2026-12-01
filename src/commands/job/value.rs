@@ -29,3 +29,7 @@ pub(super) fn stored_level(row: &Row<'_>, index: usize) -> rusqlite::Result<Opti
     })
     .transpose()
 }
+
+pub(super) fn yes_no(is_yes: bool) -> &'static str {
+    if is_yes { "yes" } else { "no" }
+}

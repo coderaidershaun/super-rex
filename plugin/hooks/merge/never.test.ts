@@ -1,4 +1,4 @@
-// Fitness tests of the first Never line: rex_merge pushes only on a merge answer of yes, and only the caller's own job branch to that job's base.
+// Fitness tests of the rule never to merge without a merge answer: rex_merge pushes only on a merge answer of yes, and only the caller's own job branch to that job's base.
 import { expect, test } from 'claude-code/testing'
 
 import type { RexBook, RexMergeAnswer } from '../../types'

@@ -1,4 +1,4 @@
-// Proves the seam to rex ingest: the batch and the call equal the shared fixture files, and flushes come at a run's end, a job's change and every ten seconds.
+// Proves what the mod hands to rex ingest: the batch and the call equal the shared fixture files, and flushes come at a run's end, a job's change and every ten seconds.
 import { expect, test } from 'claude-code/testing'
 
 import type { RexBook } from '../../types'

@@ -15,9 +15,9 @@ use crate::error::{CommandError, FailureClass, RexError};
 use crate::store::{JobId, Store, StoreError, StorePaths};
 
 /// Print a job's spend and spend limit, or set a new limit.
-#[derive(clap::Args)]
+#[derive(clap::Args, Debug)]
 #[command(
-    after_help = "Prints `limit_usd=`, `spent_usd=` and `source=` (`default`, which is $100,000 for every job, `set` by a person, or `policy`). Spend is the cost of the job's sub-agents and main session at list prices. Once spend reaches the limit, the plugin refuses new sub-agents."
+    after_help = "Prints `limit_usd=`, `spent_usd=` and `source=` (`default`, which is $100,000 for every job, `set` by a person, or `policy`). Spend is the cost of the job's sub-agents at list prices, and of the main session when its main loop builds the job; a master's own requests are no job's. Once spend reaches the limit, the plugin refuses new sub-agents."
 )]
 pub struct LimitOptions {
     /// The job whose spend and limit to print.

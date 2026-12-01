@@ -1,4 +1,4 @@
-// Proves the gate: spend at the Agent call and at the spawn, the limit a person set at a shell, depth outside a master tree, forks in a job, agents of a job that would not start as its sub-agents, the merge tripwire, and /rex limit.
+// Proves the gate: spend at the Agent call and at the spawn, the limit a person set at a shell, a parent the book does not hold, forks in a job, agents of a job that would not start as its sub-agents, the merge tripwire, and /rex limit.
 import { expect, test } from 'claude-code/testing'
 import type { CommandRunInput, PromptOrigin } from 'claude-code'
 
@@ -7,9 +7,8 @@ import { startRunIn } from '../book/runs'
 import { CONFIG_ON, ROOT, START_MS, spawnInput, world } from '../book/kit'
 import type { ProcessCall } from '../book/kit'
 import { sharedJson } from '../book/shared'
-import { createParts } from '../parts'
 import { callFile, files, JOB, ok, scripted, seededBook } from '../tools/act-kit'
-import { GATE_CHECKS, isMergeCommand, isOwnSpawn, refusedAgentArg } from './index'
+import { isMergeCommand, isOwnSpawn, refusedAgentArg } from './index'
 import { spawnCase } from '../pipeline/brief'
 import { AUTHOR } from '../pipeline/assembly.fixture'
 import { buildRules, byRule, confirmedPolicy, KIND, lineOf, masterWorld, POLICY_KEY, treeBook } from '../master/master-kit'
@@ -86,37 +85,6 @@ function chain(book: RexBook, depth: number): RexBook {
   }
   return changed
 }
-
-test('depth 4 refused outside a master tree, and allowed below a builder of one', async ($, on) => {
-  files(on, {})
-  const started = engineAnswers(on)
-  const outside = chain(seededBook(), 3)
-  const withTree: RexBook = { ...outside, trees: [{ id: 't1', session: outside.session, master: 'main', charter: 'c', charterHash: 'h', policyHash: 'p', state: 'running', ledgerNano: 0, capNano: 1, timeMs: null, deadlineAt: null, builders: [{ job: JOB, agentId: 'd1' }], ticks: [], notes: [], startedAt: START_MS, closedAt: null, reportFile: null }] }
-  world(on, { seed: outside })
-  await $.session.start(START)
-
-  const deep = await $.agent.spawn(spawnInput({ description: 'deep', parentAgentId: 'd3' }))
-  const shallow = await $.agent.spawn(spawnInput({ description: 'shallow', parentAgentId: 'd2', prompt: AUTHOR }))
-
-  expect(deep.deny).toBe('rex gate: depth 4 is for master trees only; start this work one layer up')
-  expect(shallow.deny).toBeUndefined()
-  expect(started).toEqual(['shallow'])
-  expect(withTree.trees).toHaveLength(1)
-})
-
-test('depth 4 below a builder of a master tree passes', async ($, on) => {
-  files(on, {})
-  const started = engineAnswers(on)
-  const book = chain(seededBook(), 3)
-  const tree = { id: 't1', session: book.session, master: 'main', charter: 'c', charterHash: 'h', policyHash: 'p', state: 'running', ledgerNano: 0, capNano: 1, timeMs: null, deadlineAt: null, builders: [{ job: JOB, agentId: 'd1' }], ticks: [], notes: [], startedAt: START_MS, closedAt: null, reportFile: null } as const
-  world(on, { seed: { ...book, trees: [tree] } })
-  await $.session.start(START)
-
-  const deep = await $.agent.spawn(spawnInput({ description: 'fanout', parentAgentId: 'd3', prompt: AUTHOR }))
-
-  expect(deep.deny).toBeUndefined()
-  expect(started).toEqual(['fanout'])
-})
 
 test('depth unknown: a child of an agent the book does not hold starts outside a master tree, and the job is marked', async ($, on) => {
   files(on, {})
@@ -279,7 +247,6 @@ test('authority_guard_that_throws_refuses: a closed check that throws refuses, a
   expect(depth.deny).toBe('rex gate: depth failed (UnknownParentError); refused')
   expect(bash.deny).toBe('rex gate: merge-tripwire failed (HooksError); refused')
   expect(started).toEqual([])
-  expect(GATE_CHECKS.filter(check => check.failure === 'closed').map(check => check.name)).toEqual(['depth', 'fork', 'job-agent', 'merge-tripwire'])
 })
 
 test('the merge tripwire refuses each way round rex_merge, and passes other pushes', async ($, on) => {
@@ -435,14 +402,12 @@ test('/rex limit shows and sets a limit from the person only, and refuses an amo
   expect(unknown.text).toBe('rex limit: no job 0gaq829999 in this session, got 0gaq829999; name a job of /rex jobs')
 })
 
-test('a gate check another module adds stands in the table, and its closed hook refuses when it throws', async ($, on) => {
-  const parts = createParts()
-  registerProbeCheck(on, parts)
+test('a gate check another module adds refuses when it throws, through its closed hook', async ($, on) => {
+  registerProbeCheck(on)
   world(on)
   await $.session.start(START)
 
   const refused = await $.tool.call({ tool: 'mcp__probe__check' })
 
-  expect(parts.gateChecks.entries()).toEqual([{ name: 'probe', site: { kind: 'tool', tool: 'mcp__probe__check' }, failure: 'closed' }])
   expect(refused.deny).toMatch(/^rex gate: probe failed \(.+\); refused$/)
 })

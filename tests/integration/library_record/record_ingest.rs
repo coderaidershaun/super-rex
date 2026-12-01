@@ -1,5 +1,5 @@
-//! `rex ingest` stores `job.library` and `search.record` once, moving a base
-//! store to the newest record in the same write, and refuses a misfit with nothing changed.
+//! `rex ingest` stores `job.library` and `search.record` once, moving a store
+//! with no record tables to the newest record in the same write, and refuses a misfit with nothing changed.
 
 use std::fs;
 use std::path::Path;
@@ -165,7 +165,7 @@ fn both_kinds_reach_a_base_store_and_a_resent_batch_adds_no_row() {
 }
 
 // A refused batch must change nothing, the record tables included, so a store
-// of the base stays exactly as rex of the base would read it.
+// with no record tables stays exactly as an older rex would read it.
 #[test]
 fn an_event_for_a_job_the_store_lacks_is_refused_and_nothing_changes() {
     let world = base_store_with_rows();
@@ -234,7 +234,7 @@ fn the_same_call_twice_in_a_job_is_refused() {
 }
 
 // The mod keeps at most 200 repo facts of each kind, so the record must say
-// when it cut them. A mod of the base sends no such field, which means not cut.
+// when it cut them. A mod from before this field sends none, which means not cut.
 #[test]
 fn facts_capped_is_stored_and_a_request_without_it_counts_as_not_capped() {
     let world = base_store_with_rows();

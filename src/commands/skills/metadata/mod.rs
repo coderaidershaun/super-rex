@@ -4,9 +4,6 @@
 mod fields;
 mod files;
 mod terms;
-mod vocabulary;
-
-pub(super) use vocabulary::embedded_version;
 
 use std::path::PathBuf;
 

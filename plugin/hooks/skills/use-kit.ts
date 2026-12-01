@@ -1,4 +1,4 @@
-// Test support for the use side of skills: the record 2 world with its nine placements recorded, a library that answers get from memory, a skill cache held in memory, and the events of the shared batch.
+// Test support for the use side of skills: the world of the shared record-2 fixture with its nine placements recorded, a library that answers get from memory, a skill cache held in memory, and the events of the shared batch.
 import type { On } from 'claude-code'
 
 import type { RexBook, RexDecision, RexPlan, RexSearchedRequest, RexSkillFile, RexTask } from '../../types'

@@ -1,11 +1,9 @@
 // Proves auto-merge of a job a person starts: in a repo whose config holds auto_merge, a job with no merge answer merges with no question, and a no of the person still holds.
 import { expect, test } from 'claude-code/testing'
 
-import type { RexBook } from '../../types'
 import { parseConfig } from '../book/config'
-import { autoMergeIn } from '../book/jobs'
 import type { ProcessAnswer, ProcessCall } from '../book/kit'
-import { CONFIG_AUTO_MERGE, CONFIG_ON, ROOT, START_MS, world } from '../book/kit'
+import { CONFIG_AUTO_MERGE, CONFIG_ON, ROOT, world } from '../book/kit'
 import { files, JOB, ok, plannedAll, promptsPass, seededBook } from '../tools/act-kit'
 
 const START = { cwd: ROOT, surface: 'terminal', isInteractive: true } as const
@@ -36,18 +34,6 @@ test('the config key auto_merge is read as true or false, is false when absent, 
   expect(on.kind === 'read' && on.config.autoMerge).toBe(true)
   expect(absent.kind === 'read' && absent.config.autoMerge).toBe(false)
   expect(bad).toEqual({ kind: 'unreadable', reason: 'auto_merge must be true or false, got "yes"' })
-})
-
-test('auto-merge answers yes only for a job with no merge answer, and only in a book that has it on', () => {
-  const seed = seededBook()
-  const off = autoMergeIn(seed, JOB, START_MS)
-  const answered = autoMergeIn({ ...seed, autoMerge: true }, JOB, START_MS)
-  const no = { answer: 'no', source: 'person-prompt', question: null, policyHash: null, at: START_MS } as const
-  const held: RexBook = { ...seed, autoMerge: true, jobs: seed.jobs.map(job => ({ ...job, merge: no })) }
-
-  expect(off.jobs[0]?.merge).toBeNull()
-  expect(answered.jobs[0]?.merge).toEqual({ answer: 'yes', source: 'policy', question: null, policyHash: null, at: START_MS })
-  expect(autoMergeIn(held, JOB, START_MS).jobs[0]?.merge).toEqual(no)
 })
 
 test('in a repo with auto-merge a job with no merge answer merges at rex_merge with no question', async ($, on) => {

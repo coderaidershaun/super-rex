@@ -1,4 +1,4 @@
-// What keeps a tree job from waiting for ever on a builder that cannot go on: the question the mod asks about it, what each answer of the person sets going (the same from the dialog and from /rex answer), and the builder that a wake could not reach.
+// What keeps a tree job from waiting for ever on a builder that cannot go on: the question the mod asks about it, what each answer of the person sets going (the same from the dialog, the pane and /rex answer), and the builder that a wake could not reach.
 import type { EngineInterface } from 'claude-code'
 
 import type { RexJob, RexQuestion, RexTree } from '../../types'

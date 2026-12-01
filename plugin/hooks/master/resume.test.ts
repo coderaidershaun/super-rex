@@ -1,9 +1,10 @@
-// Proves the resume of a tree through rex_tree_open after the person's /super-rex:orchestration-master resume: the tree, its jobs and questions come back from rex tree show with the main loop as master, the confirmed tree_usd as its cap and each open job's stored spend, an open job's builder starts again or waits on a question by policy, the answer's brief carries a digest, and no second tree.open reaches the store; a resume of the live tree revives only builders the engine no longer lists, and a new process ends the runs of the agents it lost.
+// Proves the resume of a tree through rex_tree_open after the person's /super-rex:orchestration-master resume: the tree, its jobs and questions come back from rex tree show with the main loop as master, the confirmed tree_usd as its cap and the stored spend of its master and of every job, open or closed, an open job's builder starts again or waits on a question by policy, whose answer acts the same from the pane as from /rex answer, the answer's brief carries a digest, and no second tree.open reaches the store; a resume of the live tree revives only builders the engine no longer lists, and a new process ends the runs of the agents it lost.
 import { expect, test } from 'claude-code/testing'
 
 import type { ProcessAnswer, ProcessCall } from '../book/kit'
 import { ROOT, SESSION } from '../book/kit'
 import { sharedJson } from '../book/shared'
+import { treeSpentNano } from './gates'
 import type { Policy } from './policy'
 import { buildRules, byRule, confirmedPolicy, KIND, lineOf, masterWorld, openedTree, placesRules, POLICY_KEY, ran, resultText, rex, settleUntil, START } from './master-kit'
 import type { Rule } from './master-kit'
@@ -41,10 +42,11 @@ function storedJob(): Record<string, unknown> {
   }
 }
 
-function treeShow(policyHash: string): ProcessAnswer {
+/** `masterCost` is the master's own spend the binary read from the old session's transcript; null when it found none. */
+function treeShow(policyHash: string, jobs: readonly Record<string, unknown>[] = [storedJob()], masterCost: { readonly usd: number; readonly unpriced_requests: number } | null = null): ProcessAnswer {
   const shown = {
-    tree: { id: 't1', session_id: OLD_SESSION, master_agent_id: 'm9', charter: CHARTER, charter_hash: 'sha256:c', policy_hash: policyHash, state: 'running', cap_usd: 150, report_file: null, started_at: '2026-11-13T19:00:00.000Z', closed_at: null },
-    jobs: [storedJob()],
+    tree: { id: 't1', session_id: OLD_SESSION, master_agent_id: 'm9', charter: CHARTER, charter_hash: 'sha256:c', policy_hash: policyHash, state: 'running', cap_usd: 150, report_file: null, started_at: '2026-11-13T19:00:00.000Z', closed_at: null, master_cost: masterCost },
+    jobs,
     questions: [
       { id: QUESTION, tree: 't1', job: JOB, merge_for: null, question: 'Which parser?', options: ['Old', 'New'], recommendation: 'New', category: 'scope', asked_at: '2026-11-13T19:10:00.000Z', answer: null, answer_source: null, answered_at: null },
     ],
@@ -119,6 +121,47 @@ test('resume_reattaches_questions_and_continues_or_asks: on_dead_builder continu
   expect(calls.some(call => call.argv[0] === 'rex' && call.argv[1] === 'worktree')).toBe(false)
   expect(kinds).toContain('tree.link')
   expect(kinds).not.toContain('tree.open')
+})
+
+test('a resumed tree counts what its delivered job spent before against its budget, not only the spend of its open job', async ($, on) => {
+  const delivered = '0gaq7y0001'
+  const keys: Partial<Policy> = { on_dead_builder: 'continue' }
+  const hash = (await confirmedPolicy(keys)).confirmed_hash ?? ''
+  const closedJob = { ...storedJob(), id: delivered, status: 'delivered', stored_status: 'delivered', builder_agent_id: 'b6', branch: `rex/${delivered}`, worktree: null, created_at: '2026-11-13T18:00:00.000Z' }
+  const before: readonly Rule[] = [
+    { starts: ['rex', 'tree', 'show', '--json'], answer: treeShow(hash, [closedJob, storedJob()]) },
+    { starts: ['rex', 'limit', delivered], answer: ran(`${JSON.stringify({ job: delivered, spent_usd: 240, limit_usd: 100_000, source: 'default' })}\n`) },
+  ]
+  const { session, kinds } = await resumed(on, keys, before)
+  session.limitAnswers.budget = '$250'
+  await $.session.start(START)
+
+  await openedTree($, 'resume')
+  await session.clock.advance(10_000)
+  await settleUntil(session.clock, () => kinds.includes('job.rebind'))
+
+  const book = session.book()
+  const tree = book.trees[0]
+  // The delivered job spent $240 and the open one $1.50 before the restart, so the resumed tree of $250 has spent $241.50 of it.
+  expect(tree === undefined ? null : treeSpentNano(book, tree)).toBe(241_500_000_000)
+})
+
+test('a resumed tree counts what its master spent before against its budget, beside the spend of its jobs', async ($, on) => {
+  const keys: Partial<Policy> = { on_dead_builder: 'continue' }
+  const hash = (await confirmedPolicy(keys)).confirmed_hash ?? ''
+  const before: readonly Rule[] = [{ starts: ['rex', 'tree', 'show', '--json'], answer: treeShow(hash, [storedJob()], { usd: 3, unpriced_requests: 0 }) }]
+  const { session, kinds } = await resumed(on, keys, before)
+  session.limitAnswers.budget = '$250'
+  await $.session.start(START)
+
+  await openedTree($, 'resume')
+  await session.clock.advance(10_000)
+  await settleUntil(session.clock, () => kinds.includes('job.rebind'))
+
+  const book = session.book()
+  const tree = book.trees[0]
+  // The master spent $3 and the open job $1.50 before the restart.
+  expect([tree?.ledgerNano, tree === undefined ? null : treeSpentNano(book, tree)]).toEqual([3_000_000_000, 4_500_000_000])
 })
 
 test('a builder restarted on resume gets its worktree back on the job branch that outlived it, at the tip of that branch', async ($, on) => {
@@ -200,6 +243,32 @@ test('on_dead_builder ask on resume: the answer Start a new builder starts one f
   expect(book.trees[0]?.builders).toEqual([{ job: JOB, agentId: 'b1' }])
   expect(book.jobs[0]?.owner).toEqual({ session: SESSION, builder: 'b1' })
   expect(book.trees[0]?.notes.map(note => note.text)).toEqual([`rex: started a new builder b1 for this job (the person's answer Start a new builder to question ${asked})`])
+})
+
+const PANE = {
+  plugin: 'super-rex',
+  component: 'Pane',
+  requestId: 'rex',
+  surface: 'terminal',
+  props: { title: 'SuperRex', isFocused: true, bodyColumns: 120, placement: 'dock', scroll: { offset: 0, bodyRows: 40 }, view: {} },
+} as const
+
+test('on_dead_builder ask on resume: the answer Leave it blocked pressed in the pane closes the job blocked, as /rex answer does', async ($, on) => {
+  const { session, kinds } = await resumed(on, { on_dead_builder: 'ask' })
+  await $.session.start(START)
+
+  const answered = await openedTree($, 'resume')
+  await settleUntil(session.clock, () => kinds.includes('question.ask'))
+  const asked = lineOf(answered, 'asked') ?? ''
+  const ui = await $.ui.mount(PANE)
+  await ui.press({ key: 'view-questions' })
+  await ui.press({ key: `answer-${asked}-1` })
+  await ui.unmount()
+  await settleUntil(session.clock, () => session.woken().length > 0)
+
+  const book = session.book()
+  expect(book.questions.find(question => question.id === asked)?.answer).toMatchObject({ option: 'Leave it blocked', source: 'pane' })
+  expect(book.jobs.map(job => [job.id, job.status])).toEqual([[JOB, 'blocked']])
 })
 
 test('resume typed while the tree is live leaves a listed builder alone, and asks for one the engine no longer lists', async ($, on) => {

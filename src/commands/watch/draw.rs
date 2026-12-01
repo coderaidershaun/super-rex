@@ -188,27 +188,47 @@ fn footer_bar(data: &WatchData, nav: &Nav, age_seconds: u64, width: u16) -> Line
         " source {}  ·  read {age_seconds}s ago",
         data.sources.text()
     );
-    let line = |with_labels: bool, with_source: bool| {
+    let line = |footer: Footer| {
         let mut spans = vec![Span::raw(" ")];
         for (key, label) in &keys {
             spans.push(Span::styled(*key, theme::key()));
-            let after = if with_labels {
+            let after = if footer.has_labels() {
                 format!(" {label}   ")
             } else {
                 " ".to_owned()
             };
             spans.push(Span::styled(after, theme::dim()));
         }
-        if with_source {
+        if footer.has_source() {
             spans.push(Span::styled(source.clone(), theme::faint()));
         }
         Line::from(spans)
     };
-    [(true, true), (false, true), (false, false)]
+    [Footer::Full, Footer::KeysAndSource, Footer::KeysOnly]
         .into_iter()
-        .map(|(with_labels, with_source)| line(with_labels, with_source))
+        .map(line)
         .find(|line| line.width() <= usize::from(width))
-        .unwrap_or_else(|| line(false, false))
+        .unwrap_or_else(|| line(Footer::KeysOnly))
+}
+
+/// How much of the footer fits, from all of it to the keys alone.
+#[derive(Clone, Copy, Debug)]
+enum Footer {
+    Full,
+    KeysAndSource,
+    KeysOnly,
+}
+
+impl Footer {
+    /// Each key with what it does, not the key alone.
+    fn has_labels(self) -> bool {
+        matches!(self, Footer::Full)
+    }
+
+    /// The source and the age of the data after the keys.
+    fn has_source(self) -> bool {
+        !matches!(self, Footer::KeysOnly)
+    }
 }
 
 /// A rounded panel with `title`, as every panel of the screen has.

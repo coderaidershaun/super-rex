@@ -8,9 +8,10 @@ use std::fs;
 use std::io::ErrorKind;
 use std::path::{Path, PathBuf};
 
+use super::Read;
 use super::changes::Changes;
 use super::state::{self, Activity};
-use super::{Read, millis};
+use crate::capture::millis_since_epoch;
 use crate::capture::recovery::{Metadata, metadata_name, read_metadata, transcript_name};
 use crate::capture::rows::{Fill, Reading, RunReading, StoredRun};
 use crate::capture::runs::RunState;
@@ -28,6 +29,7 @@ pub(super) enum Need {
 }
 
 /// What this read saw of one run's files.
+#[derive(Debug)]
 pub(super) struct RunFiles {
     transcript: Option<PathBuf>,
     /// Size of the transcript now; `None` when there is no file.
@@ -37,6 +39,7 @@ pub(super) struct RunFiles {
 }
 
 /// Where each run stands at one read, by agent ID.
+#[derive(Debug)]
 pub(super) struct Standing {
     pub(super) states: HashMap<String, RunState>,
     /// The newest activity of each run and of the runs below it, in milliseconds
@@ -106,7 +109,7 @@ impl Read<'_> {
     pub(super) fn size_and_time(&mut self, path: &Path) -> (Option<u64>, Option<u64>) {
         match fs::metadata(path) {
             Ok(metadata) => {
-                let modified = metadata.modified().ok().map(millis);
+                let modified = metadata.modified().ok().map(millis_since_epoch);
                 (Some(metadata.len()), modified)
             }
             Err(error) if error.kind() == ErrorKind::NotFound => (None, None),

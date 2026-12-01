@@ -6,6 +6,7 @@ import type { RexBook, RexJob } from '../../types'
 import { answerCommand, treeJobLine, treeLine } from '../pane/band'
 import { isLiveNode, liveTrees, outlineOf, outlineText } from '../pane/outline'
 import type { OutlineNode } from '../pane/outline'
+import { usd } from '../tools/text'
 
 const PANE_ID = 'rex'
 /** The cells the transcript takes before a command's answer: `  ⎿  super-rex: `. */
@@ -14,10 +15,6 @@ const MODES: readonly RexBook['prompts'][] = ['off', 'observe', 'improve']
 
 /** One `/rex` line: the event, what follows the sub-command's name, and the book as it stood. */
 export type Request = { readonly event: CommandRunInput; readonly args: string; readonly book: RexBook }
-
-function usd(nano: number): string {
-  return (nano / 1e9).toFixed(2)
-}
 
 function lines(rows: readonly string[]): CommandRunResult {
   return { text: rows.map(row => `${row}\n`).join('') }

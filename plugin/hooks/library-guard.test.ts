@@ -8,7 +8,7 @@ import { closeJobIn } from './book/jobs'
 import { startRunIn } from './book/runs'
 import { ROOT, SESSION, START_MS, world } from './book/kit'
 import { files, JOB, scripted, seededBook } from './tools/act-kit'
-import { CONFIGURED_GUARD_CHECK, isRefusedCall, LIBRARY_GUARD_CHECKS, LIBRARY_TOOLS, libraryRefusal } from './library-guard'
+import { isRefusedCall, LIBRARY_TOOLS, libraryRefusal } from './library-guard'
 import { bookWithAgent, lsFiles, repoFiles } from './search/search-kit'
 
 const START = { cwd: ROOT, surface: 'terminal', isInteractive: true } as const
@@ -51,13 +51,8 @@ const JOB_AGENTS: readonly { readonly name: string; readonly seed: RexBook; read
   { name: 'a sub-agent of a builder that runs as an agent', seed: withRun(withRun(seededBook({ builder: 'b1' }), 'b1', null), 'w2', 'b1'), agentId: 'w2' },
 ]
 
-test('the guard names the three raw tools of the library server, each a check that fails closed', () => {
+test('the guard names the three raw tools of the library server', () => {
   expect([...LIBRARY_TOOLS]).toEqual([...RAW_TOOLS])
-  expect(LIBRARY_GUARD_CHECKS).toEqual([
-    { name: 'library-guard-head', site: { kind: 'tool', tool: 'mcp__plugin_super-rex_library__head' }, failure: 'closed' },
-    { name: 'library-guard-search', site: { kind: 'tool', tool: 'mcp__plugin_super-rex_library__search' }, failure: 'closed' },
-    { name: 'library-guard-get', site: { kind: 'tool', tool: 'mcp__plugin_super-rex_library__get' }, failure: 'closed' },
-  ])
   expect(libraryRefusal()).toBe(REFUSAL)
 })
 
@@ -222,10 +217,6 @@ test("with no open job, a configured library server's raw tool reaches the serve
   expect([fromMain.deny, fromAgent.deny]).toEqual([undefined, undefined])
   expect(ran).toEqual(['mcp__team-skills__head', 'mcp__team-skills__search'])
   expect(reads).toBe(readsAtStart)
-})
-
-test('the guard names one more check for the library servers of the config, which fails closed', () => {
-  expect(CONFIGURED_GUARD_CHECK).toEqual({ name: 'library-guard-configured', site: { kind: 'tool', tool: 'mcp__<configured library server>__head|search|get' }, failure: 'closed' })
 })
 
 test('a config that stops parsing while the session runs refuses the raw tools of a library server and the library tools with one line, and leaves the mod on', async ($, on) => {

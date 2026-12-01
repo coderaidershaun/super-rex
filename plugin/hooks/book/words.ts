@@ -1,7 +1,9 @@
 // Reads a merge answer and a spend limit out of the person's own words; these are authority, so they run whatever the prompt mode.
 
 const MERGE_ANSWER = /\bmerge(?: to main)?\s*[:=]\s*(yes|no)\b/i
-const SPEND_LIMIT = /\bspend limit(?: of this job)? (?:to|=|:)\s*\$?(\d+(?:\.\d+)?)\s*(?:dollars|usd)?/i
+const SPEND_LIMIT = /\bspend limit(?: of this job)? (?:to|=|:)\s*\$?(\d+(?:,\d+)*(?:\.\d+)?)\s*(?:dollars|usd)?/i
+/** Commas only in groups of three, so "1,500" reads as 1500 and "1,50" as no amount. */
+const AMOUNT = /^(?:\d{1,3}(?:,\d{3})+|\d+)(?:\.\d+)?$/
 
 /** Nanodollars stay safe integers up to this many dollars. */
 export const MAX_LIMIT_USD = 9_000_000
@@ -26,8 +28,8 @@ export function readPersonWords(text: string): PersonWords {
 }
 
 function limitOf(amount: string): SpendLimitWords {
-  const usd = Number(amount)
-  if (Number.isNaN(usd) || usd < 0 || usd > MAX_LIMIT_USD) {
+  const usd = Number(amount.replace(/,/g, ''))
+  if (!AMOUNT.test(amount) || Number.isNaN(usd) || usd < 0 || usd > MAX_LIMIT_USD) {
     return { kind: 'ignored', text: amount }
   }
   return { kind: 'amount', nano: Math.round(usd * 1e9) }

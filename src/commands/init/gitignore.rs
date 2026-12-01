@@ -1,14 +1,13 @@
 //! Adds a block to `.gitignore`, or puts it in place of an older release's, so the
 //! store, the local settings and the worktrees are never committed, while the repo's own skills and config are.
 
-use std::fs;
-use std::io::ErrorKind;
 use std::path::Path;
 
 use super::file_change::{FileChange, ProjectWrite, contains_marker, write_unless_linked};
 use super::print_line_to_stderr;
 use crate::commands::stdout::print_line_to_stdout;
 use crate::error::RexError;
+use crate::optional_file::read_if_present;
 
 pub(super) const GITIGNORE_FILENAME: &str = ".gitignore";
 
@@ -50,11 +49,10 @@ const OLD_ONLY_LINES: [&str; 4] = [".claude/skills/", ".claude/agents/", "/.rex/
 pub(super) fn ensure_ignore_block(cwd: &Path) -> Result<FileChange, RexError> {
     let path = cwd.join(GITIGNORE_FILENAME);
 
-    let existing = match fs::read(&path) {
-        Ok(bytes) => Some(bytes),
-        Err(source) if source.kind() == ErrorKind::NotFound => None,
-        Err(source) => return Err(RexError::Io { path, source }),
-    };
+    let existing = read_if_present(&path).map_err(|source| RexError::Io {
+        path: path.clone(),
+        source,
+    })?;
 
     let (contents, change) = match existing {
         None => (IGNORE_BLOCK.as_bytes().to_vec(), FileChange::Created),

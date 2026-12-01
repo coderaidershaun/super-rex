@@ -17,7 +17,7 @@ use crate::store::{JobId, Store, StoreError, StorePaths};
 const LESSON_LIMIT: usize = 600;
 
 /// Record what the user said about a job, the root cause and the lesson.
-#[derive(clap::Args)]
+#[derive(clap::Args, Debug)]
 #[command(
     group(ArgGroup::new("said_source").required(true).args(["said", "said_file"])),
     group(ArgGroup::new("lesson_source").args(["lesson", "lesson_file"])),
@@ -161,6 +161,7 @@ impl CommandError for FeedbackError {
 
 /// The checked call: every text read, every rule of the command line passed,
 /// every list sorted and free of duplicates.
+#[derive(Debug)]
 struct Feedback {
     verdict: Verdict,
     given_by: String,

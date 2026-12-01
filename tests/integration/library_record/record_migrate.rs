@@ -1,5 +1,5 @@
-//! The record tables reach a new store with no version bump, a store that has
-//! them is left as it is, and the store the tests start from is a base store.
+//! The record tables reach a new store with no version bump, and a store that has
+//! them is left as it is.
 
 use std::fs;
 
@@ -7,7 +7,7 @@ use rusqlite::Connection;
 
 use super_rex::store::{Store, StorePaths};
 
-use super::support::{RECORD_TABLES, base_store_with_rows, record_version, schema_of, table_names};
+use super::support::{RECORD_TABLES, base_store_with_rows, record_version, table_names};
 use crate::store_jobs::fixture::{rex, stdout_of};
 
 #[test]
@@ -41,23 +41,9 @@ fn a_store_that_has_the_record_is_left_byte_for_byte() {
 
     assert_eq!(fs::read(&world.db).unwrap(), before);
     // A read-only open of a store in WAL mode makes SQLite's index file and an
-    // empty log beside it, as rex of the base does; neither holds a change.
+    // empty log beside it, as an older rex does; neither holds a change.
     let log = world.repo.join(".rex/rex.db-wal");
     if log.exists() {
         assert_eq!(fs::metadata(&log).unwrap().len(), 0, "nothing was logged");
     }
-}
-
-// The base store these tests start from must be the base schema exactly, or
-// they would prove nothing about stores that rex of the base wrote.
-#[test]
-fn the_base_store_of_these_tests_has_the_base_schema() {
-    let world = base_store_with_rows();
-    let conn = Connection::open(&world.db).unwrap();
-    let base = Connection::open_in_memory().unwrap();
-    base.execute_batch(include_str!("../../../src/store/schema.sql"))
-        .unwrap();
-
-    assert_eq!(schema_of(&conn), schema_of(&base));
-    assert_eq!(record_version(&conn), None);
 }

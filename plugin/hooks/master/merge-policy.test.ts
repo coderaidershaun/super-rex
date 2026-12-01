@@ -1,4 +1,4 @@
-// Proves the policy's rules over rex_merge of a tree job: the merge order, a changed policy, the paths that always ask, the checks a policy answer needs, and the person's answer to a merge question, by command or by a press in the pane.
+// Proves the policy's rules over rex_merge of a tree job: the merge order, a changed policy, which a policy answer given before it does not outlive, the paths that always ask, also of a moved file or a non-ASCII path, the checks a policy answer needs, and the person's answer to a merge question, by command or by a press in the pane.
 import { expect, test } from 'claude-code/testing'
 import type { On } from 'claude-code'
 import type { Engine } from 'claude-code/testing'
@@ -196,14 +196,14 @@ test('in mode none the paths that always ask are read against the local base, an
 
   const branch = `rex/${lineOf(built, 'job') ?? ''}`
   expect(lineOf(merged, 'merged')).toBe('yes')
-  expect(calls.filter(call => call.argv.includes('diff')).map(call => call.argv.slice(3))).toEqual([['diff', '--name-only', `main...${branch}`], ['diff', '--name-only', `main...${branch}`]])
+  expect(calls.filter(call => call.argv.includes('diff')).map(call => call.argv.slice(3))).toEqual([['diff', '--name-only', '--no-renames', '-z', `main...${branch}`], ['diff', '--name-only', `main...${branch}`]])
   expect(calls.filter(call => call.argv.includes('--ff-only')).map(call => call.argv.slice(3))).toEqual([['merge', '--ff-only', branch]])
   expect(calls.some(call => call.argv.includes('fetch') || call.argv.includes('push'))).toBe(false)
 })
 
 test('a diff that touches always_ask_paths turns a policy answer into a merge question', async ($, on) => {
   const calls: ProcessCall[] = []
-  const session = await treeWith($, on, { merge: 'allowed_if_checks_pass', merge_checks: [['cargo', 'test']] }, [{ starts: ['cargo'], answer: ran() }, ...mergeRules('src/a.rs\ninfra/main.tf\n')], calls)
+  const session = await treeWith($, on, { merge: 'allowed_if_checks_pass', merge_checks: [['cargo', 'test']] }, [{ starts: ['cargo'], answer: ran() }, ...mergeRules('src/a.rs\0infra/main.tf\0')], calls)
   const built = await $.tool.call({ tool: BUILD, ...KIND, request: 'one', consequence: 'low' })
   await planAs($, built)
 
@@ -215,9 +215,60 @@ test('a diff that touches always_ask_paths turns a policy answer into a merge qu
   expect(calls.some(call => call.argv.includes('push') || call.argv[0] === 'cargo')).toBe(false)
 })
 
+/**
+ * What git prints for `git diff --name-only` of a branch, as git 2.39 printed
+ * it in a scratch repo: with its default rename detection a moved file shows
+ * only its new path (`--no-renames` shows both), and with its default
+ * core.quotePath a non-ASCII path comes in quotes with octal escapes
+ * (`core.quotePath=false` or `-z` prints it raw; `-z` ends each path with NUL).
+ */
+function gitNameOnly(argv: readonly string[], moved: readonly (readonly [string, string])[], edited: readonly string[]): string {
+  const isRaw = argv.includes('-z') || argv.includes('core.quotePath=false')
+  const quoted = (path: string): string => (isRaw || /^[\x20-\x7e]*$/.test(path) ? path : `"${[...new TextEncoder().encode(path)].map(byte => (byte < 0x80 ? String.fromCharCode(byte) : `\\${byte.toString(8)}`)).join('')}"`)
+  const sides = moved.flatMap(([from, to]) => (argv.includes('--no-renames') ? [from, to] : [to]))
+  const paths = [...sides, ...edited].sort().map(quoted)
+  return paths.map(path => `${path}${argv.includes('-z') ? '\0' : '\n'}`).join('')
+}
+
+/** A tree under merge: allowed_if_checks_pass whose git answers each name-only diff as real git does for the branch given. */
+async function policyTreeWithDiff($: Engine, on: On, moved: readonly (readonly [string, string])[], edited: readonly string[], calls: ProcessCall[]) {
+  const policy = await confirmedPolicy({ merge: 'allowed_if_checks_pass', merge_checks: [] })
+  const rules = byRule([...mergeRules(''), ...buildRules('model-high-effort-high')], calls)
+  const processAnswer = (call: ProcessCall) => (call.argv[0] === 'git' && call.argv.includes('diff') && call.argv.includes('--name-only') ? (calls.push(call), ran(gitNameOnly(call.argv, moved, edited))) : rules(call))
+  const session = masterWorld(on, { seed: await treeBook(policy), store: { [POLICY_KEY]: policy }, processAnswer })
+  await $.session.start(START)
+  return session
+}
+
+test('a policy answer becomes a merge question when the job moves a file out of an always-ask folder', async ($, on) => {
+  const calls: ProcessCall[] = []
+  const session = await policyTreeWithDiff($, on, [['contracts/Token.sol', 'src/Token.sol']], [], calls)
+  const built = await $.tool.call({ tool: BUILD, ...KIND, request: 'one', consequence: 'low' })
+  await planAs($, built)
+
+  const asked = await $.tool.call({ tool: MERGE, agentId: lineOf(built, 'builder') ?? '' })
+
+  expect(resultText(asked)).toBe(`merged=no\nquestion=${session.book().questions[0]?.id ?? ''}\n`)
+  expect(session.book().questions[0]?.question).toContain('contracts/Token.sol')
+  expect(calls.some(call => call.argv.includes('push'))).toBe(false)
+})
+
+test('a policy answer becomes a merge question when the job edits a non-ASCII path in an always-ask folder', async ($, on) => {
+  const calls: ProcessCall[] = []
+  const session = await policyTreeWithDiff($, on, [], ['contracts/é.sol'], calls)
+  const built = await $.tool.call({ tool: BUILD, ...KIND, request: 'one', consequence: 'low' })
+  await planAs($, built)
+
+  const asked = await $.tool.call({ tool: MERGE, agentId: lineOf(built, 'builder') ?? '' })
+
+  expect(resultText(asked)).toBe(`merged=no\nquestion=${session.book().questions[0]?.id ?? ''}\n`)
+  expect(session.book().questions[0]?.question).toContain('contracts/é.sol')
+  expect(calls.some(call => call.argv.includes('push'))).toBe(false)
+})
+
 test('in a repo with auto-merge a tree job under merge: ask merges with no question, also when its diff touches always_ask_paths', async ($, on) => {
   const calls: ProcessCall[] = []
-  const session = await treeWith($, on, { merge: 'ask', merge_checks: [['cargo', 'test']] }, [{ starts: ['cargo'], answer: ran() }, ...mergeRules('src/a.rs\ninfra/main.tf\n')], calls, { config: CONFIG_AUTO_MERGE })
+  const session = await treeWith($, on, { merge: 'ask', merge_checks: [['cargo', 'test']] }, [{ starts: ['cargo'], answer: ran() }, ...mergeRules('src/a.rs\0infra/main.tf\0')], calls, { config: CONFIG_AUTO_MERGE })
   const built = await $.tool.call({ tool: BUILD, ...KIND, request: 'one', consequence: 'high' })
   await planAs($, built)
   const answer = session.book().jobs[0]?.merge
@@ -255,18 +306,6 @@ test('in a repo with auto-merge a policy of merge: never still keeps the branch'
   expect(session.book().jobs[0]?.merge?.answer).toBe('no')
   expect(refused.deny).toMatch(/has no merge answer, got no \(policy\);/)
   expect(calls.some(call => call.argv.includes('push'))).toBe(false)
-})
-
-test('a merge question the policy check parks shows the status line with the command that answers it', async ($, on) => {
-  const session = await treeWith($, on, { merge: 'allowed_if_checks_pass' }, mergeRules('infra/main.tf\n'))
-  const built = await $.tool.call({ tool: BUILD, ...KIND, request: 'one', consequence: 'low' })
-  await planAs($, built)
-
-  const asked = await $.tool.call({ tool: MERGE, agentId: lineOf(built, 'builder') ?? '' })
-
-  const id = lineOf(asked, 'question') ?? ''
-  const text = session.book().questions[0]?.question ?? ''
-  expect(shown(session.statuses, id)).toEqual([`rex: question ${id} waits: ${text.slice(0, 80)}… Answer with /rex answer ${id} <1-2>`])
 })
 
 test('changed_policy_halts_tree', async ($, on) => {
@@ -328,6 +367,38 @@ test('a confirmed new policy re-pins a paused tree of this session, which runs o
   expect([tree?.state, tree?.policyHash, tree?.master]).toEqual(['running', hash, 'main'])
   expect(tree?.builders.map(builder => builder.agentId)).toEqual([lineOf(first, 'builder'), lineOf(second, 'builder')])
   expect(session.book().jobs.map(job => job.merge?.answer ?? null)).toEqual([null, 'no'])
+})
+
+test('a policy answer yes given before the person confirmed merge: never does not merge the job', async ($, on) => {
+  const calls: ProcessCall[] = []
+  const session = await treeWith($, on, { merge: 'allowed_if_checks_pass', merge_checks: [] }, mergeRules('src/a.rs\n'), calls)
+  const built = await $.tool.call({ tool: BUILD, ...KIND, request: 'one', consequence: 'low' })
+  await planAs($, built)
+  const before = session.book().jobs[0]?.merge
+
+  await $.command.run(rex('policy set merge never'))
+  const confirmed = await $.command.run(rex('policy confirm'))
+  const merge = await $.tool.call({ tool: MERGE, agentId: lineOf(built, 'builder') ?? '' })
+
+  expect([before?.answer, before?.source]).toEqual(['yes', 'policy'])
+  expect(confirmed.text).toContain('resumed=t1\n')
+  expect(lineOf(merge, 'merged')).not.toBe('yes')
+  expect(calls.some(call => call.argv.includes('push'))).toBe(false)
+})
+
+test('a policy answer yes given before the person confirmed merge: ask becomes a merge question', async ($, on) => {
+  const calls: ProcessCall[] = []
+  const session = await treeWith($, on, { merge: 'allowed_if_checks_pass', merge_checks: [] }, mergeRules('src/a.rs\n'), calls)
+  const built = await $.tool.call({ tool: BUILD, ...KIND, request: 'one', consequence: 'low' })
+  await planAs($, built)
+
+  await $.command.run(rex('policy set merge ask'))
+  await $.command.run(rex('policy confirm'))
+  const asked = await $.tool.call({ tool: MERGE, agentId: lineOf(built, 'builder') ?? '' })
+
+  expect(resultText(asked)).toBe(`merged=no\nquestion=${session.book().questions[0]?.id ?? ''}\n`)
+  expect(session.book().questions[0]?.mergeFor).toBe(lineOf(built, 'job'))
+  expect(calls.some(call => call.argv.includes('push'))).toBe(false)
 })
 
 test('authority_guard_that_throws_refuses: policy-merge that throws refuses the merge', async ($, on) => {

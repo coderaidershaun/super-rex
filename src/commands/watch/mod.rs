@@ -15,7 +15,7 @@ mod view;
 
 use std::io::{self, IsTerminal};
 use std::path::{Path, PathBuf};
-use std::time::{Duration, Instant, SystemTime, UNIX_EPOCH};
+use std::time::{Duration, Instant, SystemTime};
 
 use ratatui::DefaultTerminal;
 use ratatui::crossterm::event::{self, Event};
@@ -26,6 +26,7 @@ use self::nav::{Action, Key, Nav, on_key};
 use super::job::JobError;
 use super::jobs::JobsError;
 use super::stdout::print_to_stdout;
+use crate::capture::millis_since_epoch;
 use crate::error::{CommandError, FailureClass};
 use crate::store::{Store, StoreError, StorePaths};
 
@@ -33,7 +34,7 @@ use crate::store::{Store, StoreError, StorePaths};
 const REFRESH_SECONDS: u64 = 2;
 
 /// Show a live dashboard of master trees, jobs and their agents for people.
-#[derive(clap::Args)]
+#[derive(clap::Args, Debug)]
 #[command(
     after_help = "Reads the live snapshots of the sessions in .rex/live/ and the store .rex/rex.db when there is one. Up and Down (or k and j) move, Enter (or Right, l) goes into a row, Esc (or Left, h, Backspace) goes up one level, Home or g goes home, ? shows the keys, q quits. Without --once it needs a terminal: with its output redirected it draws nothing and exits 1."
 )]
@@ -124,7 +125,7 @@ impl Sources {
 
     fn load(&mut self) -> Result<WatchData, WatchError> {
         let now = SystemTime::now();
-        let now_ms = millis(now);
+        let now_ms = millis_since_epoch(now);
         let snapshots = self
             .live
             .read(&self.live_dir)
@@ -142,12 +143,6 @@ impl Sources {
         };
         Ok(WatchData::merge(parts, store))
     }
-}
-
-fn millis(time: SystemTime) -> u64 {
-    time.duration_since(UNIX_EPOCH).map_or(0, |since| {
-        u64::try_from(since.as_millis()).unwrap_or(u64::MAX)
-    })
 }
 
 /// Puts the terminal back when it goes out of scope, on every way out of
@@ -171,12 +166,12 @@ pub fn run(cwd: &Path, options: WatchOptions) -> Result<(), WatchError> {
         return Err(WatchError::NotATerminal);
     }
     let mut sources = Sources::open(cwd)?;
-    live::remove_old(&sources.live_dir, millis(SystemTime::now())).map_err(|source| {
-        WatchError::Live {
+    live::remove_old(&sources.live_dir, millis_since_epoch(SystemTime::now())).map_err(
+        |source| WatchError::Live {
             path: sources.live_dir.clone(),
             source,
-        }
-    })?;
+        },
+    )?;
     let first = sources.load()?;
     if options.once {
         print_to_stdout(&once::once_text(&first)).map_err(JobError::from)?;

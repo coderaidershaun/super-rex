@@ -1,25 +1,9 @@
-// Reads the arguments of the master's tools, which come from the model as unchecked JSON, and words each refusal as every mod tool does: what is wrong, the value seen, what to do.
+// Reads the arguments of the master's tools, which come from the model as unchecked JSON; the refusal and the readers that every mod tool shares come from tools/args.
+import { field, refused } from '../tools/args'
+import type { Refused } from '../tools/args'
 
-export type Refused = { readonly refused: string }
-
-export function isRefused(value: unknown): value is Refused {
-  return typeof value === 'object' && value !== null && typeof Reflect.get(value, 'refused') === 'string'
-}
-
-function seenText(seen: unknown): string {
-  if (seen === undefined) {
-    return 'none'
-  }
-  return typeof seen === 'string' ? seen : (JSON.stringify(seen) ?? String(seen))
-}
-
-export function refused(tool: string, wrong: string, seen: unknown, todo: string): Refused {
-  return { refused: `${tool}: ${wrong}, got ${seenText(seen)}; ${todo}` }
-}
-
-export function field(event: object, key: string): unknown {
-  return Object.hasOwn(event, key) ? Reflect.get(event, key) : undefined
-}
+export { field, isRefused, refused, word } from '../tools/args'
+export type { Refused } from '../tools/args'
 
 export function text(tool: string, event: object, key: string, todo: string): string | Refused {
   const value = field(event, key)
@@ -32,19 +16,6 @@ export function optionalText(tool: string, event: object, key: string): string |
     return null
   }
   return typeof value === 'string' && value.trim() !== '' ? value : refused(tool, `${key} must be text`, value, `call it again with ${key} as text, or without it`)
-}
-
-export function optionalWord<T extends string>(tool: string, event: object, key: string, words: readonly T[]): T | null | Refused {
-  const value = field(event, key)
-  if (value === undefined || value === null) {
-    return null
-  }
-  return words.find(each => each === value) ?? refused(tool, `${key} must be one of ${words.join(', ')}`, value, 'call it again with one of them')
-}
-
-export function word<T extends string>(tool: string, event: object, key: string, words: readonly T[]): T | Refused {
-  const value = optionalWord(tool, event, key, words)
-  return value ?? refused(tool, `${key} must be one of ${words.join(', ')}`, undefined, 'call it again with one of them')
 }
 
 export function textList(tool: string, event: object, key: string): readonly string[] | Refused {

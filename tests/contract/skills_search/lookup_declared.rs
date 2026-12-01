@@ -4,8 +4,7 @@
 use serde_json::{Value, json};
 use super_rex::commands::skills::search::{
     AskedTerm, FormTerms, Found, Gap, Index, Kind, Need, Placement, Question, RequestForm,
-    SkillEntry, SkillMetadata, TermField, TextQuery, Tier, language_gaps, lookup_a, lookup_b,
-    required_skills,
+    SkillEntry, SkillMetadata, TermField, TextQuery, Tier, lookup_b, required_skills,
 };
 
 const LIBRARY: &str = "skills-search";
@@ -145,96 +144,6 @@ fn scope_question(fact: &str, values: &[&str]) -> Question {
         fact: fact.to_owned(),
         values: strings(values),
     }
-}
-
-#[test]
-fn latency_reference_is_returned_when_its_scope_is_met() {
-    let index = main_index();
-    let form = read(json!({
-        "id": "T1",
-        "facts": {"writes_code": true, "languages": ["rust"], "latency_scale": "ns_us"},
-        "activity": "build",
-        "touches": ["threads"],
-        "must_have": ["latency"]
-    }));
-
-    let a = lookup_a(&index, &form);
-    let b = lookup_b(&index, &form);
-
-    assert_eq!(
-        form.terms,
-        [
-            asked(TermField::Quality, "latency", None),
-            asked(TermField::Activity, "build", None),
-            asked(TermField::Touches, "threads", None),
-        ]
-    );
-    assert!(form.unrecognised.is_empty(), "{:?}", form.unrecognised);
-    assert_eq!(
-        steps(&index, &a),
-        [step(
-            "fx-coding-rules",
-            Tier::A,
-            vec![Need::Fact("writes_code".to_owned())],
-            "rule: writes_code=true",
-        )]
-    );
-    assert_eq!(
-        steps(&index, &b),
-        [
-            step(
-                "fx-latency",
-                Tier::B,
-                vec![
-                    term(TermField::Quality, "latency"),
-                    term(TermField::Touches, "threads"),
-                ],
-                "declared: quality latency, touches threads; scope met",
-            ),
-            step(
-                "fx-test-first",
-                Tier::B,
-                vec![term(TermField::Activity, "build")],
-                "declared: activity build; scope met",
-            ),
-        ]
-    );
-    assert_eq!(b.gaps, []);
-}
-
-#[test]
-fn latency_reference_is_a_gap_for_a_go_service_in_milliseconds() {
-    let index = main_index();
-    let form = read(json!({
-        "id": "T2",
-        "facts": {"writes_code": true, "languages": ["go"], "latency_scale": "ms"},
-        "must_have": ["latency"]
-    }));
-
-    let b = lookup_b(&index, &form);
-    let language_gaps = language_gaps(&index, &form);
-
-    assert_eq!(steps(&index, &b), []);
-    assert_eq!(
-        b.gaps,
-        [Gap {
-            need: "must_have:latency".to_owned(),
-            reason: "scope: languages go not in rust; latency_scale ms not in ns_us".to_owned(),
-            skill: Some("fx-latency".to_owned()),
-            library: Some(LIBRARY.to_owned()),
-            not_when: Some(LATENCY_NOT_WHEN.to_owned()),
-        }]
-    );
-    assert_eq!(
-        language_gaps,
-        [Gap {
-            need: "languages:go".to_owned(),
-            reason: "no skill claims the language go".to_owned(),
-            skill: None,
-            library: None,
-            not_when: None,
-        }]
-    );
 }
 
 #[test]

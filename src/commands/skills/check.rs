@@ -17,6 +17,7 @@ use crate::bundle::{self, LIBRARY_ROOT, SKILLS_ROOT};
 use crate::commands::stdout::print_line_to_stdout;
 
 /// One skill read from disk, with the paths to print it by.
+#[derive(Debug)]
 struct LoadedSkill {
     /// The path as the user wrote it.
     written: PathBuf,

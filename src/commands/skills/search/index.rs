@@ -5,7 +5,7 @@ use serde::Serialize;
 
 use super::request::Facts;
 use crate::commands::skills::SKILL_FILE;
-use crate::commands::skills::serve::library::library_version;
+use crate::commands::skills::library::library_version;
 
 /// The skills of one or more library folders, for one search.
 #[derive(Debug, Clone, Default, PartialEq)]
@@ -54,8 +54,8 @@ pub struct SkillEntry {
     pub files: Vec<FileEntry>,
 }
 
-/// The `metadata` map of a skill header, in the form of section 7.1 of the
-/// skill library specification. Its `files` items are on each [`FileEntry`].
+/// The `metadata` map of a skill header. Its `files` items are on each
+/// [`FileEntry`].
 #[derive(Debug, Clone, PartialEq, Serialize)]
 pub struct SkillMetadata {
     pub kind: Kind,

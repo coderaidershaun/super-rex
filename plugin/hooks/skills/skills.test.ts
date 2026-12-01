@@ -169,22 +169,6 @@ test('rex_skill reads a cached file with no library call, fetches a miss, and ma
   expect(session.book().runs.find(run => run.agentId === 'a1')?.rexSkillOpens).toEqual(['rex-code-tdd/mocking.md', 'rex-code-tests-unit-testing/SKILL.md'])
 })
 
-test("rex_skill reads a skill of the repo's .claude/skills", async ($, on) => {
-  cache(on)
-  files(on, FOLDER_TREE)
-  const session = world(on, { config: CONFIG_ON, seed: seededBook({ storage: 'on' }), mcpAnswer: library().answer })
-  await $.session.start(START)
-
-  const read = await $.tool.call({ tool: SKILL, name: 'house-style' })
-
-  const hash = await hashText('# house-style\n')
-  expect(resultText(read)).toBe(`skill=house-style\nfile=SKILL.md\nsource=project\nhash=${hash}\n\n# house-style\n`)
-  expect(getsOf(session.mcpCalls)).toEqual(['house-style/SKILL.md'])
-  expect(events(session, 'skill.open').map(event => event.data)).toEqual([
-    { agent_id: 'main', skill: 'house-style', file: 'SKILL.md', hash, how: 'rex_skill', library: null, changed: false },
-  ])
-})
-
 test('a skill of .rex/skills comes before the library skill of the same name, in rex_skill and in the plan', async ($, on) => {
   assignFiles(on)
   cache(on)

@@ -5,12 +5,14 @@ mod check;
 mod header;
 mod intents;
 mod last_version;
+mod library;
 mod list;
 mod metadata;
 mod references;
 mod rules;
 pub mod search;
 mod serve;
+mod vocabulary;
 
 pub use references::KnownSkills;
 pub use rules::{Finding, Rule, Skill, SkillFile, check_skill};
@@ -45,14 +47,14 @@ pub fn has_metadata(skill_file: &Path) -> bool {
 }
 
 /// List the skills, or check a skill file.
-#[derive(clap::Args)]
+#[derive(clap::Args, Debug)]
 pub struct SkillsOptions {
     #[command(subcommand)]
     pub command: SkillsCommand,
 }
 
 /// The commands of `rex skills`.
-#[derive(clap::Subcommand)]
+#[derive(clap::Subcommand, Debug)]
 pub enum SkillsCommand {
     /// Print each skill's name, description and when to use it.
     #[command(

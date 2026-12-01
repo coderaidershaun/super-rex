@@ -4,21 +4,19 @@
 use std::path::Path;
 use std::time::SystemTime;
 
-use serde_json::{Value, json};
-
 use super::JobError;
-use super::record::{self, DeliveryRow, FeedbackRow, JobRecord, QuestionRow, RoleRow};
-use super::value::value_name;
-use crate::capture::{self, Cost, JobRuns, Run, RunState, TokenTotal};
+use super::json::{json_record, merge_answer};
+use super::record::{self, DeliveryRow, JobRecord, RoleRow};
+use super::value::yes_no;
+use crate::capture::{self, Cost, JobRuns, Run, TokenTotal};
 use crate::commands::limit::SpendLimit;
 use crate::commands::stdout::print_to_stdout;
 use crate::commands::token_text::cost_usd;
-use crate::oms::Level;
 use crate::store::status::Shown;
 use crate::store::{JobId, Store, StoreError, StorePaths};
 
 /// Arguments of `rex job show`.
-#[derive(clap::Args)]
+#[derive(clap::Args, Debug)]
 #[command(
     after_help = "status is the shown status: running for a planned job with a sub-agent open. stored_status is the status as stored."
 )]
@@ -32,6 +30,7 @@ pub struct ShowOptions {
 }
 
 /// The job to show: the one named, or the open job of a session.
+#[derive(Debug)]
 enum Target {
     Job(JobId),
     OpenJobOf(String),
@@ -61,14 +60,20 @@ pub(super) fn run(cwd: &Path, options: ShowOptions) -> Result<(), JobError> {
         }
     };
 
-    let view = capture::job_runs(&mut store, &job, SystemTime::now())?;
+    let runs = capture::job_runs(&mut store, &job, SystemTime::now())?;
     let record = record::read(store.conn(), store.paths(), &job)?;
     let limit = SpendLimit::of(&store, &job)?;
-    let shown = Shown::of(record.status, view.open);
+    let shown = Shown::of(record.status, runs.open);
+    let job = ShownJob {
+        record,
+        shown,
+        limit,
+        runs,
+    };
     let text = if options.json {
-        format!("{}\n", json_record(&record, shown, &limit, &view))
+        format!("{}\n", json_record(&job))
     } else {
-        plain_text(&record, shown, &limit, &view)
+        job.plain_text()
     };
     print_to_stdout(&text)?;
     Ok(())
@@ -79,103 +84,113 @@ fn non_empty_var(name: &str) -> Option<String> {
     std::env::var(name).ok().filter(|value| !value.is_empty())
 }
 
-fn plain_text(record: &JobRecord, shown: Shown, limit: &SpendLimit, view: &JobRuns) -> String {
-    let mut lines = scalar_lines(record, shown, limit, view);
-    lines.extend(record.roles.iter().map(role_line));
-    for (number, delivery) in record.deliveries.iter().enumerate() {
-        lines.push(delivery_line(number + 1, delivery));
-    }
-    lines.push(format!(
-        "session {} provisional={}",
-        token_pairs(view.session_tokens, view.session_cost),
-        yes_no(is_provisional(view.session_tokens)),
-    ));
-    lines.extend(view.runs.iter().map(run_line));
-    lines.extend(long_field_lines(record));
-    lines.push(String::new());
-    lines.join("\n")
+/// One job as `rex job show` prints it: its stored record, its shown status,
+/// its spend limit and its runs as they stand now.
+#[derive(Debug)]
+pub(super) struct ShownJob {
+    pub(super) record: JobRecord,
+    pub(super) shown: Shown,
+    pub(super) limit: SpendLimit,
+    pub(super) runs: JobRuns,
 }
 
-/// One `key=value` line for each single value, `outcome` last.
-fn scalar_lines(
-    record: &JobRecord,
-    shown: Shown,
-    limit: &SpendLimit,
-    view: &JobRuns,
-) -> Vec<String> {
-    let mut scalars = vec![
-        ("job", record.id.clone()),
-        ("status", shown.to_string()),
-        ("stored_status", record.status.to_string()),
-        ("origin", record.origin.clone()),
-        ("builder", record.builder_agent_id.clone()),
-        ("tree", or_none(record.tree_id.as_deref()).to_owned()),
-        ("type", or_none(record.work_type.as_deref()).to_owned()),
-        ("size", or_none(record.size.as_deref()).to_owned()),
-        (
-            "consequence",
-            or_none(record.consequence.as_deref()).to_owned(),
-        ),
-        ("languages", record.languages.clone()),
-        (
-            "duration",
-            or_none(record.pref_duration.as_deref()).to_owned(),
-        ),
-        ("budget", or_none(record.pref_budget.as_deref()).to_owned()),
-        (
-            "autonomy",
-            or_none(record.pref_autonomy.as_deref()).to_owned(),
-        ),
-        ("merge_agreed", yes_no(record.merge_agreed).to_owned()),
-        ("merge", merge_answer(record).unwrap_or("none").to_owned()),
-        (
-            "merge_source",
-            or_none(record.merge_source.as_deref()).to_owned(),
-        ),
-        ("session", record.session_id.clone()),
-        ("repo", or_none(record.repo.as_deref()).to_owned()),
-        ("branch", or_none(record.branch.as_deref()).to_owned()),
-        ("base", or_none(record.base.as_deref()).to_owned()),
-        ("limit_usd", limit_usd(limit)),
-        ("limit_source", limit.source.to_string()),
-        ("degraded", or_none(record.degraded.as_deref()).to_owned()),
-        (
-            "builder_model",
-            or_none(record.builder_model.as_deref()).to_owned(),
-        ),
-        (
-            "builder_effort",
-            or_none(record.builder_effort.as_deref()).to_owned(),
-        ),
-        (
-            "orchestrator",
-            or_none(record.orchestrator_name.as_deref()).to_owned(),
-        ),
-        (
-            "orchestrator_version",
-            number_or_none(record.orchestrator_version),
-        ),
-        ("skills", or_none(record.skills.as_deref()).to_owned()),
-        ("created_at", record.created_at.clone()),
-        ("updated_at", record.updated_at.clone()),
-    ];
-    scalars.extend(
-        TOKEN_SCALARS
+impl ShownJob {
+    fn plain_text(&self) -> String {
+        let (record, runs) = (&self.record, &self.runs);
+        let mut lines = self.scalar_lines();
+        lines.extend(record.roles.iter().map(role_line));
+        for (number, delivery) in record.deliveries.iter().enumerate() {
+            lines.push(delivery_line(number + 1, delivery));
+        }
+        lines.push(format!(
+            "session {} provisional={}",
+            token_pairs(runs.session_tokens, runs.session_cost),
+            yes_no(is_provisional(runs.session_tokens)),
+        ));
+        lines.extend(runs.runs.iter().map(run_line));
+        lines.extend(long_field_lines(record));
+        lines.push(String::new());
+        lines.join("\n")
+    }
+
+    /// One `key=value` line for each single value, `outcome` last.
+    fn scalar_lines(&self) -> Vec<String> {
+        let (record, limit, view) = (&self.record, &self.limit, &self.runs);
+        let shown = self.shown;
+        let mut scalars = vec![
+            ("job", record.id.clone()),
+            ("status", shown.to_string()),
+            ("stored_status", record.status.to_string()),
+            ("origin", record.origin.clone()),
+            ("builder", record.builder_agent_id.clone()),
+            ("tree", or_none(record.tree_id.as_deref()).to_owned()),
+            ("type", or_none(record.work_type.as_deref()).to_owned()),
+            ("size", or_none(record.size.as_deref()).to_owned()),
+            (
+                "consequence",
+                or_none(record.consequence.as_deref()).to_owned(),
+            ),
+            ("languages", record.languages.clone()),
+            (
+                "duration",
+                or_none(record.pref_duration.as_deref()).to_owned(),
+            ),
+            ("budget", or_none(record.pref_budget.as_deref()).to_owned()),
+            (
+                "autonomy",
+                or_none(record.pref_autonomy.as_deref()).to_owned(),
+            ),
+            ("merge_agreed", yes_no(record.merge_agreed).to_owned()),
+            ("merge", merge_answer(record).unwrap_or("none").to_owned()),
+            (
+                "merge_source",
+                or_none(record.merge_source.as_deref()).to_owned(),
+            ),
+            ("session", record.session_id.clone()),
+            ("repo", or_none(record.repo.as_deref()).to_owned()),
+            ("branch", or_none(record.branch.as_deref()).to_owned()),
+            ("base", or_none(record.base.as_deref()).to_owned()),
+            ("limit_usd", limit_usd(limit)),
+            ("limit_source", limit.source.to_string()),
+            ("degraded", or_none(record.degraded.as_deref()).to_owned()),
+            (
+                "builder_model",
+                or_none(record.builder_model.as_deref()).to_owned(),
+            ),
+            (
+                "builder_effort",
+                or_none(record.builder_effort.as_deref()).to_owned(),
+            ),
+            (
+                "orchestrator",
+                or_none(record.orchestrator_name.as_deref()).to_owned(),
+            ),
+            (
+                "orchestrator_version",
+                number_or_none(record.orchestrator_version),
+            ),
+            ("skills", or_none(record.skills.as_deref()).to_owned()),
+            ("created_at", record.created_at.clone()),
+            ("updated_at", record.updated_at.clone()),
+        ];
+        scalars.extend(
+            TOKEN_SCALARS
+                .into_iter()
+                .zip(token_values(view.tokens, view.cost)),
+        );
+        scalars.extend([
+            (
+                "tokens_provisional",
+                yes_no(is_provisional(view.tokens)).to_owned(),
+            ),
+            ("incomplete", yes_no(view.is_incomplete).to_owned()),
+            ("outcome", record.outcome.clone().unwrap_or_default()),
+        ]);
+        scalars
             .into_iter()
-            .zip(token_values(view.tokens, view.cost)),
-    );
-    scalars.extend([
-        (
-            "tokens_provisional",
-            yes_no(is_provisional(view.tokens)).to_owned(),
-        ),
-        ("incomplete", yes_no(view.incomplete).to_owned()),
-        ("outcome", record.outcome.clone().unwrap_or_default()),
-    ]);
-    scalars
-        .into_iter()
-        .map(|(key, value)| format!("{key}={value}"))
-        .collect()
+            .map(|(key, value)| format!("{key}={value}"))
+            .collect()
+    }
 }
 
 fn role_line(role: &RoleRow) -> String {
@@ -212,7 +227,7 @@ fn run_line(run: &Run) -> String {
     format!(
         "run.{}={} parent={} role={} agent={} ran={}/{} skills={skills} {} provisional={}",
         run.agent_id,
-        state_name(run.state),
+        run.state.name(),
         run.parent_agent_id.as_deref().unwrap_or("main"),
         or_none(run.role.as_deref()),
         or_none(run.agent_type.as_deref()),
@@ -250,250 +265,17 @@ fn long_field_lines(record: &JobRecord) -> Vec<String> {
     lines
 }
 
-fn json_record(record: &JobRecord, shown: Shown, limit: &SpendLimit, view: &JobRuns) -> Value {
-    let transitions: Vec<Value> = record
-        .transitions
-        .iter()
-        .map(|row| json!({"from": row.from, "to": row.to, "event": row.event, "at": row.at}))
-        .collect();
-    let decisions: Vec<Value> = record
-        .decisions
-        .iter()
-        .map(|row| {
-            json!({
-                "assignment_id": row.assignment_id, "subject": row.subject, "item": row.item,
-                "value": row.value, "source": row.source, "reason": row.reason, "at": row.at,
-            })
-        })
-        .collect();
-    let manifest: Vec<Value> = record
-        .manifest
-        .iter()
-        .map(|row| json!({"skill": row.skill, "file": row.file, "hash": row.hash, "source": row.source}))
-        .collect();
-    json!({
-        "schema": 2,
-        "job": json_job(record, shown, limit),
-        "transitions": transitions,
-        "roles": record.roles.iter().map(json_role).collect::<Vec<_>>(),
-        "deliveries": record.deliveries.iter().map(json_delivery).collect::<Vec<_>>(),
-        "runs": view.runs.iter().map(json_run).collect::<Vec<_>>(),
-        "questions": record.questions.iter().map(json_question).collect::<Vec<_>>(),
-        "decisions": decisions,
-        "manifest": manifest,
-        "tokens": json_total(view.tokens),
-        "session_tokens": json_total(view.session_tokens),
-        "cost": json_cost(view.cost),
-        "session_cost": json_cost(view.session_cost),
-        "incomplete": view.incomplete,
-        "feedback": record.feedback.iter().map(json_feedback).collect::<Vec<_>>(),
-    })
-}
-
-/// The job object that `rex job show --json` and `rex tree show --json` print.
-pub(crate) fn json_job(record: &JobRecord, shown: Shown, limit: &SpendLimit) -> Value {
-    let orchestrator = match (&record.orchestrator_name, record.orchestrator_version) {
-        (Some(name), version) => json!({"name": name, "version": version}),
-        _ => Value::Null,
-    };
-    json!({
-        "id": record.id,
-        "status": shown.to_string(),
-        "stored_status": record.status.to_string(),
-        "origin": record.origin,
-        "session_id": record.session_id,
-        "builder_agent_id": record.builder_agent_id,
-        "tree": record.tree_id,
-        "request": record.request,
-        "restatement": record.restatement,
-        "merge": {
-            "answer": merge_answer(record),
-            "source": record.merge_source,
-            "question": record.merge_question,
-        },
-        "merge_agreed": record.merge_agreed,
-        "policy_hash": record.policy_hash,
-        "limit_usd": limit.nanodollars as f64 / 1_000_000_000.0,
-        "limit_source": limit.source.to_string(),
-        "degraded": list(record.degraded.as_deref()),
-        "repo": record.repo,
-        "branch": record.branch,
-        "base": record.base,
-        "worktree": record.worktree,
-        "work_type": record.work_type,
-        "size": record.size,
-        "consequence": record.consequence,
-        "languages": languages(&record.languages),
-        "pref_duration": record.pref_duration,
-        "pref_budget": record.pref_budget,
-        "pref_autonomy": record.pref_autonomy,
-        "builder_model": record.builder_model,
-        "builder_effort": record.builder_effort,
-        "experience_recalled": record.experience_recalled,
-        "breakdown": record.breakdown,
-        "orchestrator": orchestrator,
-        "skills": list(record.skills.as_deref()),
-        "outcome": record.outcome,
-        "created_at": record.created_at,
-        "updated_at": record.updated_at,
-    })
-}
-
-/// One question as `rex job show --json` and `rex tree show --json` print it.
-pub(crate) fn json_question(row: &QuestionRow) -> Value {
-    let options: Value = serde_json::from_str(&row.options).unwrap_or_else(|_| json!([]));
-    json!({
-        "id": row.id,
-        "tree": row.tree_id,
-        "job": row.job_id,
-        "merge_for": row.merge_for,
-        "question": row.question,
-        "options": options,
-        "recommendation": row.recommendation,
-        "category": row.category,
-        "asked_at": row.asked_at,
-        "answer": row.answer,
-        "answer_source": row.answer_source,
-        "answered_at": row.answered_at,
-    })
-}
-
-/// `yes` or `no` once someone has answered, else `None`.
-fn merge_answer(record: &JobRecord) -> Option<&'static str> {
-    record
-        .merge_source
-        .as_ref()
-        .map(|_| yes_no(record.merge_agreed))
-}
-
-/// The stored languages as a list; `none` is the empty list.
-fn languages(text: &str) -> Value {
-    if text == "none" {
-        return json!([]);
-    }
-    list(Some(text))
-}
-
 /// The limit in dollars, with six decimals as every amount `rex` prints.
 fn limit_usd(limit: &SpendLimit) -> String {
-    cost_usd(&Cost {
+    cost_usd(&limit_cost(limit))
+}
+
+/// The limit as an amount, so it turns into dollars the way every cost does.
+pub(super) fn limit_cost(limit: &SpendLimit) -> Cost {
+    Cost {
         nanodollars: limit.nanodollars,
         unpriced_requests: 0,
-    })
-}
-
-fn json_role(role: &RoleRow) -> Value {
-    let level = |level: Option<Level>| level.map(value_name);
-    let inputs = role.inputs;
-    json!({
-        "role": role.role,
-        "inputs": {
-            "duration": level(inputs.duration),
-            "budget": level(inputs.budget),
-            "autonomy": level(inputs.autonomy),
-            "intelligence": level(inputs.intelligence),
-            "reliability": level(inputs.reliability),
-            "consequence": level(inputs.consequence),
-            "verification": level(inputs.verification),
-        },
-        "agent": role.agent,
-        "demand": role.demand,
-        "rules": list(Some(&role.rules)),
-        "conflict": match role.conflict.as_str() {
-            "none" => json!([]),
-            conflict => list(Some(conflict)),
-        },
-        "oms_version": role.oms_version,
-        "skills": list(role.skills.as_deref()),
-        "source": role.source,
-    })
-}
-
-fn json_delivery(delivery: &DeliveryRow) -> Value {
-    json!({
-        "repo": delivery.repo,
-        "branch": delivery.branch,
-        "pr": delivery.pr,
-        "merge_agreed": delivery.merge_agreed,
-        "merge_commit": delivery.merge_commit,
-        "outcome": delivery.outcome,
-        "note": delivery.note,
-        "recorded_at": delivery.recorded_at,
-    })
-}
-
-fn json_feedback(row: &FeedbackRow) -> Value {
-    json!({
-        "id": row.id,
-        "given_by": row.given_by,
-        "said": row.said,
-        "verdict": row.verdict,
-        "causes": list(row.causes.as_deref()),
-        "evidence": row.evidence,
-        "lesson": row.lesson,
-        "changed_skills": list(row.changed_skills.as_deref()),
-        "changed_orchestrators": list(row.changed_orchestrators.as_deref()),
-        "created_at": row.created_at,
-    })
-}
-
-fn json_run(run: &Run) -> Value {
-    json!({
-        "agent_id": run.agent_id,
-        "state": state_name(run.state),
-        "parent_agent_id": run.parent_agent_id,
-        "depth": run.depth,
-        "background": run.background,
-        "role": run.role,
-        "tag_job": run.tag_job,
-        "agent_type": run.agent_type,
-        "model_ran": run.model_ran,
-        "effort_ran": run.effort_ran,
-        "started_at": run.started_at,
-        "stopped_at": run.stopped_at,
-        "duration_ms": run.duration_ms,
-        "tool_uses": run.tool_uses,
-        "lines_added": run.lines_added,
-        "lines_removed": run.lines_removed,
-        "brief": run.brief,
-        "skills_opened": run.skills_opened,
-        "final_message": run.final_message,
-        "tokens": json_total(run.tokens),
-        "cost": json_cost(run.cost),
-    })
-}
-
-/// A stored comma list as a JSON array; NULL or an empty text, the empty list, is `[]`.
-fn list(text: Option<&str>) -> Value {
-    let items: Vec<&str> = text
-        .filter(|text| !text.is_empty())
-        .map_or_else(Vec::new, |text| text.split(',').collect());
-    json!(items)
-}
-
-fn json_total(total: TokenTotal) -> Value {
-    let (counts, is_provisional) = match total {
-        TokenTotal::Unknown => return Value::Null,
-        TokenTotal::Provisional(counts) => (counts, true),
-        TokenTotal::Final(counts) => (counts, false),
-    };
-    json!({
-        "input": counts.input,
-        "output": counts.output,
-        "cache_read": counts.cache_read,
-        "cache_creation": counts.cache_creation,
-        "provisional": is_provisional,
-    })
-}
-
-/// `{"usd": 0.113724, "unpriced_requests": 0}`, or `null` while the tokens are unknown.
-fn json_cost(cost: Option<Cost>) -> Value {
-    cost.map_or(Value::Null, |cost| {
-        json!({
-            "usd": cost.dollars(),
-            "unpriced_requests": cost.unpriced_requests,
-        })
-    })
+    }
 }
 
 /// The keys of a total's figures, in their order.
@@ -561,16 +343,4 @@ fn or_none(value: Option<&str>) -> &str {
 
 fn number_or_none(value: Option<i64>) -> String {
     value.map_or_else(|| "none".to_owned(), |number| number.to_string())
-}
-
-fn yes_no(is_yes: bool) -> &'static str {
-    if is_yes { "yes" } else { "no" }
-}
-
-fn state_name(state: RunState) -> &'static str {
-    match state {
-        RunState::Open => "open",
-        RunState::Finished => "finished",
-        RunState::Unconfirmed => "unconfirmed",
-    }
 }

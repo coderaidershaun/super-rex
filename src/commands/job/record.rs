@@ -10,6 +10,7 @@ use crate::store::status::Status;
 use crate::store::{JobId, StoreError, StorePaths};
 
 /// The `job` row, and the rows of the other tables that belong to it.
+#[derive(Debug)]
 pub(crate) struct JobRecord {
     pub(crate) id: String,
     pub(crate) status: Status,
@@ -54,6 +55,7 @@ pub(crate) struct JobRecord {
     pub(super) manifest: Vec<ManifestRow>,
 }
 
+#[derive(Debug)]
 pub(super) struct Transition {
     pub(super) from: Option<String>,
     pub(super) to: String,
@@ -62,6 +64,7 @@ pub(super) struct Transition {
 }
 
 /// A role and what the selection function chose for it.
+#[derive(Debug)]
 pub(super) struct RoleRow {
     pub(super) role: String,
     pub(super) inputs: Inputs,
@@ -75,6 +78,7 @@ pub(super) struct RoleRow {
     pub(super) source: Option<String>,
 }
 
+#[derive(Debug)]
 pub(super) struct DeliveryRow {
     pub(super) repo: String,
     pub(super) branch: Option<String>,
@@ -86,6 +90,7 @@ pub(super) struct DeliveryRow {
     pub(super) recorded_at: String,
 }
 
+#[derive(Debug)]
 pub(super) struct FeedbackRow {
     pub(super) id: i64,
     pub(super) given_by: String,
@@ -100,6 +105,7 @@ pub(super) struct FeedbackRow {
 }
 
 /// A question parked for the person.
+#[derive(Debug)]
 pub(crate) struct QuestionRow {
     pub(crate) id: String,
     pub(crate) tree_id: Option<String>,
@@ -116,6 +122,7 @@ pub(crate) struct QuestionRow {
     pub(crate) answered_at: Option<String>,
 }
 
+#[derive(Debug)]
 pub(super) struct DecisionRow {
     pub(super) assignment_id: String,
     pub(super) subject: String,
@@ -126,6 +133,7 @@ pub(super) struct DecisionRow {
     pub(super) at: String,
 }
 
+#[derive(Debug)]
 pub(super) struct ManifestRow {
     pub(super) skill: String,
     pub(super) file: String,

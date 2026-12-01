@@ -64,20 +64,42 @@ async function cleanWorktrees($: EngineInterface, job: RexJob): Promise<readonly
   return lines
 }
 
-/** Each local branch of the job whose work is on the base, or that never got a commit of its own. */
+/** True when one of `others` holds the tip of `branch`, so deleting `branch` loses no commit. */
+async function isHeldByOther($: EngineInterface, repo: string, branch: string, others: readonly string[]): Promise<boolean> {
+  for (const other of others) {
+    if (await isAncestor($, repo, branch, other)) {
+      return true
+    }
+  }
+  return false
+}
+
+/**
+ * Each local branch of the job whose work is on the base, or that never got a
+ * commit of its own and whose tip a branch that stays still holds. A branch
+ * made with `branch -f`, as `--work` is, has no commit of its own in its
+ * reflog, yet it may be the only branch that holds the work.
+ */
 async function cleanBranches($: EngineInterface, job: RexJob, landed: Landed): Promise<readonly string[]> {
   const listed = await attempt(() => git($, job.repo, ['for-each-ref', '--format=%(refname:short)', `refs/heads/${job.branch}`, `refs/heads/${job.branch}--*`]))
   if (listed.exitCode !== 0) {
     return [`kept.branch=${job.branch}: git for-each-ref failed, got ${why(listed)}`]
   }
+  const branches = namesOf(listed)
+  const removed = new Set<string>()
   const lines: string[] = []
-  for (const branch of namesOf(listed)) {
+  for (const branch of branches) {
+    const others = branches.filter(other => other !== branch && !removed.has(other))
     const isEmpty = async (): Promise<boolean> => !(await hadOwnCommit($, job.repo, branch).catch(() => true))
-    if (!(await isOnBase($, landed, branch)) && !(await isEmpty())) {
+    const isSpare = async (): Promise<boolean> => (await isEmpty()) && (await isHeldByOther($, job.repo, branch, others))
+    if (!(await isOnBase($, landed, branch)) && !(await isSpare())) {
       lines.push(`kept.branch=${branch}: it holds commits that are not on ${landed.ref}`)
       continue
     }
     const deleted = await attempt(() => git($, job.repo, ['branch', '-D', branch]))
+    if (deleted.exitCode === 0) {
+      removed.add(branch)
+    }
     lines.push(deleted.exitCode === 0 ? `removed.branch=${branch}` : `kept.branch=${branch}: ${why(deleted)}`)
   }
   return lines

@@ -14,6 +14,7 @@ use super::{REPO_LIBRARY_FOLDER as LIBRARY_ROOT, REPO_SKILLS_FOLDER as SKILLS_RO
 use super::{SKILL_FILE, SkillsError};
 use crate::bundle;
 use crate::commands::stdout::{print_line_to_stdout, print_to_stdout};
+use crate::optional_file::read_dir_if_present;
 use crate::store::StorePaths;
 
 /// Where a skill was found. Claude Code runs the user's skill when the repo's
@@ -22,7 +23,7 @@ use crate::store::StorePaths;
 /// The plugin's skills and library are the ones the binary holds: Claude Code
 /// loads a plugin skill under the plugin's name, and an agent of a job reads a
 /// plugin library skill with `rex_skill`.
-#[derive(Clone, Copy, PartialEq, Eq, PartialOrd, Ord, Serialize)]
+#[derive(Clone, Copy, Debug, PartialEq, Eq, PartialOrd, Ord, Serialize)]
 #[serde(rename_all = "kebab-case")]
 pub(super) enum Source {
     Repo,
@@ -45,6 +46,7 @@ impl Source {
 }
 
 /// One folder that holds skills.
+#[derive(Debug)]
 pub(super) struct Place {
     pub(super) source: Source,
     pub(super) folder: PathBuf,
@@ -138,15 +140,8 @@ fn repo_root(cwd: &Path, skills_folder: &str) -> Result<PathBuf, SkillsError> {
 /// # Errors
 /// [`SkillsError::Read`] naming `place` if it exists but cannot be read.
 pub(super) fn skill_folders(place: &Path) -> Result<Vec<PathBuf>, SkillsError> {
-    let entries = match fs::read_dir(place) {
-        Ok(entries) => entries,
-        Err(error) if error.kind() == io::ErrorKind::NotFound => return Ok(Vec::new()),
-        Err(source) => {
-            return Err(SkillsError::Read {
-                path: place.to_path_buf(),
-                source,
-            });
-        }
+    let Some(entries) = read_dir_if_present(place).map_err(SkillsError::read(place))? else {
+        return Ok(Vec::new());
     };
     let mut folders = Vec::new();
     for entry in entries {
@@ -160,7 +155,7 @@ pub(super) fn skill_folders(place: &Path) -> Result<Vec<PathBuf>, SkillsError> {
 
 /// One printed skill. The fields are in output order, which the JSON form
 /// keeps.
-#[derive(Serialize)]
+#[derive(Debug, Serialize)]
 struct Listed {
     name: String,
     description: String,

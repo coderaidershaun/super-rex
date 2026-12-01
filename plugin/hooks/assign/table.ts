@@ -1,5 +1,7 @@
 // The rule rows of the plugin's table.json and a repo's .rex/assign.json of format 2, read as data: what code decides from a task's facts, and the skills a repo adds or removes with a reason.
 // Both files come from outside the code, so each is checked here and a bad one is a refusal with the problem seen, never a guess.
+import { fieldsOf } from './args'
+import type { Fields } from './args'
 
 /** A criterion that code decides from the facts the caller gave about a task, so nobody is asked. */
 export type CriterionRule = { readonly kind: 'writes-code' } | { readonly kind: 'language-not-rust' } | { readonly kind: 'role'; readonly role: string }
@@ -63,12 +65,6 @@ const FORMAT = 2
 const ID = /^[a-z0-9][a-z0-9-]*$/
 const SKILL = /^[a-z0-9][a-z0-9{}-]*$/
 const FILE = /^[A-Za-z0-9._-]+(?:\/[A-Za-z0-9._-]+)*\.md$/
-
-type Fields = { readonly [key: string]: unknown }
-
-function fieldsOf(value: unknown): Fields | null {
-  return typeof value === 'object' && value !== null && !Array.isArray(value) ? Object.fromEntries(Object.entries(value)) : null
-}
 
 function seen(value: unknown): string {
   return JSON.stringify(value) ?? 'nothing'

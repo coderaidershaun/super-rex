@@ -1,6 +1,7 @@
 // The cursor of rex_skill_search: for each request, where each library goes on and what the earlier pages showed, so the next page loses no item and shows none twice.
 // It is base64 of JSON, opaque to the agent; a cursor the mod cannot read is refused, and the agent searches again without it.
 import { hashText } from '../skills/index'
+import { isObject } from './form'
 
 /**
  * Where one library of one request goes on: fetch with `cursor` (null for its
@@ -61,10 +62,6 @@ export function encodeCursor(request: string, places: RequestPlaces, seen: reado
   const libraries = Object.fromEntries(Object.entries(places).map(([name, place]) => [name, place.cursor]))
   const skip = Object.fromEntries(Object.entries(places).map(([name, place]) => [name, place.skip]))
   return base64Of(JSON.stringify({ v: VERSION, requests: { [request]: { libraries, skip, seen } } }))
-}
-
-function isObject(value: unknown): value is { readonly [key: string]: unknown } {
-  return typeof value === 'object' && value !== null && !Array.isArray(value)
 }
 
 function requestOf(value: unknown): RequestCursor | null {

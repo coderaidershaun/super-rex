@@ -14,5 +14,6 @@ pub(super) use readings::{
     store_run_reading, store_session_reading,
 };
 pub(super) use recovered::{RecoveredRun, upsert_recovered};
+pub(crate) use stored::unix_ms_sql;
 pub(super) use stored::{StoredJob, StoredRun, StoredTotal, job, runs, session_total};
-pub(super) use tie::{job_open_at, session_agents};
+pub(super) use tie::{job_of_run_at, session_agents};

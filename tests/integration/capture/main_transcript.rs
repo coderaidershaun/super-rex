@@ -87,7 +87,10 @@ fn copy_with(path: &Path, folder: &Path, name: &str, records: &[&str]) -> PathBu
 }
 
 const BAD_TIME: &str = r#"{"type":"assistant","timestamp":"2026-11-10T13:10:44Z","message":{"id":"msg_bad_time","model":"claude-sonnet-5-5","content":[],"usage":{"input_tokens":1000,"output_tokens":1000,"cache_read_input_tokens":1000,"cache_creation_input_tokens":1000}}}"#;
-const BUILDER_CALL: &str = r#"{"type":"assistant","timestamp":"2026-11-10T13:10:45.000Z","effort":"high","message":{"id":"msg_builder","model":"claude-opus-5-5","content":[{"type":"tool_use","id":"toolu_builder","name":"Bash","input":{"command":"rex job create"}}]}}"#;
+const BUILDER_CALL: &str = r#"{"type":"assistant","timestamp":"2026-11-10T13:10:45.000Z","effort":"high","message":{"id":"msg_builder","model":"claude-opus-5-5","content":[{"type":"tool_use","id":"toolu_builder","name":"mcp__super-rex__rex_job_open","input":{"request":"Fix the parser."}}]}}"#;
+/// `rex job show` answers `job=<id>` first too, but it opens nothing.
+const SHOW_CALL: &str = r#"{"type":"assistant","timestamp":"2026-11-10T13:10:45.000Z","effort":"high","message":{"id":"msg_show","model":"claude-opus-5-5","content":[{"type":"tool_use","id":"toolu_show","name":"Bash","input":{"command":"rex job show k3x9p2m7qd"}}]}}"#;
+const SHOW_RESULT: &str = r#"{"type":"user","timestamp":"2026-11-10T13:10:46.000Z","message":{"role":"user","content":[{"type":"tool_result","tool_use_id":"toolu_show","content":"job=k3x9p2m7qd\nstatus=created\n"}]}}"#;
 const BUILDER_RESULT: &str = r#"{"type":"user","timestamp":"2026-11-10T13:10:46.000Z","message":{"role":"user","content":[{"type":"tool_result","tool_use_id":"toolu_builder","content":"job=k3x9p2m7qd\n"}]}}"#;
 const EXISTING_RESULT: &str = r#"{"type":"user","timestamp":"2026-11-10T13:10:46.000Z","message":{"role":"user","content":[{"type":"tool_result","tool_use_id":"toolu_builder","content":"job=k3x9p2m7qd\nexisting=yes\n"}]}}"#;
 
@@ -151,4 +154,32 @@ fn main_transcript_gives_window_tokens_and_builder() {
         matches!(missing, Ok(None)),
         "a missing transcript gave {missing:?}"
     );
+}
+
+const JOB_OPEN_CALL: &str = r#"{"type":"assistant","timestamp":"2026-11-10T13:10:45.000Z","effort":"high","message":{"id":"msg_open","model":"claude-opus-5-5","content":[{"type":"tool_use","id":"toolu_open","name":"mcp__super-rex__rex_job_open","input":{"request":"Fix the parser."}}]}}"#;
+const JOB_OPEN_RESULT: &str = r#"{"type":"user","timestamp":"2026-11-10T13:10:46.000Z","message":{"role":"user","content":[{"type":"tool_result","tool_use_id":"toolu_open","content":[{"type":"text","text":"job=k3x9p2m7qd\nstatus=created\nexisting=no\nmerge=unknown\n"}]}]}}"#;
+
+// A builder opens its job with the mod's tool `rex_job_open`, so that call is
+// where the builder's model and effort are read.
+#[test]
+fn main_transcript_gives_the_builder_that_opened_the_job_with_rex_job_open() {
+    let folder = tempfile::tempdir().unwrap();
+    let opened = copy_with(
+        &main_transcript(),
+        folder.path(),
+        "opened.jsonl",
+        &[JOB_OPEN_CALL, JOB_OPEN_RESULT],
+    );
+    let facts = read(&opened, "k3x9p2m7qd", EARLIEST, None);
+    assert_eq!(facts.builder_model.as_deref(), Some("claude-opus-5-5"));
+    assert_eq!(facts.builder_effort.as_deref(), Some("high"));
+
+    let shown = copy_with(
+        &main_transcript(),
+        folder.path(),
+        "shown.jsonl",
+        &[SHOW_CALL, SHOW_RESULT],
+    );
+    let facts = read(&shown, "k3x9p2m7qd", EARLIEST, None);
+    assert_eq!((facts.builder_model, facts.builder_effort), (None, None));
 }

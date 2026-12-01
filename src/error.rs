@@ -18,8 +18,8 @@ pub enum FailureClass {
 }
 
 /// Failure of a helper that several commands share, such as printing to
-/// stdout. `rex codebase`, `rex smells`, `rex commands` and `rex hook` fail
-/// only in these ways and return it as it is. Every other command has its own
+/// stdout. `rex codebase`, `rex smells` and `rex commands` fail only in these
+/// ways and return it as it is. Every other command has its own
 /// error type, which passes this one on with `#[error(transparent)]`; a new
 /// failure goes there, not here.
 #[derive(thiserror::Error, Debug)]

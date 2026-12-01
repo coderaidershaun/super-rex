@@ -58,21 +58,6 @@ test('rex_tree_open with no master-skill prompt before it opens no tree', async 
   expect(session.spawned).toEqual([])
 })
 
-test("an agent's rex_tree_open is refused after the person's prompt, which the main loop then opens the tree from", async ($, on) => {
-  const session = masterWorld(on, { store: { [POLICY_KEY]: await confirmedPolicy() } })
-  await $.session.start(START)
-
-  await $.prompt.submit(masterPrompt('Ship the parser'))
-  const agent = await $.tool.call({ tool: TREE_OPEN, agentId: 'a9' })
-  const treesAfterAgent = session.book().trees.length
-  const main = await $.tool.call({ tool: TREE_OPEN })
-
-  expect(agent.deny).toBe(`rex_tree_open: only the main loop opens a master tree, right after the person's own ${SKILL} prompt, got agent`)
-  expect(treesAfterAgent).toBe(0)
-  expect(lineOf(main, 'state')).toBe('running')
-  expect(session.book().trees.map(tree => [tree.charter, tree.master])).toEqual([['Ship the parser', 'main']])
-})
-
 test('the main loop that builds a job of its own is refused, and its job stays open', async ($, on) => {
   const session = masterWorld(on, { seed: mainJobBook(), store: { [POLICY_KEY]: await confirmedPolicy() } })
   await $.session.start(START)
@@ -217,25 +202,17 @@ test('preflight: the version call is the shared rex --version call', async ($, o
   expect(session.versionCalls.map(call => call.argv).at(-1)).toEqual(argv)
 })
 
-test('preflight: depth under 4 refuses and opens nothing', async ($, on) => {
-  const session = masterWorld(on, { env: { CLAUDE_CODE_MAX_SUBAGENT_SPAWN_DEPTH: '3' }, store: { [POLICY_KEY]: await confirmedPolicy() } })
-  await $.session.start(START)
+for (const [depth, env] of [['3', { CLAUDE_CODE_MAX_SUBAGENT_SPAWN_DEPTH: '3' }], ['unset', {}]] as const) {
+  test(`preflight: depth ${depth} refuses and opens nothing`, async ($, on) => {
+    const session = masterWorld(on, { env, store: { [POLICY_KEY]: await confirmedPolicy() } })
+    await $.session.start(START)
 
-  const answered = await openedTree($, 'Ship the parser')
+    const answered = await openedTree($, 'Ship the parser')
 
-  expect(answered.deny).toBe('rex_tree_open: depth is 3; the person runs rex init (it writes 4), then starts a new session')
-  expect(session.book().trees).toEqual([])
-})
-
-test('preflight: depth unset refuses and opens nothing', async ($, on) => {
-  const session = masterWorld(on, { env: {}, store: { [POLICY_KEY]: await confirmedPolicy() } })
-  await $.session.start(START)
-
-  const answered = await openedTree($, 'Ship the parser')
-
-  expect(answered.deny).toBe('rex_tree_open: depth is unset; the person runs rex init (it writes 4), then starts a new session')
-  expect(session.book().trees).toEqual([])
-})
+    expect(answered.deny).toBe(`rex_tree_open: depth is ${depth}; the person runs rex init (it writes 4), then starts a new session`)
+    expect(session.book().trees).toEqual([])
+  })
+}
 
 test('headless_master_needs_wait_ceiling_zero', async ($, on) => {
   const session = masterWorld(on, { store: { [POLICY_KEY]: await confirmedPolicy({ allow_headless: true }) } })

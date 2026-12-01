@@ -1,9 +1,8 @@
-// The six tables through which one module adds sub-commands, tools, gate checks, pane views, status lines and brief parts to the work of another module, so neither edits the other's files.
-// No entry holds or takes `$`: the engine refuses `$` inside an object. A sub-command, a tool and a gate check act through their owner's own hook; the other three compute from data.
-import type { AgentSpawnInput, Elements } from 'claude-code'
+// The four tables through which one module adds sub-commands, tools, status lines and brief parts to the work of another module, so neither edits the other's files.
+// No entry holds or takes `$`: the engine refuses `$` inside an object. A sub-command and a tool act through their owner's own hook; the other two compute from data.
+import type { AgentSpawnInput } from 'claude-code'
 
 import type { RexBook, RexJob, RexRun, RexSkillSource } from '../types'
-import type { OutlineNode } from './pane/outline'
 
 export type CallerKind = 'main' | 'builder' | 'master' | 'agent'
 
@@ -34,50 +33,6 @@ export type ToolEntry = {
   readonly inputSchema: { readonly [key: string]: unknown }
   readonly isDeferred: boolean
   readonly callers: readonly CallerKind[]
-}
-
-/** Where a gate check's own hook runs: on new agents (the Agent call, the spawn, or both), or on calls of one tool. */
-export type GateSite =
-  | { readonly kind: 'agent'; readonly at: 'tool.call' | 'agent.spawn' | 'both' }
-  | { readonly kind: 'tool'; readonly tool: string }
-
-/** One gate check, as data. Its owner's hook at `site` refuses; one with `failure: 'closed'` refuses also when it fails. */
-export type GateCheck = {
-  readonly name: string
-  readonly site: GateSite
-  readonly failure: 'open' | 'closed'
-}
-
-/** The elements a pane view draws with, as `$.ui.resolve(e)` gave them to the pane. */
-export type PaneElements = Pick<Elements['terminal'], 'Box' | 'Text' | 'Button'>
-
-/** What a pane view may make happen; the pane builds each closure, so the view never holds `$`. */
-export type PaneActions = {
-  readonly answer: (question: string, option: string) => void
-  /** Puts the node with this outline id in view, at the first page of its rows. */
-  readonly go: (node: string) => void
-  /** Shows this page of the rows of the node in view. */
-  readonly turn: (page: number) => void
-}
-
-export type PaneViewContext = {
-  readonly elements: PaneElements
-  readonly book: RexBook
-  readonly columns: number
-  readonly actions: PaneActions
-  /** The outline id of the node in view, kept in the session's state so a redraw keeps the place. */
-  readonly at: string
-  /** The page of the node's rows in view: the digits reach nine rows at a time. */
-  readonly page: number
-  /** The book as one tree, made once for the whole drawing so every view agrees. */
-  readonly outline: OutlineNode
-}
-
-export type PaneView = {
-  readonly name: string
-  readonly title: string
-  readonly order: number
-  readonly draw: (ctx: PaneViewContext) => ReturnType<PaneElements['Box']>
 }
 
 export type StatusContext = {
@@ -162,8 +117,6 @@ export class Table<T extends { readonly name: string }> {
 export type Parts = {
   readonly subcommands: Table<Subcommand>
   readonly tools: Table<ToolEntry>
-  readonly gateChecks: Table<GateCheck>
-  readonly paneViews: Table<PaneView>
   readonly statusSections: Table<StatusSection>
   readonly briefParts: Table<BriefPart>
 }
@@ -172,8 +125,6 @@ export function createParts(): Parts {
   return {
     subcommands: new Table<Subcommand>('subcommands'),
     tools: new Table<ToolEntry>('tools'),
-    gateChecks: new Table<GateCheck>('gateChecks'),
-    paneViews: new Table<PaneView>('paneViews'),
     statusSections: new Table<StatusSection>('statusSections'),
     briefParts: new Table<BriefPart>('briefParts'),
   }

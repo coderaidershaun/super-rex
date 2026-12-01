@@ -3,11 +3,12 @@ import { atom, read, update } from 'claude-code'
 import type { EngineInterface, On } from 'claude-code'
 
 import { answerQuestion, errorText, fail, readBook, setVersions } from '../book/index'
-import { wakeOnAnswer } from '../master/ask'
+import { afterAnswer } from '../master/answers'
 import type { Parts } from '../parts'
 import { bandRows } from './band'
 import { DECISIONS_VIEW } from './decisions'
 import { drawPane } from './draw'
+import type { PaneView } from './draw'
 import { TREE_VIEW } from './drill'
 import { outlineOf, ROOT_ID } from './outline'
 import { HEADER_VIEW, QUESTIONS_VIEW } from './views'
@@ -43,21 +44,19 @@ async function readBinaryVersion($: EngineInterface): Promise<void> {
   }
 }
 
-/** A press records the answer, then wakes whoever waits on it, as the dialog and /rex answer do; a question answered before wakes nobody again. */
+/** A press records the answer, then acts on it and wakes whoever waits on it, as the dialog and /rex answer do; a question answered before does nothing again. */
 async function answerFromPane($: EngineInterface, id: string, option: string): Promise<void> {
   const question = (await readBook($)).questions.find(each => each.id === id)
   if (question === undefined || question.answer !== null) {
     return
   }
   await answerQuestion($, id, { option, source: 'pane' })
-  await wakeOnAnswer($, question, option)
+  await afterAnswer($, question, option)
 }
 
-export function register(on: On, parts: Parts): void {
-  for (const view of [HEADER_VIEW, TREE_VIEW, DECISIONS_VIEW, QUESTIONS_VIEW]) {
-    parts.paneViews.add(view)
-  }
+const VIEWS: readonly PaneView[] = [HEADER_VIEW, TREE_VIEW, DECISIONS_VIEW, QUESTIONS_VIEW]
 
+export function register(on: On, _parts: Parts): void {
   on('session.start', { cwd: /(?:)/ }, async ($, e, next) => {
     const book = await readBook($)
     if (book.inert === null) {
@@ -117,7 +116,7 @@ export function register(on: On, parts: Parts): void {
     }
     const elements = { Box, Text, Button }
     const outline = outlineOf(book, await $.clock.now())
-    return drawPane({ elements, book, columns: e.props.bodyColumns, isFocused: e.props.isFocused, actions: { answer, go, turn }, at, page, outline, views: parts.paneViews.entries(), chosen, choose })
+    return drawPane({ elements, book, columns: e.props.bodyColumns, isFocused: e.props.isFocused, actions: { answer, go, turn }, at, page, outline, views: VIEWS, chosen, choose })
   }).catch(($, e, next) => {
     recordDrawFailure($, 'Pane', next.error.message ?? next.error.kind)
     const { Text } = $.ui.resolve(e)

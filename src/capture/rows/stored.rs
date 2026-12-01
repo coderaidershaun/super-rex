@@ -22,6 +22,9 @@ pub(crate) struct StoredJob {
     pub(crate) closed_ms: Option<u64>,
     pub(crate) builder_model: Option<String>,
     pub(crate) builder_effort: Option<String>,
+    /// The session's main loop builds the job. A builder that a master started is a
+    /// sub-agent, so the main loop's requests are the master's and not the job's.
+    pub(crate) is_main_loop_job: bool,
 }
 
 /// One row of `sub_agent_run`, with its times also in milliseconds.
@@ -132,16 +135,23 @@ pub(super) fn closed_at_sql() -> String {
     )
 }
 
+/// The SQL that turns the stored time `time`, a column or a parameter, into whole
+/// milliseconds since the Unix epoch: 2440587.5 is the Julian day of 1970-01-01,
+/// and a day has 86400000 milliseconds.
+pub(crate) fn unix_ms_sql(time: &str) -> String {
+    format!("CAST(ROUND((julianday({time}) - 2440587.5) * 86400000) AS INTEGER)")
+}
+
 /// The job `job`, IF the store has it.
 pub(crate) fn job(conn: &Connection, job: &JobId) -> rusqlite::Result<Option<StoredJob>> {
     let closed_at = closed_at_sql();
+    let closed_ms = unix_ms_sql("closed_at");
     conn.query_row(
         &format!(
-            "SELECT session_id, created_at, closed_at,
-                    CAST(ROUND((julianday(closed_at) - 2440587.5) * 86400000) AS INTEGER),
-                    builder_model, builder_effort
+            "SELECT session_id, created_at, closed_at, {closed_ms},
+                    builder_model, builder_effort, builder_agent_id = 'main'
              FROM (SELECT session_id, created_at, builder_model, builder_effort,
-                          {closed_at} AS closed_at
+                          builder_agent_id, {closed_at} AS closed_at
                    FROM job WHERE id = ?1)"
         ),
         [job.as_str()],
@@ -153,6 +163,7 @@ pub(crate) fn job(conn: &Connection, job: &JobId) -> rusqlite::Result<Option<Sto
                 closed_ms: unsigned(row, 3)?,
                 builder_model: row.get(4)?,
                 builder_effort: row.get(5)?,
+                is_main_loop_job: row.get(6)?,
             })
         },
     )
@@ -161,20 +172,24 @@ pub(crate) fn job(conn: &Connection, job: &JobId) -> rusqlite::Result<Option<Sto
 
 /// The runs of `job`, by `started_at`, then `agent_id`.
 pub(crate) fn runs(conn: &Connection, job: &JobId) -> rusqlite::Result<Vec<StoredRun>> {
-    let mut select = conn.prepare(
+    let started_ms = unix_ms_sql("started_at");
+    let stopped_ms = unix_ms_sql("stopped_at");
+    let last_started_ms = unix_ms_sql("last_started_at");
+    let tokens_read_ms = unix_ms_sql("tokens_read_at");
+    let mut select = conn.prepare(&format!(
         "SELECT id, agent_id, parent_agent_id, depth, role, tag_job, agent_type, model_ran,
                 effort_ran, brief, skills_opened, background,
-                started_at, CAST(ROUND((julianday(started_at) - 2440587.5) * 86400000) AS INTEGER),
-                stopped_at, CAST(ROUND((julianday(stopped_at) - 2440587.5) * 86400000) AS INTEGER),
-                CAST(ROUND((julianday(last_started_at) - 2440587.5) * 86400000) AS INTEGER),
+                started_at, {started_ms},
+                stopped_at, {stopped_ms},
+                {last_started_ms},
                 duration_ms, tool_uses, lines_added, lines_removed, final_message, transcript_path,
                 tokens_input, tokens_output, tokens_cache_read, tokens_cache_creation,
                 tokens_provisional, transcript_bytes, transcript_damaged_lines, tokens_read_at,
-                CAST(ROUND((julianday(tokens_read_at) - 2440587.5) * 86400000) AS INTEGER),
+                {tokens_read_ms},
                 cost_nanodollars, cost_unpriced_requests
          FROM sub_agent_run WHERE job_id = ?1
-         ORDER BY started_at, agent_id",
-    )?;
+         ORDER BY started_at, agent_id"
+    ))?;
     let runs = select.query_map([job.as_str()], |row| {
         Ok(StoredRun {
             id: row.get(0)?,
@@ -211,12 +226,15 @@ pub(crate) fn session_total(
     conn: &Connection,
     job: &JobId,
 ) -> rusqlite::Result<Option<StoredTotal>> {
+    let tokens_read_ms = unix_ms_sql("tokens_read_at");
     conn.query_row(
-        "SELECT tokens_input, tokens_output, tokens_cache_read, tokens_cache_creation,
+        &format!(
+            "SELECT tokens_input, tokens_output, tokens_cache_read, tokens_cache_creation,
                 tokens_provisional, transcript_bytes, transcript_damaged_lines, tokens_read_at,
-                CAST(ROUND((julianday(tokens_read_at) - 2440587.5) * 86400000) AS INTEGER),
+                {tokens_read_ms},
                 cost_nanodollars, cost_unpriced_requests
-         FROM session_tokens WHERE job_id = ?1",
+         FROM session_tokens WHERE job_id = ?1"
+        ),
         [job.as_str()],
         |row| total_from(row, 0),
     )

@@ -1,7 +1,40 @@
-// Draws the whole watch pane from the pane-view table: the header view on top, a tab for each other view with a letter key, and the chosen view below.
+// Draws the whole watch pane from its views: the header view on top, a tab for each other view with a letter key, and the chosen view below.
+import type { Elements } from 'claude-code'
+
 import type { RexBook } from '../../types'
-import type { PaneActions, PaneElements, PaneView } from '../parts'
 import type { OutlineNode } from './outline'
+
+/** The elements a pane view draws with, as `$.ui.resolve(e)` gave them to the pane. */
+export type PaneElements = Pick<Elements['terminal'], 'Box' | 'Text' | 'Button'>
+
+/** What a pane view may make happen; the pane builds each closure, so the view never holds `$`. */
+export type PaneActions = {
+  readonly answer: (question: string, option: string) => void
+  /** Puts the node with this outline id in view, at the first page of its rows. */
+  readonly go: (node: string) => void
+  /** Shows this page of the rows of the node in view. */
+  readonly turn: (page: number) => void
+}
+
+export type PaneViewContext = {
+  readonly elements: PaneElements
+  readonly book: RexBook
+  readonly columns: number
+  readonly actions: PaneActions
+  /** The outline id of the node in view, kept in the session's state so a redraw keeps the place. */
+  readonly at: string
+  /** The page of the node's rows in view: the digits reach nine rows at a time. */
+  readonly page: number
+  /** The book as one tree, made once for the whole drawing so every view agrees. */
+  readonly outline: OutlineNode
+}
+
+export type PaneView = {
+  readonly name: string
+  readonly title: string
+  readonly order: number
+  readonly draw: (ctx: PaneViewContext) => ReturnType<PaneElements['Box']>
+}
 
 export const HEADER = 'header'
 /** The letters the tree view keeps for itself: `u` goes up, `n` turns the page of rows. */

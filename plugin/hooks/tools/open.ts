@@ -21,7 +21,7 @@ const TYPES = ['feature', 'fix', 'refactor', 'chore', 'research', 'other'] as co
 const SIZES = ['small', 'medium', 'large'] as const
 
 /** The answer of rex_job_open: the job's record with its stored classification and preferences (a builder a master started takes them from here), then the repo's mode and the changes in the main checkout that the job does not see, both read from git now. */
-async function jobLines($: EngineInterface, book: RexBook, job: RexJob, places: RepoPlaces, isExisting: boolean, isCommitMade: boolean): Promise<readonly string[]> {
+async function jobLines($: EngineInterface, book: RexBook, job: RexJob, places: RepoPlaces, { isExisting, isCommitMade }: { readonly isExisting: boolean; readonly isCommitMade: boolean }): Promise<readonly string[]> {
   const uncommitted = await uncommittedCount($, job.repo)
   return [
     `job=${job.id}`,
@@ -122,7 +122,7 @@ export async function serveJobOpen($: EngineInterface, event: { readonly agentId
   const book = await readBook($)
   const caller = callerIn(book, event.agentId)
   if (caller.kind === 'builder' && caller.job !== null) {
-    const lines = await jobLines($, book, caller.job, await repoPlaces($, caller.job.repo), true, false)
+    const lines = await jobLines($, book, caller.job, await repoPlaces($, caller.job.repo), { isExisting: true, isCommitMade: false })
     const libraries = await jobLibraryLines($, caller.job)
     return 'problem' in libraries ? listRefusal($, libraries.problem) : answer([...lines, ...libraries])
   }
@@ -182,6 +182,6 @@ export async function serveJobOpen($: EngineInterface, event: { readonly agentId
   if ('problem' in libraries) {
     return listRefusal($, libraries.problem)
   }
-  const lines = await jobLines($, await readBook($), job, places, opened.isExisting, made.kind === 'made')
+  const lines = await jobLines($, await readBook($), job, places, { isExisting: opened.isExisting, isCommitMade: made.kind === 'made' })
   return answer([...lines, ...(from.isStale ? ['base_stale=yes'] : []), ...libraries])
 }

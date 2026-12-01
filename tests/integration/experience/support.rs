@@ -4,7 +4,6 @@
 use std::fs;
 use std::path::{Path, PathBuf};
 
-use assert_cmd::Command;
 use rusqlite::Connection;
 use super_rex::store::orchestrator;
 use super_rex::store::{Store, StorePaths};
@@ -49,11 +48,8 @@ impl Fixture {
 
     /// Runs `rex` with the store of this fixture, from its repository.
     pub fn rex(&self, args: &[&str]) -> Run {
-        let output = Command::cargo_bin("rex")
-            .unwrap()
-            .current_dir(&self.paths.root)
+        let output = crate::rex_in(&self.paths.root)
             .env("REX_STORE", &self.paths.dir)
-            .env_remove("CLAUDE_PROJECT_DIR")
             .args(args)
             .output()
             .unwrap();

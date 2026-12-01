@@ -18,16 +18,10 @@ use super::recorded::{
 /// A job of the recorded session that is not in the store.
 const JOB_B: &str = "b5n8w3r6tz";
 
-/// `rex status` in `cwd`, with the two variables that steer the store search removed,
-/// so the test machine's own setup cannot change the result.
+/// `rex status` in `cwd`, so the test machine's own setup cannot change the result.
 fn rex_status(cwd: &Path, args: &[&str]) -> Command {
-    let mut command = Command::cargo_bin("rex").unwrap();
-    command
-        .arg("status")
-        .args(args)
-        .current_dir(cwd)
-        .env_remove("REX_STORE")
-        .env_remove("CLAUDE_PROJECT_DIR");
+    let mut command = crate::rex_in(cwd);
+    command.arg("status").args(args);
     command
 }
 
@@ -156,12 +150,8 @@ fn status_prints_runs() {
              raise it with rex limit k3x9p2m7qd --set 0.20",
         ),
     ] {
-        Command::cargo_bin("rex")
-            .unwrap()
+        crate::rex_in(&root)
             .args(["limit", JOB_A, "--set", limit])
-            .current_dir(&root)
-            .env_remove("REX_STORE")
-            .env_remove("CLAUDE_PROJECT_DIR")
             .assert()
             .success();
         let warned = stdout_of(&root, &[JOB_A]);

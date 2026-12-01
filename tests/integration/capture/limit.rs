@@ -11,12 +11,8 @@ use super_rex::store::StoreError;
 use super::recorded::{AFTER_SESSION, BEFORE_SESSION, Fixture, JOB_A};
 
 fn rex(cwd: &Path, args: &[&str]) -> Command {
-    let mut command = Command::cargo_bin("rex").unwrap();
-    command
-        .args(args)
-        .current_dir(cwd)
-        .env_remove("REX_STORE")
-        .env_remove("CLAUDE_PROJECT_DIR");
+    let mut command = crate::rex_in(cwd);
+    command.args(args);
     command
 }
 

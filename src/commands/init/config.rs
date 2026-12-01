@@ -3,18 +3,20 @@
 //! the oldest Claude Code SuperRex runs on.
 
 use std::fs;
-use std::io::ErrorKind;
 use std::path::Path;
 
 use serde_json::{Map, Value, json};
 
+use super::FlagPair;
 use super::error::InitError;
 use super::file_change::{FileChange, ProjectWrite, write_unless_linked};
 use super::preflight::MIN_CLAUDE_CODE_VERSION;
 use crate::error::RexError;
+use crate::optional_file::read_if_present;
+use crate::store::{CONFIG_FILE, is_storage_on};
 
 /// The config file, as every message names it.
-pub(super) const CONFIG_FILENAME: &str = ".rex/config.json";
+pub(super) const CONFIG_FILENAME: &str = CONFIG_FILE;
 
 /// The form of the file this rex writes.
 const CONFIG_VERSION: u64 = 1;
@@ -32,13 +34,14 @@ pub(super) struct After {
 }
 
 /// What this run of `rex init` asks of the config.
+#[derive(Debug)]
 pub(super) struct Wanted {
     /// Storage after the flags and the question. A config that already turns storage on keeps it on.
     pub(super) is_storage_on: bool,
     /// The depth in force in the settings file after this run.
     pub(super) depth: u32,
-    /// `--auto-merge` gives `Some(true)`, `--no-auto-merge` `Some(false)`; with neither flag the config keeps what it holds, and a new one gets `false`.
-    pub(super) auto_merge: Option<bool>,
+    /// `--auto-merge` or `--no-auto-merge`; with neither flag the config keeps what it holds, and a new one gets `false`.
+    pub(super) auto_merge: FlagPair,
 }
 
 /// Make sure `.rex/config.json` holds what `wanted` asks, with every other
@@ -56,16 +59,18 @@ pub(super) fn ensure_config(cwd: &Path, wanted: Wanted) -> Result<(FileChange, A
     };
     let before = config.clone();
 
-    let was_on = config.get("storage") == Some(&json!("on"));
+    let was_on = is_storage_on(config.get("storage"));
     let is_storage_on = wanted.is_storage_on || was_on;
     let storage = if is_storage_on { "on" } else { "off" };
     config.insert("version".into(), json!(CONFIG_VERSION));
     config.insert("storage".into(), json!(storage));
     config.insert("depth".into(), json!(wanted.depth));
     config.entry("jobs_from_sdk").or_insert_with(|| json!(true));
-    let is_auto_merge = wanted
-        .auto_merge
-        .unwrap_or_else(|| config.get("auto_merge") == Some(&json!(true)));
+    let is_auto_merge = match wanted.auto_merge {
+        FlagPair::On => true,
+        FlagPair::Off => false,
+        FlagPair::Neither => config.get("auto_merge") == Some(&json!(true)),
+    };
     config.insert("auto_merge".into(), json!(is_auto_merge));
     let after = After {
         is_storage_on,
@@ -94,16 +99,15 @@ pub(super) fn ensure_config(cwd: &Path, wanted: Wanted) -> Result<(FileChange, A
 /// True when the config in `cwd` already keeps the record of jobs. A missing or
 /// unreadable config keeps none; the config step reports a file it cannot read.
 pub(super) fn keeps_record(cwd: &Path) -> bool {
-    matches!(read_config(&cwd.join(CONFIG_FILENAME)), Ok(Some(config)) if config.get("storage") == Some(&json!("on")))
+    matches!(read_config(&cwd.join(CONFIG_FILENAME)), Ok(Some(config)) if is_storage_on(config.get("storage")))
 }
 
 /// The config, or `None` when there is no file. A link is read through, which
 /// changes nothing.
 fn read_config(path: &Path) -> Result<Option<Map<String, Value>>, InitError> {
-    let bytes = match fs::read(path) {
-        Ok(bytes) => bytes,
-        Err(source) if source.kind() == ErrorKind::NotFound => return Ok(None),
-        Err(source) => return Err(InitError::ConfigUnreadable { source }),
+    let read = read_if_present(path).map_err(|source| InitError::ConfigUnreadable { source });
+    let Some(bytes) = read? else {
+        return Ok(None);
     };
     match serde_json::from_slice(&bytes) {
         Ok(Value::Object(config)) => Ok(Some(config)),

@@ -1,4 +1,4 @@
-// Proves how the book starts a session: from .rex/config.json, inert without one or with one it cannot read, and keeping its stream over a reload.
+// Proves the book's session rules: how a session starts from .rex/config.json and keeps its stream over a reload, the form of job and question ids, which job and role a new run takes, and which open job the band names.
 import { expect, test } from 'claude-code/testing'
 import type { Engine } from 'claude-code/testing'
 import type { On } from 'claude-code'

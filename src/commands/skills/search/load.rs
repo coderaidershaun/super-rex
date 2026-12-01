@@ -13,7 +13,7 @@ use super::request::Facts;
 use super::response::SearchError;
 use crate::commands::skills::SKILL_FILE;
 use crate::commands::skills::header::{Header, Metadata, Parts, one_line};
-use crate::commands::skills::serve::library::{Libraries, Library, ReadError};
+use crate::commands::skills::library::{Libraries, Library, ReadError};
 
 /// The most words of the one line a card shows.
 pub const CARD_WORDS: usize = 30;

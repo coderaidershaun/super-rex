@@ -8,7 +8,6 @@ import { decisionIn, openJobIn, planJobIn, questionIn } from '../book/jobs'
 import { ROOT, SESSION, START_MS, world } from '../book/kit'
 import { startRunIn, stepRunIn } from '../book/runs'
 import { sharedJson } from '../book/shared'
-import { createParts } from '../parts'
 import { liveBook, WRITTEN_AT } from '../live/live-book.fixture'
 import { DECISIONS_VIEW } from './decisions'
 import { drawPane } from './draw'
@@ -296,16 +295,12 @@ test('the header says the binary version is unknown when rex --version fails', a
 
 test('a pane view from another module is drawn as a tab with a letter key, and a pane without the keyboard says how to give it', async ($, on) => {
   const views = [HEADER_VIEW, TREE_VIEW, DECISIONS_VIEW, QUESTIONS_VIEW, PROBE_VIEW]
-  const parts = createParts()
-  for (const view of views) {
-    parts.paneViews.add(view)
-  }
   let chosen = 'tree'
   const answered: string[] = []
   on('ui.render', { component: 'Pane', requestId: 'probe' }, ($h, e) => {
     const { Box, Text, Button } = $h.ui.resolve(e)
     const actions = { answer: (question: string, option: string): void => { answered.push(`${question}=${option}`) }, go: (): void => undefined, turn: (): void => undefined }
-    return drawPane({ elements: { Box, Text, Button }, book: watchedBook(), columns: e.props.bodyColumns, isFocused: false, actions, at: 'session', page: 0, outline: outlineOf(watchedBook(), START_MS), views: parts.paneViews.entries(), chosen, choose: name => { chosen = name } })
+    return drawPane({ elements: { Box, Text, Button }, book: watchedBook(), columns: e.props.bodyColumns, isFocused: false, actions, at: 'session', page: 0, outline: outlineOf(watchedBook(), START_MS), views, chosen, choose: name => { chosen = name } })
   })
 
   const ui = await $.ui.mount({ ...PANE, plugin: 'test', requestId: 'probe', surface: 'terminal' })
@@ -321,16 +316,6 @@ test('a pane view from another module is drawn as a tab with a letter key, and a
   ])
   await ui.press({ key: 'probe-answer' })
   expect(answered).toEqual(['q1=Merge'])
-  await ui.unmount()
-})
-
-test('the decisions tab lists each recorded decision of each job', async ($, on) => {
-  world(on, { seed: watchedBook() })
-  await $.session.start(START)
-
-  const ui = await $.ui.mount({ ...PANE, surface: 'terminal' })
-  await ui.press({ key: 'view-decisions' })
-  expect((await texts(ui)).slice(HEADER.length)).toEqual(['0gaq820001 task:T1 skill=rex-code-tdd · rule: the task writes code'])
   await ui.unmount()
 })
 

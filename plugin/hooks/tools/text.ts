@@ -1,6 +1,7 @@
 // The result form of every mod tool: `key=value` lines, each ending in a line end, so an agent reads one fact per line.
 import type { ToolCallResult } from 'claude-code'
 
+/** A sum of nano-dollars as dollars and cents with no `$`, the one money form of the mod's lines. */
 export function usd(nano: number): string {
   return (nano / 1e9).toFixed(2)
 }

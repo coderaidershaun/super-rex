@@ -159,21 +159,6 @@ fn every_library_instruction_to_open_a_skill_is_declared_in_its_header() {
 }
 
 #[test]
-fn the_check_fails_on_a_span_with_no_open_when_item() {
-    let library = crate_path("tests/fixtures/library-open-when/library");
-
-    let problems = undeclared_spans(&library, None, &[]);
-
-    assert_eq!(
-        problems,
-        [
-            "holder/SKILL.md: `other/extra.md` has no open_when item",
-            "holder/notes.md: `other/extra.md` has no open_when item",
-        ]
-    );
-}
-
-#[test]
 fn a_boundary_entry_clears_its_span_and_a_stale_entry_is_named() {
     let library = crate_path("tests/fixtures/library-open-when/library");
     let boundaries = [

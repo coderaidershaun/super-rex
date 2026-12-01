@@ -2,26 +2,27 @@
 //! skill read it. Jobs are written only by `rex ingest`.
 
 mod error;
+mod json;
 mod record;
 mod show;
 mod value;
 
 pub use error::JobError;
+pub(crate) use json::{json_cost, json_job, json_question};
 pub(crate) use record::{QUESTION_COLUMNS, question_row as read_question, read as read_job};
 pub use show::ShowOptions;
-pub(crate) use show::{json_job, json_question};
 
 use std::path::Path;
 
 /// Show a job.
-#[derive(clap::Args)]
+#[derive(clap::Args, Debug)]
 pub struct JobOptions {
     #[command(subcommand)]
     pub command: JobCommand,
 }
 
 /// The commands of `rex job`.
-#[derive(clap::Subcommand)]
+#[derive(clap::Subcommand, Debug)]
 pub enum JobCommand {
     /// Print one job's record.
     Show(ShowOptions),

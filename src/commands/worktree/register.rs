@@ -2,7 +2,6 @@
 //! of `.claude/settings.local.json`, which opens each one to Claude Code's file tools.
 
 use std::fs::{self, File, OpenOptions};
-use std::io::ErrorKind;
 use std::path::{Path, PathBuf};
 
 use serde_json::{Map, Value};
@@ -10,6 +9,7 @@ use serde_json::{Map, Value};
 use super::error::WorktreeError;
 use crate::commands::links::is_symlink;
 use crate::error::RexError;
+use crate::optional_file::read_if_present;
 
 /// The settings file, from the repo root.
 pub(crate) const SETTINGS_FILE: &str = ".claude/settings.local.json";
@@ -94,10 +94,13 @@ impl Registry {
             }
         }
         let path = repo.join(SETTINGS_FILE);
-        let settings = match fs::read(&path) {
-            Err(source) if source.kind() == ErrorKind::NotFound => Map::new(),
-            Err(source) => return Err(RexError::Io { path, source }.into()),
-            Ok(bytes) => match serde_json::from_slice(&bytes) {
+        let read = read_if_present(&path).map_err(|source| RexError::Io {
+            path: path.clone(),
+            source,
+        });
+        let settings = match read? {
+            None => Map::new(),
+            Some(bytes) => match serde_json::from_slice(&bytes) {
                 Ok(Value::Object(settings)) => settings,
                 Ok(_) => return Err(WorktreeError::SettingsNotObject),
                 Err(source) => return Err(WorktreeError::SettingsNotJson { source }),

@@ -8,7 +8,7 @@ use crate::error::{CommandError, FailureClass, RexError};
 use crate::store::{Migrated, RecordMigrated, Store, StoreError, StorePaths};
 
 /// Move the store to the current version. Safe to run twice.
-#[derive(clap::Args)]
+#[derive(clap::Args, Debug)]
 #[command(
     after_help = "Prints `store=v2 migrated=yes jobs=<n>` after a migration, or `store=v2 migrated=no` when there was nothing to do. A version 1 store moves to version 2; a version 2 store at an older record of skill libraries, searches and choices moves to the newest record, and keeps version 2. A store of any other version, of a record this rex does not know, or with a row that names a row that is not there is refused with exit 2, and nothing is written."
 )]

@@ -15,7 +15,7 @@ fn lost_events_give_the_same_tokens() {
     let [start, stop] = [0, 1];
     for lost in [vec![start], vec![stop], vec![start, stop]] {
         let runs = runs_without(&lost);
-        assert!(!runs.incomplete, "events {lost:?} of LEAD lost");
+        assert!(!runs.is_incomplete, "events {lost:?} of LEAD lost");
         assert!(agent_ids(&runs).contains(&LEAD), "{:?}", agent_ids(&runs));
         assert_eq!(
             run(&runs, LEAD).tokens,
@@ -37,7 +37,7 @@ fn lost_events_give_the_same_tokens() {
         fs::remove_file(fixture.metadata(agent)).unwrap();
     }
     let runs = fixture.read(JOB_A, AFTER_SESSION);
-    assert!(!runs.incomplete, "metadata files lost");
+    assert!(!runs.is_incomplete, "metadata files lost");
     for (now, was) in runs.runs.iter().zip(&recorded.runs) {
         assert_eq!(now.tokens, was.tokens, "{} tokens", now.agent_id);
     }
@@ -60,7 +60,35 @@ fn lost_events_give_the_same_tokens() {
     fs::create_dir(&transcript).unwrap();
     let runs = fixture.read(JOB_A, AFTER_SESSION);
     assert!(!agent_ids(&runs).contains(&LEAD), "{:?}", agent_ids(&runs));
-    assert!(runs.incomplete, "unreadable transcript");
+    assert!(runs.is_incomplete, "unreadable transcript");
+}
+
+// A run is tied to its job through its parent. When the parent left no event
+// either, the parent is found by the same read, so that read must find the run
+// too: a person who reads the job once sees all of it.
+#[test]
+fn a_run_below_a_run_that_left_no_event_is_found_by_the_same_read() {
+    let recorded = runs_without(&[]);
+    let mut fixture = Fixture::new();
+    fixture.open_job(JOB_A, BEFORE_SESSION).unwrap();
+    let lost: Vec<String> = [LEAD, WORKER]
+        .iter()
+        .flat_map(|agent| fixture.lines_of(agent).into_iter().take(2))
+        .collect();
+    let sent: Vec<String> = fixture
+        .lines
+        .iter()
+        .filter(|line| !lost.contains(line))
+        .cloned()
+        .collect();
+    fixture.append(&sent);
+
+    let runs = fixture.read(JOB_A, AFTER_SESSION);
+
+    assert_eq!(agent_ids(&runs), agent_ids(&recorded));
+    assert_eq!(run(&runs, WORKER).tokens, run(&recorded, WORKER).tokens);
+    assert_eq!(runs.tokens, recorded.tokens);
+    assert!(!runs.is_incomplete);
 }
 
 #[test]
@@ -75,7 +103,7 @@ fn late_transcript_record_is_counted_before_final() {
     let main_late = cut_last_lines(&fixture.main_transcript(), 2);
 
     let inside_close = fixture.read(JOB_A, "2026-11-10T13:10:44.000Z");
-    assert!(!inside_close.incomplete);
+    assert!(!inside_close.is_incomplete);
 
     // A transcript that cannot be read counts as absent for that read, and marks it.
     let lead_transcript = fixture.transcript(LEAD);
@@ -87,7 +115,7 @@ fn late_transcript_record_is_counted_before_final() {
         run(&unreadable, LEAD).tokens,
         run(&inside_close, LEAD).tokens
     );
-    assert!(unreadable.incomplete, "unreadable transcript");
+    assert!(unreadable.is_incomplete, "unreadable transcript");
     fs::remove_dir(&lead_transcript).unwrap();
     fs::write(&lead_transcript, lead_text).unwrap();
 
@@ -127,7 +155,7 @@ fn late_transcript_record_is_counted_before_final() {
     }
     assert_eq!(settled.session_tokens, final_of(recorded.session_tokens));
     assert_eq!(settled.tokens, final_of(recorded.tokens));
-    assert!(!settled.incomplete);
+    assert!(!settled.is_incomplete);
 }
 
 /// The runs of the recorded session read after it, with LEAD's events at `lost`

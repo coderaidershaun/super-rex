@@ -1,10 +1,9 @@
-//! `head`: its five fields, the version rules, the vocabulary file and the embedded library.
+//! `head`: the version rule, the vocabulary file and the embedded library. The shared
+//! exchanges pin each field of a whole answer.
 
 use std::fs;
 use std::path::Path;
 use std::process::Command;
-
-use serde_json::json;
 
 use super::{Server, copy_tree, fixture};
 
@@ -12,41 +11,6 @@ fn head_of(library: &Path) -> serde_json::Value {
     let mut server = Server::start(&[library]);
     server.initialize();
     server.head()
-}
-
-#[test]
-fn head_answers_its_five_fields() {
-    let head = head_of(&fixture("lib-a"));
-
-    assert_eq!(head["protocol"], "skills/1");
-    assert_eq!(head["library"], "lib-a");
-    assert_eq!(head["skills"], 2);
-    assert_eq!(head["vocabulary"], json!(null));
-    let version = head["version"].as_str().unwrap();
-    let digits = version.strip_prefix("sha256:").expect("sha256: prefix");
-    assert_eq!(digits.len(), 64);
-    assert!(
-        digits
-            .bytes()
-            .all(|b| b.is_ascii_digit() || (b'a'..=b'f').contains(&b))
-    );
-}
-
-#[test]
-fn the_version_is_stable_and_changes_with_one_byte_of_one_file() {
-    let temp = tempfile::tempdir().unwrap();
-    let library = temp.path().join("lib");
-    copy_tree(&fixture("lib-a"), &library);
-
-    let first = head_of(&library)["version"].clone();
-    assert_eq!(head_of(&library)["version"], first);
-
-    fs::write(
-        library.join("alpha/sub/note.md"),
-        "Note in alpha of library b.\n",
-    )
-    .unwrap();
-    assert_ne!(head_of(&library)["version"], first);
 }
 
 #[test]

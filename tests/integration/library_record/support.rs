@@ -104,8 +104,8 @@ impl World {
     }
 }
 
-/// A store as rex of the base left it, with no record tables and a row in
-/// every table.
+/// A version 2 store as a rex from before the record tables left it: no record
+/// tables, and a row in every other table.
 pub fn base_store_with_rows() -> World {
     World::from_sql(&[SCHEMA, BASE_ROWS])
 }

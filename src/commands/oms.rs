@@ -7,10 +7,10 @@ use serde::Serialize;
 
 use crate::commands::stdout::print_line_to_stdout;
 use crate::error::{CommandError, FailureClass, RexError};
-use crate::oms::{Inputs, Level, Selection, VERSION, select};
+use crate::oms::{Inputs, Level, Selection, VERSION, names_or_none, select};
 
 /// Print the grid agent for a set of inputs.
-#[derive(clap::Args)]
+#[derive(clap::Args, Debug)]
 #[command(
     after_help = "Prints agent=<grid agent> first, then the demand before caps, the rules that fired, any conflict, the inputs and the version. A rating left out counts as none."
 )]
@@ -48,7 +48,7 @@ pub struct OmsOptions {
     json: bool,
 }
 
-#[derive(Clone, Copy, clap::ValueEnum)]
+#[derive(Clone, Copy, Debug, clap::ValueEnum)]
 enum Rating {
     Low,
     Medium,
@@ -68,7 +68,7 @@ impl Rating {
 }
 
 /// Like [`Rating`], with the words that people use for a job's duration.
-#[derive(Clone, Copy, clap::ValueEnum)]
+#[derive(Clone, Copy, Debug, clap::ValueEnum)]
 enum DurationRating {
     #[value(alias = "fast")]
     Low,
@@ -129,7 +129,7 @@ impl CommandError for OmsError {
 
 /// The printed result. The fields are in output order, which the JSON form
 /// keeps.
-#[derive(Serialize)]
+#[derive(Debug, Serialize)]
 struct Output {
     agent: String,
     demand: String,
@@ -144,24 +144,19 @@ impl Output {
         Output {
             agent: selection.agent.to_string(),
             demand: selection.demand.to_string(),
-            rules: selection.rules.iter().map(|rule| rule.id()).collect(),
-            conflict: selection.conflict.iter().map(|over| over.name()).collect(),
+            rules: selection.rule_ids(),
+            conflict: selection.conflict_names(),
             inputs: selection.inputs.code(),
             version: VERSION,
         }
     }
 
     fn text(&self) -> String {
-        let conflict = if self.conflict.is_empty() {
-            "none".to_owned()
-        } else {
-            self.conflict.join(",")
-        };
         [
             format!("agent={}", self.agent),
             format!("demand={}", self.demand),
             format!("rules={}", self.rules.join(",")),
-            format!("conflict={conflict}"),
+            format!("conflict={}", names_or_none(&self.conflict)),
             format!("inputs={}", self.inputs),
             format!("version={}", self.version),
         ]

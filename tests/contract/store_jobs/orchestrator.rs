@@ -1,5 +1,5 @@
-//! What the orchestrator index promises to `rex job plan` and `rex recall`: a
-//! version number that changes when, and only when, a folder's content changes.
+//! What the orchestrator index promises to `rex ingest` of a plan and to `rex recall`:
+//! a version number that changes when, and only when, a folder's content changes.
 
 use std::fs;
 use std::path::Path;

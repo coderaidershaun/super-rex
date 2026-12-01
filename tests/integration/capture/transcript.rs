@@ -211,3 +211,33 @@ fn damaged_cut_or_missing_transcript_is_marked() {
         "a missing transcript gave {missing:?}"
     );
 }
+
+// A job's worktree is `<repo>.worktrees/<job ID>` beside the main checkout; a
+// skill file read there is the job's work, and no skill read.
+#[test]
+fn a_skill_file_read_in_a_job_worktree_is_no_skill_opened() {
+    let read = |id: &str, path: &str| {
+        serde_json::json!({
+            "type": "assistant", "timestamp": "2026-11-10T13:10:45.000Z",
+            "message": { "id": format!("msg_{id}"), "model": "claude-opus-5-5",
+                         "content": [{ "type": "tool_use", "id": format!("toolu_{id}"), "name": "Read",
+                                       "input": { "file_path": path } }] }
+        })
+        .to_string()
+    };
+    let folder = tempfile::tempdir().unwrap();
+    let path = folder.path().join("worker.jsonl");
+    let lines = [
+        read(
+            "1",
+            "/home/me/shop.worktrees/0g6blgc4oo/.claude/skills/rex-deliver/SKILL.md",
+        ),
+        read(
+            "2",
+            "/home/me/shop.worktrees/0g6blgc4oo/.rex/skills/rex-code-tdd/mocking.md",
+        ),
+    ];
+    fs::write(&path, lines.join("\n") + "\n").unwrap();
+
+    assert_eq!(facts_of(&path).skills_opened, Vec::<String>::new());
+}

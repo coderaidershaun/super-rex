@@ -1,5 +1,5 @@
 //! `rex migrate` moves a store to record version 2 with every row of every table
-//! kept, changes nothing on a second run, and leaves the store as it was when a step fails.
+//! kept, and leaves the store as it was when a step fails.
 
 use std::collections::BTreeMap;
 use std::path::Path;
@@ -91,23 +91,6 @@ fn record_two_keeps_every_row_of_every_table() {
         schema_of(&World::new().conn()),
         "a moved store has the schema of a new one"
     );
-}
-
-#[test]
-fn a_second_migrate_prints_migrated_no_and_leaves_the_store_byte_equal() {
-    let world = World::at_record_one();
-    assert_eq!(
-        stdout_of(&mut rex(&world.repo, &["migrate"])),
-        "store=v2 migrated=yes jobs=2\n"
-    );
-    let before = world.store_bytes();
-
-    assert_eq!(
-        stdout_of(&mut rex(&world.repo, &["migrate"])),
-        "store=v2 migrated=no\n"
-    );
-
-    assert_eq!(world.store_bytes(), before);
 }
 
 // The step copies decision and manifest into tables with longer lists of

@@ -16,13 +16,17 @@ use crate::store::JobId;
 /// The form of every time the store holds. Each `0` stands for one digit.
 const STORE_TIME_FORM: &[u8; 24] = b"0000-00-00T00:00:00.000Z";
 
+/// The plugin's tool that opens a job, as Claude Code names it in a transcript.
+const JOB_OPEN_TOOL: &str = "mcp__super-rex__rex_job_open";
+
 /// Read the main transcript at `path`. A request is counted when the first record
 /// of its message ID has a time in `[from, to)`; `to` is `None` while the job is
 /// open. Times are compared as text, which is right because every time has the
 /// store's one form; a record whose time has another form is counted as damaged.
+/// The builder is looked for only when a `job` is given.
 pub(crate) fn read_main_transcript(
     path: &Path,
-    job: &JobId,
+    job: Option<&JobId>,
     from: &str,
     to: Option<&str>,
 ) -> Result<Option<MainFacts>, CaptureError> {
@@ -30,7 +34,7 @@ pub(crate) fn read_main_transcript(
         return Ok(None);
     };
     let mut reader = MainReader {
-        job_line: format!("job={}", job.as_str()),
+        job_line: job.map(|job| format!("job={}", job.as_str())),
         from,
         to,
         facts: MainFacts {
@@ -42,7 +46,7 @@ pub(crate) fn read_main_transcript(
             builder_effort: None,
         },
         message_ids: HashSet::new(),
-        bash_calls: HashMap::new(),
+        open_calls: HashMap::new(),
     };
     for record in records(&contents) {
         match record {
@@ -54,16 +58,17 @@ pub(crate) fn read_main_transcript(
 }
 
 /// Facts gathered one record at a time. The builder is known only when the result
-/// of its `Bash` call comes, in a later record.
+/// of its job-open call comes, in a later record.
 struct MainReader<'a> {
-    /// The first line that `rex job create` printed for this job.
-    job_line: String,
+    /// The first line that the job-open tool answers for this job. `None` when no
+    /// builder is looked for.
+    job_line: Option<String>,
     from: &'a str,
     to: Option<&'a str>,
     facts: MainFacts,
     message_ids: HashSet<String>,
-    /// The model and effort of the record that made each `Bash` call, by call ID.
-    bash_calls: HashMap<String, (Option<String>, Option<String>)>,
+    /// The model and effort of the record that made each job-open call, by call ID.
+    open_calls: HashMap<String, (Option<String>, Option<String>)>,
 }
 
 impl MainReader<'_> {
@@ -90,13 +95,14 @@ impl MainReader<'_> {
             }
         }
         for block in blocks_of(message) {
-            if text_at(block, "type") == Some("tool_use")
-                && text_at(block, "name") == Some("Bash")
+            if self.job_line.is_some()
+                && text_at(block, "type") == Some("tool_use")
+                && text_at(block, "name") == Some(JOB_OPEN_TOOL)
                 && let Some(call_id) = text_at(block, "id")
             {
                 let model = text_at(message, "model").map(str::to_owned);
                 let effort = text_at(record, "effort").map(str::to_owned);
-                self.bash_calls.insert(call_id.to_owned(), (model, effort));
+                self.open_calls.insert(call_id.to_owned(), (model, effort));
             }
         }
     }
@@ -109,7 +115,7 @@ impl MainReader<'_> {
             if text_at(block, "type") != Some("tool_result") {
                 continue;
             }
-            let Some(call) = text_at(block, "tool_use_id").and_then(|id| self.bash_calls.get(id))
+            let Some(call) = text_at(block, "tool_use_id").and_then(|id| self.open_calls.get(id))
             else {
                 continue;
             };
@@ -125,11 +131,11 @@ impl MainReader<'_> {
         at >= self.from && self.to.is_none_or(|to| at < to)
     }
 
-    /// True for the output of the `rex job create` that made this job. A create that
-    /// found the session's job already open prints `existing=yes`; it opened nothing.
+    /// True for the answer of the job-open call that made this job. A call that
+    /// found the session's job already open answers `existing=yes`; it opened nothing.
     fn opened_the_job(&self, output: &str) -> bool {
         let mut lines = output.lines().map(str::trim);
-        lines.next() == Some(self.job_line.as_str()) && !lines.any(|line| line == "existing=yes")
+        lines.next() == self.job_line.as_deref() && !lines.any(|line| line == "existing=yes")
     }
 }
 

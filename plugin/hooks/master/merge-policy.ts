@@ -1,4 +1,4 @@
-// The policy's rules over rex_merge of a tree job, checked before the merge module runs: the pinned policy, the merge order, the paths that always ask, and the checks a policy answer needs.
+// The policy's rules over rex_merge of a tree job, checked before the merge module runs: the pinned policy, which answers again for a job its older version answered, the merge order, the paths that always ask, and the checks a policy answer needs.
 // In a repo with auto-merge no path asks: the answer is yes with no question, and the merge checks still run.
 // Every merge question of a tree job, its own or one the merge module parked, is shown to the person with its status line and dialog.
 import type { EngineInterface, ToolCallResult } from 'claude-code'
@@ -7,6 +7,7 @@ import type { RexBook, RexJob } from '../../types'
 import { applyAutoMerge, errorText, fail, readBook } from '../book/index'
 import { answer, baseRef, callerOf, deny, git, repoPlaces } from '../tools/index'
 import { announceQuestion, parkQuestion } from './ask'
+import { setPolicyAnswer } from './build'
 import { pinnedPolicy } from './pin'
 import { matchesGlob } from './policy'
 import type { Policy } from './policy'
@@ -25,8 +26,8 @@ function mergeAfterRefusal(book: RexBook, job: RexJob): string | null {
   return null
 }
 
-/** The merge question of a job: the one already parked, else a new one naming the paths that ask. */
-async function parkedQuestion($: EngineInterface, book: RexBook, job: RexJob, paths: readonly string[]): Promise<string> {
+/** The merge question of a job: the one already parked, else a new one that gives `why` the policy asks. */
+async function parkedQuestion($: EngineInterface, book: RexBook, job: RexJob, why: string): Promise<string> {
   const parked = book.questions.find(question => question.mergeFor === job.id && question.answer === null)
   if (parked !== undefined) {
     return parked.id
@@ -34,7 +35,7 @@ async function parkedQuestion($: EngineInterface, book: RexBook, job: RexJob, pa
   const question = await parkQuestion($, {
     tree: job.tree,
     job: job.id,
-    question: `Merge job ${job.id} (${job.branch}) to ${job.base} of ${job.repo}? It touches ${paths.join(', ')}, which the policy always asks about.`,
+    question: `Merge job ${job.id} (${job.branch}) to ${job.base} of ${job.repo}? ${why}`,
     options: ['Merge', 'Keep the branch'],
     recommendation: 'Keep the branch',
     category: 'merge',
@@ -87,11 +88,24 @@ async function verdictOf($: EngineInterface, agentId: string | undefined): Promi
     return passed
   }
   const policy = pinned.policy
+  // A policy answer does not outlive a policy the person confirmed since: the policy in force answers again, and where it gives no answer the person does.
+  const answeredUnder = job.merge?.policyHash ?? null
+  if (answeredUnder !== null && answeredUnder !== pinned.hash) {
+    await setPolicyAnswer($, job, policy, job.consequence ?? 'high', pinned.hash)
+    const again = (await readBook($)).jobs.find(each => each.id === job.id)
+    if (again?.merge?.policyHash !== pinned.hash) {
+      return { kind: 'answer', result: answer(['merged=no', `question=${await parkedQuestion($, book, job, 'Its policy answer came from a policy that changed since, and the policy in force leaves the merge to you.')}`]) }
+    }
+    if (again.merge.answer !== 'yes') {
+      return passed
+    }
+  }
   const ref = baseRef({ base: job.base, remote: (await repoPlaces($, job.repo)).remote })
-  const diff = await git($, job.repo, ['diff', '--name-only', `${ref}...${job.branch}`])
-  const touched = diff.stdout.split('\n').filter(path => path !== '' && policy.always_ask_paths.some(glob => matchesGlob(path, glob)))
+  // A moved file must name its old path too, and a non-ASCII path must come raw, not quoted, or an always-ask folder misses it.
+  const diff = await git($, job.repo, ['diff', '--name-only', '--no-renames', '-z', `${ref}...${job.branch}`])
+  const touched = diff.stdout.split('\0').filter(path => path !== '' && policy.always_ask_paths.some(glob => matchesGlob(path, glob)))
   if (touched.length > 0 && !book.autoMerge) {
-    return { kind: 'answer', result: answer(['merged=no', `question=${await parkedQuestion($, book, job, touched)}`]) }
+    return { kind: 'answer', result: answer(['merged=no', `question=${await parkedQuestion($, book, job, `It touches ${touched.join(', ')}, which the policy always asks about.`)}`]) }
   }
   const failed = await failedCheck($, job, policy)
   return failed === null ? passed : { kind: 'answer', result: deny(failed) }

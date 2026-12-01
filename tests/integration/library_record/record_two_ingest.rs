@@ -289,7 +289,7 @@ fn plan(tasks: Value) -> Value {
     })
 }
 
-// A mod of the version before sends none of the new keys, and its events may
+// A mod from before record version 2 sends none of the new keys, and its events may
 // still wait in its queue when this rex is installed.
 #[test]
 fn a_batch_of_the_older_form_is_stored_with_null_in_the_new_columns() {

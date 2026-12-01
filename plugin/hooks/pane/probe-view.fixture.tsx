@@ -1,5 +1,5 @@
 // A pane view that only a test adds, as another module would add one: it draws from the pane's context and answers through its actions.
-import type { PaneElements, PaneView, PaneViewContext } from '../parts'
+import type { PaneElements, PaneView, PaneViewContext } from './draw'
 
 function probe({ elements, book, columns, actions }: PaneViewContext): ReturnType<PaneElements['Box']> {
   const { Box, Text, Button } = elements

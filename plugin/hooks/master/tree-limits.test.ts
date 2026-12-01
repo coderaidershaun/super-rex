@@ -1,4 +1,4 @@
-// Proves the pure rules of a master tree's budget and time: how an option, a tier name, a typed amount or span is read and what is refused, how amounts, spans and moments read, when a tree stands at a limit, the raise, the mod's question and its refusal, and the master's requests.
+// Proves the pure rules of a master tree's budget and time: how an option, a tier name, a typed amount or span is read and what is refused, how amounts, spans and moments read, when a tree stands at a limit, the raise, which question is the mod's, and the master's requests.
 import { expect, test } from 'claude-code/testing'
 
 import type { RexBook, RexQuestion, RexTree } from '../../types'
@@ -12,14 +12,12 @@ import {
   budgetOf,
   isTreeLimitQuestion,
   limitCommands,
-  limitQuestionText,
   moneyText,
   raisedCapNano,
   requestKind,
   requestText,
   spanText,
   timeOf,
-  treeLimitRefusal,
   treeOver,
   whenText,
 } from './tree-limits'
@@ -117,14 +115,6 @@ test('raisedCapNano goes to the next budget of the dialog above, else doubles, a
   expect([0.5, 10, 250, 7_000, 5_000, 100_000, 5_000_000, 9_000_000].map(usd => raisedCapNano(usd * DOLLAR) / DOLLAR)).toEqual([10, 250, 5_000, 100_000, 100_000, 200_000, 9_000_000, 9_000_000])
 })
 
-test('limitQuestionText names the limit, so a raised budget or a later end gets a question of its own', () => {
-  const { tree } = treeAt(0)
-
-  expect(limitQuestionText(tree, { kind: 'budget', spentNano: 11 * DOLLAR, capNano: 10 * DOLLAR })).toBe('Master tree t1 has spent its budget of $10. Raise it to $250?')
-  expect(limitQuestionText(tree, { kind: 'budget', spentNano: 300 * DOLLAR, capNano: 250 * DOLLAR })).toBe('Master tree t1 has spent its budget of $250. Raise it to $5,000?')
-  expect(limitQuestionText(tree, { kind: 'time', timeMs: HOUR, deadlineAt: DEADLINE })).toBe(`Master tree t1 has run for its time of 1 hour, which ended at ${whenText(DEADLINE)}. Give it 1 hour more?`)
-})
-
 test("isTreeLimitQuestion is true only for the mod's spend question of a tree with no job and the two options it acts on", () => {
   const yes = [question({}), question({ options: ['Give it more time', 'Stop the tree'] })]
   const no = [
@@ -139,16 +129,6 @@ test("isTreeLimitQuestion is true only for the mod's spend question of a tree wi
 
   expect(yes.map(isTreeLimitQuestion)).toEqual([true, true])
   expect(no.map(isTreeLimitQuestion)).toEqual(no.map(() => false))
-})
-
-test('treeLimitRefusal is null under both limits, and names the limit and the command that raises it at either', () => {
-  const under = treeAt(0)
-  const spent = treeAt(10 * DOLLAR)
-  const end = "nothing new starts until the person raises it (they answer the mod's question, or type"
-
-  expect(treeLimitRefusal(under.book, under.tree, START_MS)).toBeNull()
-  expect(treeLimitRefusal(spent.book, spent.tree, START_MS)).toBe(`rex gate: master tree t1 has spent $10 of its budget of $10; ${end} /rex budget <usd>) or stops the tree; end your turn, and the mod wakes you`)
-  expect(treeLimitRefusal(under.book, under.tree, DEADLINE)).toBe(`rex gate: master tree t1 has run for its time of 1 hour, which ended at ${whenText(DEADLINE)}; ${end} /rex time <span>) or stops the tree; end your turn, and the mod wakes you`)
 })
 
 test("allowOption names the value a master's request allows, and requestText says who asks, from what to what, and why on one line", () => {

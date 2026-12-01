@@ -1,4 +1,4 @@
-// Proves the pure changes a master tree rests on: a tree opens with the main loop as master and uses up its start prompt, the main loop's steps go to its job or else its tree's ledger, a tree re-pinned to a confirmed policy takes its hash and cap and keeps its master and builders, a restored tree comes back with its jobs and questions by id, and neither queues anything for the store.
+// Proves the pure changes a master tree rests on: a resume uses up its start prompt, the main loop's steps go to its job before a tree and to nothing of a tree that is closed or of another session, a tree re-pinned to a confirmed policy takes its hash and cap and keeps its master and builders, a restored tree comes back with its jobs and questions by id, and neither queues anything for the store.
 import { expect, test } from 'claude-code/testing'
 
 import { emptyBook } from './events'
@@ -6,7 +6,7 @@ import { ROOT, SESSION, START_MS } from './kit'
 import { openJobIn, questionIn, restoreIn } from './jobs'
 import { stepMainIn } from './runs'
 import { promptIn } from './session'
-import { limitsIn, linkIn, MAIN_MASTER, repinIn, treeIn, treeStateIn } from './trees'
+import { limitsIn, linkIn, repinIn, treeIn, treeStateIn } from './trees'
 
 function runningTree() {
   const opened = treeIn({ ...emptyBook(), session: SESSION }, { id: 't1', charter: 'Ship it.', charterHash: 'sha256:0', policyHash: 'sha256:old', state: 'paused', capNano: 0 }, START_MS)
@@ -15,17 +15,6 @@ function runningTree() {
 
 const TREE_INPUT = { id: 't1', charter: 'Ship it.', charterHash: 'sha256:0', policyHash: 'sha256:1', state: 'running', capNano: 0 } as const
 const PROMPT = { text: '/super-rex:orchestration-master Ship it.', origin: 'composer', command: { name: 'super-rex:orchestration-master', args: 'Ship it.' }, restatement: null, isRecorded: true, jobStart: null } as const
-
-test('the prompt of the master skill is kept as the tree start, and the tree it opens has the main loop as master and uses the prompt up', () => {
-  const prompted = promptIn({ ...emptyBook(), session: SESSION }, { ...PROMPT, treeStart: { origin: 'composer', text: 'Ship it.' } }, START_MS)
-
-  const opened = treeIn(prompted, TREE_INPUT, START_MS + 1000)
-
-  expect(prompted.treeStartPrompt).toEqual({ origin: 'composer', text: 'Ship it.', at: START_MS })
-  expect(opened.trees.map(tree => [tree.id, tree.session, tree.master])).toEqual([['t1', SESSION, MAIN_MASTER]])
-  expect(MAIN_MASTER).toBe('main')
-  expect(opened.treeStartPrompt).toBeNull()
-})
 
 test('restoreIn uses up the start prompt of a resume', () => {
   const prompted = promptIn(runningTree(), { ...PROMPT, treeStart: { origin: 'composer', text: 'resume' } }, START_MS)
@@ -55,15 +44,6 @@ const MAIN_JOB_INPUT = {
   dependsOn: [],
   mergeAfter: [],
 } as const
-
-test("a step of the main loop goes to the ledger of the live tree it runs as master, and to no job of the tree", () => {
-  const tree = linkIn(openJobIn(treeIn({ ...emptyBook(), session: SESSION }, TREE_INPUT, START_MS), { ...MAIN_JOB_INPUT, builder: 'b1', tree: 't1', origin: 'master' }, '0gaq820001', START_MS).book, 't1', '0gaq820001', 'b1', START_MS)
-
-  const stepped = stepMainIn(tree, STEP)
-
-  expect(stepped.trees[0]?.ledgerNano).toBe(4_000_000)
-  expect(stepped.jobs[0]?.spentNano).toBe(0)
-})
 
 test("a step of the main loop goes to its own open job before any tree, and to nothing with neither, or with only a tree that is closed or of another session", () => {
   const ownJob = openJobIn(treeIn({ ...emptyBook(), session: SESSION }, TREE_INPUT, START_MS), MAIN_JOB_INPUT, '0gaq820002', START_MS).book

@@ -13,6 +13,7 @@ use super::data::{
 pub use super::live_form::Snapshot;
 use super::live_form::{LiveJob, LiveQuestion, LiveRun, LiveTokens, LiveTree, VERSION};
 use crate::capture::TokenCounts;
+use crate::optional_file::read_dir_if_present;
 
 /// A session whose snapshot is older than this has ended or is idle: the mod
 /// rewrites the file at least every 10 seconds while a job or a tree is open.
@@ -239,10 +240,8 @@ pub fn remove_old(dir: &Path, now_ms: u64) -> io::Result<()> {
 }
 
 fn snapshot_files(dir: &Path) -> io::Result<Vec<PathBuf>> {
-    let entries = match fs::read_dir(dir) {
-        Ok(entries) => entries,
-        Err(error) if error.kind() == io::ErrorKind::NotFound => return Ok(Vec::new()),
-        Err(error) => return Err(error),
+    let Some(entries) = read_dir_if_present(dir)? else {
+        return Ok(Vec::new());
     };
     let mut files = Vec::new();
     for entry in entries {

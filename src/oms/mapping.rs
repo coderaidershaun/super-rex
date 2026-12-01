@@ -6,6 +6,7 @@ use std::collections::BTreeSet;
 use super::{Effort, GridAgent, Inputs, Level, Overridden, Rule, Selection, Tier};
 
 /// One value for each level of an input.
+#[derive(Debug)]
 struct ByLevel<T> {
     low: T,
     medium: T,
@@ -23,7 +24,7 @@ impl<T: Copy> ByLevel<T> {
 }
 
 /// The upper limits that a budget puts on the pair.
-#[derive(Clone, Copy)]
+#[derive(Clone, Copy, Debug)]
 struct BudgetCap {
     tier: Option<Tier>,
     effort: Option<Effort>,
@@ -311,22 +312,6 @@ mod tests {
         }
     }
 
-    fn rule_ids(rules: &[Rule]) -> String {
-        rules
-            .iter()
-            .map(|rule| rule.id())
-            .collect::<Vec<_>>()
-            .join(",")
-    }
-
-    fn conflict_names(selection: &Selection) -> String {
-        if selection.conflict.is_empty() {
-            return "none".to_owned();
-        }
-        let names: Vec<&str> = selection.conflict.iter().map(|over| over.name()).collect();
-        names.join(",")
-    }
-
     fn assert_case(number: usize, selection: &Selection, agent: &str, rules: &str, conflict: &str) {
         let (tier, effort) = agent
             .split_once(" / ")
@@ -338,81 +323,17 @@ mod tests {
         );
         let actual = (
             selection.agent.to_string(),
-            rule_ids(&selection.rules),
-            conflict_names(selection),
+            selection.rules_text(),
+            selection.conflict_text(),
         );
         assert_eq!(actual, expected, "case {number}");
     }
 
+    // Cases 1 to 44 of the specification run through `rex oms --json` in a
+    // contract test. Case 45 needs a table the binary never ships, so only this
+    // test reaches it.
     #[test]
-    fn the_cases_of_the_specification() {
-        // Each case: inputs code, expected agent, rules, conflict.
-        let cases = [
-            ("-------", "medium / medium", "T0,E0", "none"),
-            ("--M----", "medium / medium", "T1,E0", "none"),
-            ("--L----", "low / medium", "T1,E0", "none"),
-            ("--H----", "high / medium", "T1,E0", "none"),
-            ("----L--", "medium / low", "T0,E1", "none"),
-            ("-----H-", "high / high", "T0,T2,E1", "none"),
-            ("----HL-", "high / high", "T0,T2,E1", "none"),
-            ("----LH-", "high / high", "T0,T2,E1", "none"),
-            ("--L--H-", "medium / high", "T1,T2,E1", "none"),
-            ("--H--H-", "xhigh / high", "T1,T2,E1", "none"),
-            ("------L", "medium / high", "T0,E0,E2", "none"),
-            ("------H", "medium / low", "T0,E0,E3", "none"),
-            ("---H---", "medium / high", "T0,E0,E4", "none"),
-            ("---L---", "medium / low", "T0,E0,E5", "none"),
-            ("---LLLH", "medium / low", "T0,E1,E3,E5", "none"),
-            ("--HHHHL", "xhigh / max", "T1,T2,E1,E2,E4", "none"),
-            ("--H-HHL", "xhigh / xhigh", "T1,T2,E1,E2", "none"),
-            ("--M--HH", "high / high", "T1,T2,E1,E3,F1", "none"),
-            ("--ML-HH", "high / high", "T1,T2,E1,E3,E5,F1", "none"),
-            ("--MH-HH", "high / high", "T1,T2,E1,E3,E4", "none"),
-            ("-L-----", "medium / medium", "T0,E0", "none"),
-            ("-LH----", "medium / medium", "T1,E0,C1", "none"),
-            (
-                "-LHHHHL",
-                "medium / high",
-                "T1,T2,E1,E2,E4,C1,C2,F1",
-                "budget",
-            ),
-            ("-LL--HH", "medium / high", "T1,T2,E1,E3,C2,F1", "budget"),
-            ("-MHHHHL", "high / high", "T1,T2,E1,E2,E4,C1,C2", "none"),
-            ("-MHHMML", "high / high", "T1,E1,E2,E4,C2", "none"),
-            ("-HHHHHL", "xhigh / max", "T1,T2,E1,E2,E4", "none"),
-            (
-                "L-HHHHL",
-                "xhigh / high",
-                "T1,T2,E1,E2,E4,C3,F1",
-                "duration",
-            ),
-            ("L-MHMM-", "medium / medium", "T1,E1,E4,C3", "none"),
-            ("M-HHHHL", "xhigh / high", "T1,T2,E1,E2,E4,C3", "none"),
-            (
-                "LLH--H-",
-                "medium / high",
-                "T1,T2,E1,C1,C2,C3,F1",
-                "budget,duration",
-            ),
-            ("HLM-M-L", "medium / medium", "T1,E1,E2,C2", "none"),
-            ("--LHMML", "low / xhigh", "T1,E1,E2,E4", "none"),
-            ("--LHLLH", "low / low", "T1,E1,E3,E4", "none"),
-            ("--MHMMH", "medium / medium", "T1,E1,E3,E4", "none"),
-            ("--HHMML", "high / xhigh", "T1,E1,E2,E4", "none"),
-            ("--LHHMH", "medium / high", "T1,T2,E1,E3,E4", "none"),
-            ("MMMMMMM", "medium / medium", "T1,E1", "none"),
-            ("HHHHHHH", "xhigh / high", "T1,T2,E1,E3,E4", "none"),
-            ("LLLLLLL", "low / low", "T1,E1,E2,E5", "none"),
-            ("-LLHM-L", "low / medium", "T1,E1,E2,E4,C2", "none"),
-            ("M--H--L", "medium / high", "T0,E0,E2,E4,C3", "none"),
-            ("--HHHML", "high / max", "T1,T2,T3,E1,E2,E4", "none"),
-            ("--H-H--", "high / high", "T1,T2,T3,E1", "none"),
-        ];
-        for (index, (code, agent, rules, conflict)) in cases.into_iter().enumerate() {
-            let selection = select(inputs_from_code(code));
-            assert_case(index + 1, &selection, agent, rules, conflict);
-        }
-
+    fn case_45_a_tier_that_lacks_the_effort_takes_the_next_lower_one() {
         // Case 45: case 36 with a table in which the `high` tier lacks `xhigh`.
         let high_without_xhigh: &[Effort] =
             &[Effort::Low, Effort::Medium, Effort::High, Effort::Max];

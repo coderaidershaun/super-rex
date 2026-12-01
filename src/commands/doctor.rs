@@ -14,8 +14,10 @@ use rusqlite::{Connection, OptionalExtension};
 use serde_json::{Value, json};
 
 use super::stdout::print_to_stdout;
+use crate::capture::QUIET;
 use crate::error::{CommandError, FailureClass, RexError};
-use crate::store::{Store, StoreError, StorePaths};
+use crate::store::integer::signed;
+use crate::store::{CONFIG_FILE, Store, StoreError, StorePaths, is_storage_on};
 
 /// The longest doctor waits for the library server to answer `head`, so a
 /// server that hangs never keeps doctor from ending.
@@ -31,7 +33,7 @@ const PLUGIN_ROOT: &str = "${CLAUDE_PLUGIN_ROOT}";
 const HEAD_ID: u64 = 2;
 
 /// Check that the binary, the store, the config, the plugin and Claude Code fit.
-#[derive(clap::Args)]
+#[derive(clap::Args, Debug)]
 #[command(
     after_help = "Prints `doctor=ok` or `doctor=problems`, then `binary=`, `store=`, `storage=`, `claude=`, `plugin=` (the versions the newest session reported), `library=` (the name and version the library server answers, or `unreachable`), and one `problem=` line for each thing to fix. Exits 0 either way."
 )]
@@ -65,12 +67,19 @@ impl CommandError for DoctorError {
     }
 }
 
+/// What the mod reports as its version when its manifest names none: no version
+/// to compare with the binary's.
+const UNREAD_PLUGIN_VERSION: &str = "unknown";
+
 /// What doctor found, one field for each line it prints before the problems.
+#[derive(Debug)]
 struct Findings {
     store: String,
     storage: String,
-    claude: String,
-    plugin: String,
+    /// The versions the newest session reported; `None` when no session said,
+    /// or when the session could not read its own.
+    claude: Option<String>,
+    plugin: Option<String>,
     library: String,
     problems: Vec<String>,
 }
@@ -83,8 +92,8 @@ pub fn run(cwd: &Path, options: DoctorOptions) -> Result<(), DoctorError> {
     let mut findings = Findings {
         store: "none".to_owned(),
         storage: "missing".to_owned(),
-        claude: "unknown".to_owned(),
-        plugin: "unknown".to_owned(),
+        claude: None,
+        plugin: None,
         library: "unreachable".to_owned(),
         problems: Vec::new(),
     };
@@ -94,68 +103,85 @@ pub fn run(cwd: &Path, options: DoctorOptions) -> Result<(), DoctorError> {
         None => (own_server(), None),
         Some(folder) => declared_server(&cwd.join(folder)),
     };
-    let binary = env!("CARGO_PKG_VERSION");
-    let stored_version = Some(findings.plugin.clone()).filter(|version| version != "unknown");
-    let mut skewed: Vec<String> = Vec::new();
-    for version in [stored_version, manifest_version].into_iter().flatten() {
-        if version != binary && !skewed.contains(&version) {
-            skewed.push(version);
-        }
-    }
-    for version in skewed {
-        findings.problems.push(format!(
-            "version skew: plugin {version}, binary {binary}; install the same version of both"
-        ));
-    }
-    if let Some(minimum) = config
-        .as_ref()
-        .and_then(|config| config.get("min_claude_code"))
-        .and_then(Value::as_str)
-        && is_older(&findings.claude, minimum)
-    {
-        findings.problems.push(format!(
-            "Claude Code {} is older than {minimum}, the oldest the plugin runs on; run claude update",
-            findings.claude
-        ));
-    }
-    match server.and_then(|server| server.ask_head(SERVER_TIME_LIMIT)) {
-        Ok(head) => findings.library = head,
-        Err(cause) => findings.problems.push(format!("library server: {cause}")),
-    }
-
-    let mut text = format!(
-        "doctor={}\nbinary={binary}\nstore={}\nstorage={}\nclaude={}\nplugin={}\nlibrary={}\n",
-        if findings.problems.is_empty() {
-            "ok"
-        } else {
-            "problems"
-        },
-        findings.store,
-        findings.storage,
-        findings.claude,
-        findings.plugin,
-        findings.library,
-    );
-    for problem in &findings.problems {
-        text.push_str(&format!("problem={}\n", one_line(problem)));
-    }
-    print_to_stdout(&text)?;
+    findings.check_versions(manifest_version);
+    findings.check_claude(config.as_ref());
+    findings.check_library(server);
+    print_to_stdout(&findings.text())?;
     Ok(())
 }
 
+/// The version of this binary, which the plugin must match.
+const BINARY_VERSION: &str = env!("CARGO_PKG_VERSION");
+
 impl Findings {
+    /// A problem for each plugin version, the one the newest session reported
+    /// and the one the manifest declares, that differs from the binary's.
+    fn check_versions(&mut self, manifest_version: Option<String>) {
+        let stored_version = self.plugin.clone();
+        let mut skewed: Vec<String> = Vec::new();
+        for version in [stored_version, manifest_version].into_iter().flatten() {
+            if version != BINARY_VERSION && !skewed.contains(&version) {
+                skewed.push(version);
+            }
+        }
+        for version in skewed {
+            self.problems.push(format!(
+                "version skew: plugin {version}, binary {BINARY_VERSION}; install the same version of both"
+            ));
+        }
+    }
+
+    /// A problem when Claude Code is older than the config's `min_claude_code`.
+    fn check_claude(&mut self, config: Option<&Value>) {
+        if let Some(minimum) = config
+            .and_then(|config| config.get("min_claude_code"))
+            .and_then(Value::as_str)
+            && let Some(claude) = self.claude.as_deref()
+            && is_older(claude, minimum)
+        {
+            self.problems.push(format!(
+                "Claude Code {claude} is older than {minimum}, the oldest the plugin runs on; run claude update"
+            ));
+        }
+    }
+
+    /// The library server's head, or a problem when it does not answer.
+    fn check_library(&mut self, server: Result<ServerCommand, String>) {
+        match server.and_then(|server| server.ask_head(SERVER_TIME_LIMIT)) {
+            Ok(head) => self.library = head,
+            Err(cause) => self.problems.push(format!("library server: {cause}")),
+        }
+    }
+
+    /// The lines doctor prints: one for each finding, then one for each problem.
+    fn text(&self) -> String {
+        let mut text = format!(
+            "doctor={}\nbinary={BINARY_VERSION}\nstore={}\nstorage={}\nclaude={}\nplugin={}\nlibrary={}\n",
+            if self.problems.is_empty() {
+                "ok"
+            } else {
+                "problems"
+            },
+            self.store,
+            self.storage,
+            self.claude.as_deref().unwrap_or("unknown"),
+            self.plugin.as_deref().unwrap_or("unknown"),
+            self.library,
+        );
+        for problem in &self.problems {
+            text.push_str(&format!("problem={}\n", one_line(problem)));
+        }
+        text
+    }
+
     /// The config of the repo, or `None` with a problem when it is missing or unreadable.
     fn read_config(&mut self, root: &Path) -> Option<Value> {
-        let path = root.join(".rex/config.json");
-        let text = match fs::read(&path) {
-            Ok(text) => text,
-            Err(_) => {
-                self.problems.push(
-                    "no .rex/config.json, so the plugin is off in this repo; run rex init"
-                        .to_owned(),
-                );
-                return None;
-            }
+        let path = root.join(CONFIG_FILE);
+        let Ok(text) = fs::read(&path) else {
+            self.problems.push(
+                "no .rex/config.json, so the plugin is off in this repo; run rex init".to_owned(),
+            );
+            return None;
         };
         match serde_json::from_slice::<Value>(&text) {
             Ok(config) => {
@@ -179,10 +205,7 @@ impl Findings {
     /// The store's version, the versions the newest session reported, and the
     /// open jobs of older sessions.
     fn read_store(&mut self, cwd: &Path, config: Option<&Value>) {
-        let is_storage_on = config
-            .and_then(|config| config.get("storage"))
-            .and_then(Value::as_str)
-            == Some("on");
+        let is_storage_on = is_storage_on(config.and_then(|config| config.get("storage")));
         let store = match StorePaths::discover(cwd).and_then(|paths| Store::open(&paths)) {
             Ok(store) => store,
             Err(StoreError::NotFound { .. }) => {
@@ -232,34 +255,40 @@ impl Findings {
         if let Some(data) = newest_start.and_then(|data| serde_json::from_str::<Value>(&data).ok())
         {
             let text = |key: &str| data.get(key).and_then(Value::as_str).map(str::to_owned);
-            self.claude = text("claude_code").unwrap_or_else(|| "unknown".to_owned());
-            self.plugin = text("plugin").unwrap_or_else(|| "unknown".to_owned());
+            self.claude = text("claude_code");
+            self.plugin = text("plugin").filter(|version| version != UNREAD_PLUGIN_VERSION);
         }
         for (job, status, session) in orphans(conn)? {
             self.problems.push(format!(
-                "open orphan: job {job} is {status}, but its session {session} is not the newest; close it, or resume its tree with /super-rex:orchestration-master resume"
+                "open orphan: job {job} is {status}, but its session {session} is not the newest and has sent nothing for {} minutes; close it, or resume its tree with /super-rex:orchestration-master resume",
+                QUIET.as_secs() / 60
             ));
         }
         Ok(())
     }
 }
 
-/// The open jobs whose session is not the newest one that wrote to the store:
-/// a session ended without closing them. Newest is the session of the newest
-/// event, or of the newest job when no event came.
+/// The open jobs whose session ended without closing them: the session is not the
+/// newest one that wrote to the store, and it has written nothing for [`QUIET`],
+/// the time a silent run still counts as open. A master's session that still
+/// works keeps its builders' jobs open while another session writes. A session's
+/// writes are its events, or its jobs when no event came.
 fn orphans(conn: &Connection) -> rusqlite::Result<Vec<(String, String, String)>> {
     let mut statement = conn.prepare(
-        "WITH newest AS (
-             SELECT session_id FROM (
-                 SELECT session_id, at FROM ingest_event
-                 UNION ALL SELECT session_id, created_at FROM job)
-             ORDER BY at DESC LIMIT 1)
+        "WITH writes AS (
+             SELECT session_id, at FROM ingest_event
+             UNION ALL SELECT session_id, created_at FROM job),
+         newest AS (SELECT session_id FROM writes ORDER BY at DESC LIMIT 1)
          SELECT id, status, session_id FROM job
          WHERE status IN ('created', 'planned')
            AND session_id <> (SELECT session_id FROM newest)
+           AND (julianday('now') - (SELECT julianday(MAX(at)) FROM writes
+                                     WHERE writes.session_id = job.session_id)) * 86400 > ?1
          ORDER BY created_at, id",
     )?;
-    let rows = statement.query_map([], |row| Ok((row.get(0)?, row.get(1)?, row.get(2)?)))?;
+    let rows = statement.query_map([signed(QUIET.as_secs())], |row| {
+        Ok((row.get(0)?, row.get(1)?, row.get(2)?))
+    })?;
     rows.collect()
 }
 
@@ -280,6 +309,7 @@ fn one_line(text: &str) -> String {
 }
 
 /// A command that starts a library server, as a plugin manifest declares it.
+#[derive(Debug)]
 struct ServerCommand {
     program: OsString,
     args: Vec<OsString>,

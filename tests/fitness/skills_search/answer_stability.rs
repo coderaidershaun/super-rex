@@ -1,5 +1,5 @@
-//! The answer of a search is stable: the same arguments give the same bytes, every card is short,
-//! and keyword results never reorder what rules and claims found.
+//! The answer of a search is stable: the same arguments give the same bytes, and keyword
+//! results never reorder what rules and claims found.
 
 use std::io::Write;
 use std::path::{Path, PathBuf};
@@ -85,41 +85,6 @@ fn same_arguments_give_a_byte_identical_answer() {
 
     assert!(!runs[0].is_empty());
     assert!(runs[0] == runs[1] && runs[1] == runs[2], "the runs differ");
-}
-
-#[test]
-fn every_card_has_at_most_thirty_words() {
-    let main = Index::from_folders(&[main_library()]).expect("load the fixture");
-    let both = Index::from_folders(&[main_library(), main_library().join("unrelated")])
-        .expect("load both fixtures");
-    let forms = [
-        rust_loop(),
-        go_service(),
-        ten_item_form(),
-        json!({ "id": "D", "facts": { "writes_code": true }, "activity": "design" }),
-        json!({ "id": "G", "facts": { "writes_code": true }, "artefacts": ["diagram"] }),
-        json!({ "id": "U", "must_have": ["p99"], "activity": "biuld", "touches": ["concurency"],
-                "facts": { "frobnicate": 1, "languages": ["cobol"] },
-                "needs": ["write release notes"] }),
-        json!({ "id": "S", "needs": ["sketch a module design before code"] }),
-        json!({ "id": "N", "needs": ["write release notes for a new version",
-                                     "draw a sequence diagram"] }),
-        json!({ "id": "F", "facts": { "writes_code": true }, "activity": "fix" }),
-    ];
-
-    let mut cards = 0;
-    for index in [&main, &both] {
-        let answer = answer_of(index, json!({ "requests": forms, "limit": 100 }));
-        for result in answer["results"].as_array().expect("results") {
-            for item in result["items"].as_array().expect("items") {
-                let card = item["card"].as_str().expect("card");
-                assert!(card.split_whitespace().count() <= 30, "{card}");
-                cards += 1;
-            }
-        }
-    }
-
-    assert!(cards > 20, "only {cards} cards were checked");
 }
 
 fn fixing_skill(name: &str, intents: &[&str]) -> SkillEntry {

@@ -3,6 +3,7 @@ import type { AgentSpawnInput } from 'claude-code'
 
 import type { RexBook, RexJob, RexRun } from '../../types'
 import { openJobs } from '../book/index'
+import { usd } from '../tools/text'
 
 /** The job a loop works for: the open job it owns, else its run's job; the main loop's own job when `agentId` is absent. */
 export function jobOfLoop(book: RexBook, agentId: string | undefined): RexJob | undefined {
@@ -24,17 +25,12 @@ export function isOwnSpawn(book: RexBook, event: AgentSpawnInput, origin: string
   return origin === 'super-rex' && event.parentAgentId === undefined && book.pendingSpawns.some(spawn => spawn.description === event.description)
 }
 
-/** A sum of nano-dollars as dollars and cents, as the person sets and reads limits. */
-export function dollars(nano: number): string {
-  return (nano / 1e9).toFixed(2)
-}
-
 export function isOverLimit(job: RexJob): boolean {
   return job.spentNano >= job.limit.nano
 }
 
 export function spendRefusal(job: RexJob): string {
-  return `rex gate: job ${job.id} has spent $${dollars(job.spentNano)} of its $${dollars(job.limit.nano)} limit; a person raises it with /rex limit ${job.id} <usd>`
+  return `rex gate: job ${job.id} has spent $${usd(job.spentNano)} of its $${usd(job.limit.nano)} limit; a person raises it with /rex limit ${job.id} <usd>`
 }
 
 export class UnknownParentError extends Error {

@@ -2,6 +2,25 @@
 
 This file lists the changes to SuperRex that a user can see, newest first. The format follows [Keep a Changelog](https://keepachangelog.com/en/1.1.0/), and the version numbers follow [Semantic Versioning](https://semver.org/spec/v2.0.0.html).
 
+## 0.17.0 - 2026-12-01
+
+What changes for you:
+
+- **A job that moves a file out of an `always_ask_paths` folder, or changes a file with a non-ASCII name in one, now asks before it merges.** Before, git printed only the new path of a moved file and quoted a non-ASCII path, so neither matched the folder and the job merged with no question.
+- **An answer pressed in the pane acts as the same answer given in the dialog or by `/rex answer`.** Before, a press on "Leave it blocked", "Start a new builder", "Build it again", a raise of a limit or a `rex_raise` request was recorded and woke the master, but nothing acted on it.
+- **A job that the old policy let merge follows the policy you confirm.** A job that the old policy let merge (`allowed_if_checks_pass`) is answered again at `rex_merge` by the new one: under `merge: never` it does not merge, and under `merge: ask`, or with a consequence above the new `merge_max_consequence`, it asks you. Before, it merged under the old answer. A job that the old policy did not let merge is left as it was.
+- **A spend limit written with a thousands comma sets the whole amount.** "Set the spend limit of this job to 1,500 dollars" now sets $1,500. Before, it set $1. An amount whose commas do not group thousands, such as 1,50, is ignored with a line that says so.
+- **The close of a blocked job keeps `<branch>--work`, the branch that holds its work.** Before, the clean-up of `rex_job_close` deleted it when the squash of End 2 had failed, because a branch made with `git branch -f` shows no commit of its own. Now a branch with no commit of its own is deleted only when a branch that stays holds its tip.
+- **A resumed master tree counts all it spent before against its budget.** The spend of every job (closed ones too) and the master's own spend from the old session (`master_cost` of `rex tree show --json`) now count. Before, only the open jobs' spend counted, so a resumed tree could spend its budget again. The master's part counts as nothing when the old session's transcript is not found or cannot be read; `rex tree show` then warns and gives `master_cost` as null. It is the spend of the session that opened the tree: after a second resume, what the master spent in the session between is not counted.
+- **`rex tree show --json` gives the master's own spend.** The tree has a new `master_cost` (`{"usd", "unpriced_requests"}`, as the other cost fields): the cost of the master's own requests inside the tree's time, read each time from the main transcript of the session that opened the tree. Those requests are no job's, so a master that starts again can count them against its budget.
+- **A master's own requests are charged to none of its builders' jobs.** `rex limit`, `rex job show` and `rex status` counted the master session's whole main loop inside each open builder job's time again, so every builder job showed the master's spend. A job a builder sub-agent builds now counts its sub-agents alone; the main session is counted only for a job its main loop builds.
+- **A run found by a read of the transcripts lands in its own builder's job.** When a run's start had not reached the store yet, or never would, a read gave the run to the newest open job of the session. In a master's session that was another builder's job, and a helper the master started for itself landed in a builder's job too. The run now goes to the job it builds, or that its parent works for, and a run the main loop started goes only to a job the main loop builds.
+- **A plan amendment adds its tasks' skills to the job and the role.** `rex job show` left out the skills of a task that an amendment added to a role it did not name again, and a role the amendment named lost the skills of its other tasks.
+- **`rex job show` gives the builder's model and effort again.** They were read only from a `rex job create` call, which 0.8 removed, so they stayed empty; they are now read from the `rex_job_open` call that opened the job, in a job the main loop builds.
+- **`rex watch` shows a session whose plugin could not read the versions yet.** A live snapshot whose `rex` or Claude Code version was still unread, as when `rex --version` fails on Claude Code's PATH, was skipped whole.
+- **A skill file read in a job's worktree is no skill opened.** `skills_opened` in `rex job show` and `rex watch` counted a read of a skill file below `<repo>.worktrees/`, where jobs have had their worktrees since 0.8, as if the agent had opened that skill.
+- **`rex doctor` no longer calls a running job an open orphan.** Once another session wrote to the store, every open job of an older session was named an orphan, so a master's builders' jobs were, while the master still worked. A job is now an orphan only when its session is not the newest and has sent nothing for 15 minutes.
+
 ## 0.16.0 - 2026-11-30
 
 What changes for you:

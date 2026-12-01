@@ -20,7 +20,7 @@ fn terms_of(group: &str) -> Vec<String> {
         .collect()
 }
 
-/// The form of the size probe that gate A named `probe-nocode-all`: a task
+/// The size probe `probe-nocode-all`: a task
 /// that writes no code and asks for every term, so most terms become gaps.
 fn no_code_probe() -> Value {
     json!({ "id": "probe-nocode-all", "facts": { "writes_code": false }, "activity": "build",
@@ -28,7 +28,7 @@ fn no_code_probe() -> Value {
             "artefacts": terms_of("artefacts") })
 }
 
-fn items(result: &Value) -> &Vec<Value> {
+fn items(result: &Value) -> &[Value] {
     result["items"].as_array().expect("items")
 }
 

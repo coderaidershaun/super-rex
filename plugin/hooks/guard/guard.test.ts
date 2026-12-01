@@ -3,7 +3,7 @@ import { expect, test } from 'claude-code/testing'
 
 import { CONFIG_OFF, ROOT, world } from '../book/kit'
 import type { ProcessCall } from '../book/kit'
-import { alertText, clearable, commandsOf, GUARD_CHECKS, guardAlert, rmAlert, simpleCommands } from './index'
+import { alertText, clearable, commandsOf, guardAlert, rmAlert, simpleCommands } from './index'
 import type { RmPlaces } from './index'
 
 const START = { cwd: ROOT, surface: 'terminal', isInteractive: true } as const
@@ -242,7 +242,6 @@ test('a Bash or Monitor call with a recursive rm outside the allowed folders is 
   expect(session.ran).toEqual(['ls -la', 'rm -rf target'])
   expect(session.statuses).toContain('rex: ALERT: stopped a recursive rm of / (the root folder) by the main session; run it yourself if you mean it')
   expect(calls.map(call => call.argv.join(' '))).toEqual([`git -C ${ROOT} rev-parse --path-format=absolute --git-common-dir`])
-  expect(GUARD_CHECKS.map(check => `${check.name} ${check.failure}`)).toEqual(['rm-guard closed', 'sql-guard closed', 'disaster-guard closed'])
 })
 
 test('a Bash call with destructive SQL or another disaster is refused with its alert and one line for the person, and the ordinary commands beside it run', async ($, on) => {

@@ -11,10 +11,10 @@ use yaml_rust2::yaml::Hash;
 
 use crate::commands::skills::header::Metadata;
 use crate::commands::skills::references::SKILL_FOLDERS_TEXT;
+use crate::commands::skills::vocabulary::Vocabulary;
 use crate::commands::skills::{Rule, SKILL_FILE};
 
 use super::fields::{FILE_INTENT_COUNT, intents_problem};
-use super::vocabulary::Vocabulary;
 use super::{SkillFolder, get, shown, text_list};
 
 const ROLES: [&str; 3] = ["topic", "language", "code"];
@@ -123,7 +123,7 @@ fn language_problem(item: &Hash, role: &str) -> Option<String> {
         .fact("languages")
         .expect("the vocabulary names the fact `languages`, whose values a language file takes");
     languages
-        .value_problem(language)
+        .value_problem(language, &shown(language))
         .map(|problem| format!("names the language {problem}"))
 }
 

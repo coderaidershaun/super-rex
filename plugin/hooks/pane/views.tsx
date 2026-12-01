@@ -1,6 +1,6 @@
 // The header and the questions view of the watch pane, drawn from the book alone, so the same book always draws the same rows.
 // The questions view gives the digits to the options of the oldest waiting question, so the tab's key and one digit answer it.
-import type { PaneElements, PaneView, PaneViewContext } from '../parts'
+import type { PaneElements, PaneView, PaneViewContext } from './draw'
 import { deepestLevel, plural } from './outline'
 
 type Drawn = ReturnType<PaneElements['Box']>

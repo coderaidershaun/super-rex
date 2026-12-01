@@ -1,4 +1,4 @@
-// Proves Never 2 of the priority block over generated cases: a tree opens only from the person's own prompt of the master skill, by the main loop, and a builder is linked to a job only by rex_build of the tree's master, the main loop of its session.
+// Proves the rule that no master tree or builder starts from anything but the person's prompt or the master's tool, over generated cases: a tree opens only from the person's own prompt of the master skill, by the main loop, and a builder is linked to a job only by rex_build of the tree's master, the main loop of its session.
 import { expect, test } from 'claude-code/testing'
 import type { PromptOrigin } from 'claude-code'
 

@@ -14,7 +14,7 @@ pub use error::{Accepts, Place, Reason, StoreError, Tried};
 pub use job_id::{JobId, JobIdError};
 pub(crate) use migrate::apply_record;
 pub use migrate::{Migrated, RecordMigrated};
-pub use paths::StorePaths;
+pub use paths::{CONFIG_FILE, StorePaths, is_storage_on};
 
 use std::fs;
 use std::time::Duration;

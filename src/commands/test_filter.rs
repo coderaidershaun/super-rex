@@ -13,7 +13,7 @@ use super::stdout::{print_line_to_stdout, print_to_stdout};
 
 /// Read a test run's output on stdin, print only its summary or its failures,
 /// and exit with its status.
-#[derive(clap::Args)]
+#[derive(clap::Args, Debug)]
 pub struct FilterOptions {}
 
 /// Reads a test run's output on standard input and always exits with 0, so that
@@ -171,7 +171,7 @@ fn cut(output: &str, see_every_line: &str) -> String {
 
 /// Where a line stands in cargo's output. Build steps come only before the
 /// tests, and the report of a failed test is never cut.
-#[derive(Clone, Copy, PartialEq, Eq)]
+#[derive(Clone, Copy, Debug, PartialEq, Eq)]
 enum Place {
     BeforeTests,
     InTests,

@@ -1,4 +1,4 @@
-// Proves the job tools: who may open a job and when, that open answers the caller's own job, that a plan is recorded once, and that close is safe to repeat.
+// Proves the job tools: who may open a job and when, that open answers the caller's own job with the spend limit the person wrote, thousands commas and all, that a plan is recorded once, and that close is safe to repeat.
 import { expect, test } from 'claude-code/testing'
 import type { PromptOrigin } from 'claude-code'
 
@@ -77,6 +77,30 @@ test('job_from_sdk_allowed_by_config', async ($, on) => {
 
   expect(lineOf(opened, 'existing')).toBe('no')
   expect(lineOf(opened, 'limit_usd')).toBe('3.00')
+})
+
+test('a spend limit written with a thousands comma sets the whole amount', async ($, on) => {
+  files(on, {})
+  promptsPass(on)
+  world(on, { config: CONFIG_OFF, processAnswer: scripted(OPEN_CALLS), modelAnswer: () => RESTATED })
+  await $.session.start(START)
+
+  await $.prompt.submit(jobStart({ kind: 'composer' }, 'Fix the parser. Set the spend limit of this job to 1,500 dollars'))
+  const opened = await $.tool.call({ tool: 'mcp__super-rex__rex_job_open', request: 'Fix the parser' })
+
+  expect(lineOf(opened, 'limit_usd')).toBe('1500.00')
+})
+
+test('a spend limit whose comma groups no thousands is ignored, not cut at the comma', async ($, on) => {
+  files(on, {})
+  promptsPass(on)
+  world(on, { config: CONFIG_OFF, processAnswer: scripted(OPEN_CALLS), modelAnswer: () => RESTATED })
+  await $.session.start(START)
+
+  await $.prompt.submit(jobStart({ kind: 'composer' }, 'Fix the parser. Set the spend limit of this job to 1,50 dollars'))
+  const opened = await $.tool.call({ tool: 'mcp__super-rex__rex_job_open', request: 'Fix the parser' })
+
+  expect(lineOf(opened, 'limit_usd')).toBe('100000.00')
 })
 
 test('a job-start prompt from sdk opens no job when the config turns jobs from sdk off', async ($, on) => {

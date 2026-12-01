@@ -2,15 +2,11 @@
 // Pure, so rex_assign, rex_job_plan and rex_skill read the same card the same way.
 import type { RexCandidate, RexCardFile, RexCardOpenWhen } from '../../types'
 import { isOwnLibrary } from '../search/libraries'
-
-type Fields = { readonly [key: string]: unknown }
+import { fieldsOf } from './args'
+import type { Fields } from './args'
 
 const TIERS: readonly RexCandidate['tier'][] = ['A', 'B', 'C']
 const ROLES: readonly RexCardFile['role'][] = ['topic', 'language', 'code']
-
-function fieldsOf(value: unknown): Fields | null {
-  return typeof value === 'object' && value !== null && !Array.isArray(value) ? Object.fromEntries(Object.entries(value)) : null
-}
 
 function textOr(value: unknown, fallback: string): string {
   return typeof value === 'string' ? value : fallback

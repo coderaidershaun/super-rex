@@ -73,14 +73,8 @@ pub fn new_store(repo: &Path, orchestrator: &str) -> Store {
 /// `rex <args>` run in `cwd`, with none of the variables that pick a store, a
 /// session or an effort, so each case sets only what it needs.
 pub fn rex(cwd: &Path, args: &[&str]) -> Command {
-    let mut command = Command::cargo_bin("rex").unwrap();
-    command
-        .current_dir(cwd)
-        .env_remove("REX_STORE")
-        .env_remove("CLAUDE_PROJECT_DIR")
-        .env_remove("CLAUDE_CODE_SESSION_ID")
-        .env_remove("CLAUDE_EFFORT")
-        .args(args);
+    let mut command = crate::rex_in(cwd);
+    command.args(args);
     command
 }
 

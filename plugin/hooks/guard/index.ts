@@ -3,13 +3,13 @@
 import type { EngineInterface, HookFailure, On } from 'claude-code'
 
 import { errorText, readBook } from '../book/index'
-import type { GateCheck, Parts } from '../parts'
+import type { Parts } from '../parts'
 import { failureName, git } from '../tools/index'
 import { statusOf } from './alert'
 import type { Alert } from './alert'
 import { disasterAlerts, mayBeDisaster } from './disaster'
 import { deleteAlerts, mayRemove } from './rm'
-import type { RmPlaces } from './shell'
+import type { RmPlaces } from './runs'
 import { mayDropData, sqlAlerts } from './sql'
 
 export { alertOf, statusOf } from './alert'
@@ -17,15 +17,10 @@ export type { Alert } from './alert'
 export { disasterAlerts, ROWS } from './disaster'
 export { alertText, deleteAlerts, rmAlert } from './rm'
 export type { RmAlert } from './rm'
-export { clearable, commandsOf, simpleCommands } from './shell'
-export type { RmPlaces } from './shell'
+export { clearable } from './runs'
+export type { RmPlaces } from './runs'
+export { commandsOf, simpleCommands } from './shell'
 export { sqlAlerts } from './sql'
-
-export const GUARD_CHECKS: readonly GateCheck[] = [
-  { name: 'rm-guard', site: { kind: 'tool', tool: 'Bash' }, failure: 'closed' },
-  { name: 'sql-guard', site: { kind: 'tool', tool: 'Bash' }, failure: 'closed' },
-  { name: 'disaster-guard', site: { kind: 'tool', tool: 'Bash' }, failure: 'closed' },
-]
 
 /** Each check: its name, what it guards in the words of a failure, its cheap first look, and its alerts. */
 const CHECKS: readonly { readonly name: string; readonly subject: string; readonly may: (command: string) => boolean; readonly alerts: (command: string, places: RmPlaces) => readonly Alert[] }[] = [
@@ -134,11 +129,8 @@ function failed(error: HookFailure): { readonly deny: string } {
   return { deny: `rex guard: the guard failed (${failureName(error)}); refused` }
 }
 
-export function register(on: On, parts: Parts): void {
-  for (const check of GUARD_CHECKS) {
-    parts.gateChecks.add(check)
-  }
-
+export function register(on: On, _parts: Parts): void {
+  // The rm, SQL and disaster checks share this one hook, and it fails closed.
   on('tool.call', { tool: 'Bash' }, async ($, e, next) => {
     const refusal = await guarded($, e.command, e.agentId)
     return refusal === null ? next(e) : { deny: refusal }

@@ -3,7 +3,7 @@ import type { EngineInterface } from 'claude-code'
 
 import type { RexBook, RexJob, RexQuestion, RexTree } from '../../types'
 import { isOpen, noteTree, readBook, setLimit } from '../book/index'
-import { higherLimitInStore } from '../tools/index'
+import { higherLimitInStore, usd } from '../tools/index'
 import { parkQuestion, settleMoot } from './ask'
 import { isLiveTree } from './pin'
 import type { Policy } from './policy'
@@ -15,7 +15,7 @@ export const KEEP_LIMIT = 'Keep the limit'
 const RAISED_NOTE = 'rex: raised the spend limit of this job'
 
 function dollars(nano: number): string {
-  return `$${(nano / 1e9).toFixed(2)}`
+  return `$${usd(nano)}`
 }
 
 /** The limit stays: this note is how the mod knows it told the builder, so it tells it once for each limit. */

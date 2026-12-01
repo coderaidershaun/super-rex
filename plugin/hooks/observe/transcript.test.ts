@@ -82,8 +82,8 @@ for (const [name, raise] of SOURCES) {
   })
 }
 
-// In the live run of 15 November the classic SessionStart came before the book
-// of its session existed, so the path it named was lost.
+// The classic SessionStart can come before the book of its session exists, so
+// the path it names must wait for a later event.
 test('a path named before the session has its book waits for the next event, and only the first path is sent', async ($, on) => {
   const session = world(on, { config: CONFIG_ON, processAnswer: storeAll() })
   noSettingsHooks(on)

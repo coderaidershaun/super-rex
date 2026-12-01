@@ -15,6 +15,7 @@ const MAX_ORCHESTRATORS: usize = 3;
 
 /// The four fields of the asked job that the score compares. A field the job
 /// was stored without is `None` (languages: `none`) and matches no other job.
+#[derive(Debug)]
 pub(super) struct Asked {
     work_type: Option<String>,
     size: Option<String>,

@@ -9,7 +9,7 @@ import { CHARTER_PART } from './brief'
 import { setAsking } from './ask'
 import { serveTreeLimit } from './budget'
 import { serveAnswer, servePolicy } from './commands'
-import { ASK_OWNER_TOOL, BUILD_TOOL_NAME, CANCEL_TOOL, CONTINUE_TOOL, GATE_CHECKS, MERGE_TOOL_NAME, NOTE_TOOL, RAISE_TOOL, REPORT_TOOL, SUBCOMMANDS, TOOLS, TREE_OPEN_TOOL_NAME } from './entries'
+import { ASK_OWNER_TOOL, BUILD_TOOL_NAME, CANCEL_TOOL, CONTINUE_TOOL, MERGE_TOOL_NAME, NOTE_TOOL, RAISE_TOOL, REPORT_TOOL, SUBCOMMANDS, TOOLS, TREE_OPEN_TOOL_NAME } from './entries'
 import { serveTreeOpen } from './entry'
 import { serveMergePolicy } from './merge-policy'
 import { notificationAnswer } from './notify'
@@ -44,9 +44,6 @@ export function register(on: On, parts: Parts): void {
   }
   for (const entry of TOOLS) {
     parts.tools.add(entry)
-  }
-  for (const check of GATE_CHECKS) {
-    parts.gateChecks.add(check)
   }
   for (const section of STATUS_SECTIONS) {
     parts.statusSections.add(section)

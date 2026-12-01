@@ -1,5 +1,5 @@
 //! `rex skills search`: reads the arguments of the `search` tool as JSON on
-//! stdin and prints the answer as one JSON line, for tests and gate A runs.
+//! stdin and prints the answer as one JSON line, for tests and measurement.
 
 use std::io::{self, Read};
 use std::path::{Path, PathBuf};
@@ -12,7 +12,7 @@ use super::keyword::KeywordSettings;
 use super::request::SearchRequest;
 use super::response::SearchError;
 use crate::commands::skills::SkillsError;
-use crate::commands::skills::serve::library::Libraries;
+use crate::commands::skills::library::Libraries;
 use crate::commands::stdout::print_line_to_stdout;
 
 /// Search the library in `libraries`, which the skills of `listed` join, with

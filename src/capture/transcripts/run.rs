@@ -2,8 +2,6 @@
 //! tokens, and the counts of a background run. It knows nothing of the store or of jobs.
 
 use std::collections::{BTreeSet, HashSet};
-use std::fs;
-use std::io::ErrorKind;
 use std::path::Path;
 
 use serde_json::Value;
@@ -11,6 +9,7 @@ use serde_json::Value;
 use crate::capture::error::CaptureError;
 use crate::capture::price::{Cost, cost_of};
 use crate::capture::tokens::TokenCounts;
+use crate::optional_file::read_if_present;
 
 /// The folders whose sub-folders are skills, as the two last parts of their paths: the
 /// skills folders of Claude Code, and the skill and orchestrator libraries of rex.
@@ -21,9 +20,13 @@ const SKILL_ROOTS: [(&str, &str); 3] = [
 ];
 
 /// The folders that hold Git worktrees, as the two last parts of their paths: the
-/// job and unit worktrees of rex, and the worktrees that Claude Code makes. A skill
-/// file below one is the work of a job, which briefs never send an agent to read.
+/// job worktrees that rex 0.7 made, and the worktrees that Claude Code makes. A skill file
+/// below one is the work of a job, which briefs never send an agent to read.
 const WORKTREE_ROOTS: [(&str, &str); 2] = [(".rex", "worktrees"), (".claude", "worktrees")];
+
+/// The end of the name of the folder beside a repo that holds its job worktrees,
+/// `<repo>.worktrees`. A skill file below it is the work of a job too.
+const JOB_WORKTREES_SUFFIX: &str = ".worktrees";
 
 /// What one transcript says about its run.
 #[derive(Debug, Clone, PartialEq, Eq, Default)]
@@ -79,14 +82,10 @@ pub fn read_transcript(path: &Path) -> Result<Option<TranscriptFacts>, CaptureEr
 
 /// The bytes of the transcript at `path`, or `None` when there is no file there.
 pub(crate) fn read_file(path: &Path) -> Result<Option<Vec<u8>>, CaptureError> {
-    match fs::read(path) {
-        Ok(contents) => Ok(Some(contents)),
-        Err(error) if error.kind() == ErrorKind::NotFound => Ok(None),
-        Err(source) => Err(CaptureError::ReadTranscript {
-            path: path.to_path_buf(),
-            source,
-        }),
-    }
+    read_if_present(path).map_err(|source| CaptureError::ReadTranscript {
+        path: path.to_path_buf(),
+        source,
+    })
 }
 
 /// Each record of a transcript, in order. `None` is a line that is not valid JSON,
@@ -100,7 +99,7 @@ pub(crate) fn records(contents: &[u8]) -> impl Iterator<Item = Option<Value>> {
 
 /// Facts gathered one record at a time. Some depend on later records: a request is
 /// split over several records, and a read fails only when a later result says so.
-#[derive(Default)]
+#[derive(Debug, Default)]
 struct Tally {
     facts: TranscriptFacts,
     has_first_user: bool,
@@ -111,6 +110,7 @@ struct Tally {
     skill_reads: Vec<SkillRead>,
 }
 
+#[derive(Debug)]
 struct SkillRead {
     tool_use_id: String,
     skill: String,
@@ -257,12 +257,17 @@ fn piece_count(input: &Value, key: &str) -> u64 {
 /// The skill a read file belongs to. A `SKILL.md` belongs to the skill that the folder
 /// holding it names. Any other Markdown file belongs to `<name>` when it is at or below
 /// `<root>/<name>/` for one of [`SKILL_ROOTS`], and to no skill when it is anywhere else.
-/// A file below one of [`WORKTREE_ROOTS`] belongs to no skill.
+/// A file below one of [`WORKTREE_ROOTS`] or below a `<repo>.worktrees` folder
+/// belongs to no skill.
 fn skill_of_path(path: &str) -> Option<&str> {
     let parts: Vec<&str> = path.split('/').collect();
+    let folders = &parts[..parts.len() - 1];
     let is_in_worktree = parts
         .windows(2)
-        .any(|window| WORKTREE_ROOTS.contains(&(window[0], window[1])));
+        .any(|window| WORKTREE_ROOTS.contains(&(window[0], window[1])))
+        || folders.iter().any(|folder| {
+            folder.len() > JOB_WORKTREES_SUFFIX.len() && folder.ends_with(JOB_WORKTREES_SUFFIX)
+        });
     if is_in_worktree {
         return None;
     }

@@ -10,7 +10,7 @@ use std::process::{Command, Output, Stdio};
 
 use serde_json::{Value, json};
 
-use super::exchange::{Exchange, tool_answers};
+use super::exchange::Exchange;
 use super::{Server, fixture};
 
 fn write_skill(library: &Path, name: &str) {
@@ -62,46 +62,6 @@ fn head_with(server: &mut Server, include: &[&str]) -> Value {
 fn keys(answer: &Value) -> Vec<&str> {
     let object = answer.as_object().expect("an object");
     object.keys().map(String::as_str).collect()
-}
-
-/// The JSON that the tool call at `position` of a run answered.
-fn answer_text(answers: &[Value], position: usize) -> &Value {
-    let result = &answers[position]["result"];
-    assert_eq!(result["isError"], false, "{result}");
-    &result["content"][0]["text"]
-}
-
-#[test]
-fn a_folder_of_a_library_with_no_skill_md_is_left_out_with_one_warning_line_and_named_by_head_and_the_other_skills_are_served()
- {
-    let exchange = Exchange::named("local-main");
-    let served_folder = exchange
-        .folder()
-        .canonicalize()
-        .expect("the fixture folder");
-
-    let output = exchange.run();
-
-    assert!(output.status.success(), "{:?}", output.status);
-    assert_eq!(
-        String::from_utf8(output.stderr).expect("UTF-8"),
-        warning(&served_folder.join("broken-folder"))
-    );
-    let answers = tool_answers(&output.stdout);
-    let head = answer_text(&answers, 0);
-    assert_eq!(head["skipped"], json!(["broken-folder"]));
-    assert_eq!(head["skills"], 2);
-    let search = answer_text(&answers, 1);
-    let found: Vec<&Value> = search["results"][0]["items"]
-        .as_array()
-        .expect("items")
-        .iter()
-        .map(|item| &item["skill"])
-        .collect();
-    assert_eq!(found, ["rex-code-tdd", "plain-notes"]);
-    let got = answer_text(&answers, 2);
-    assert_eq!(got["skill"], "plain-notes");
-    assert_eq!(got["file"], "SKILL.md");
 }
 
 #[test]

@@ -6,7 +6,7 @@ use std::path::Path;
 
 use serde_json::{Map, Value, json};
 
-use super::print_line_to_stderr;
+use crate::commands::init::print_line_to_stderr;
 use crate::commands::worktree::SETTINGS_FILE;
 
 /// The allow rule that lets an agent run every Bash command with no prompt.
@@ -113,26 +113,8 @@ mod tests {
         map
     }
 
-    #[test]
-    fn an_old_sandbox_is_turned_off_once_and_the_rest_stays() {
-        let mut settings = object(json!({
-            "sandbox": { "enabled": true, "failIfUnavailable": true, "network": { "allowLocalBinding": true } },
-            "permissions": { "blockWritesOutsideWorkingDirectories": true, "deny": ["Bash(sudo *)"] }
-        }));
-
-        let notices = turn_old_sandbox_off(&mut settings);
-
-        assert_eq!(notices.len(), 2, "got: {notices:?}");
-        assert_eq!(
-            Value::Object(settings.clone()),
-            json!({
-                "sandbox": { "enabled": false, "failIfUnavailable": true, "network": { "allowLocalBinding": true } },
-                "permissions": { "deny": ["Bash(sudo *)"] }
-            })
-        );
-        assert!(turn_old_sandbox_off(&mut settings).is_empty());
-    }
-
+    // A run of `rex init` over an old sandbox is proven through the binary; this
+    // test keeps the odd shapes a person's file may hold, which no such run writes.
     #[test]
     fn a_value_that_is_not_true_is_left_as_it_is() {
         for value in [

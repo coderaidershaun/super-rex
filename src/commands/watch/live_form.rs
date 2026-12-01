@@ -31,8 +31,10 @@ pub struct Snapshot {
 #[serde(deny_unknown_fields)]
 pub struct Versions {
     pub r#mod: String,
-    pub binary: String,
-    pub claude_code: String,
+    /// `None` until the mod has read it.
+    pub binary: Option<String>,
+    /// `None` until the mod has read it.
+    pub claude_code: Option<String>,
 }
 
 #[derive(Debug, Clone, Deserialize)]

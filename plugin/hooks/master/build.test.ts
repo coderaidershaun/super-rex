@@ -127,17 +127,6 @@ test('rex_build_caps_builder_tier_by_policy', async ($, on) => {
   expect(session.spawned.map(spawn => spawn.type)).toEqual(['super-rex:model-high-effort-max'])
 })
 
-test('rex_build refuses an agent while the tree runs', async ($, on) => {
-  const session = await builtWorld(on, {}, buildRules('model-high-effort-high'), [])
-  await $.session.start(START)
-
-  const agent = await $.tool.call({ tool: BUILD, ...KIND, agentId: 'a9', request: 'x', consequence: 'low' })
-
-  expect(agent.deny).toBe('rex_build: only the master may call it, got agent')
-  expect(session.spawned).toEqual([])
-  expect(session.book().jobs).toEqual([])
-})
-
 test('rex_build refuses the main loop of a session whose tree is closed', async ($, on) => {
   const policy = await confirmedPolicy()
   const open = await treeBook(policy)

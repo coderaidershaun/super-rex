@@ -2,4 +2,5 @@
 
 pub mod fixture;
 mod lifecycle;
+mod master_tree;
 mod migrate;

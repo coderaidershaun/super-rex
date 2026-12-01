@@ -155,7 +155,8 @@ function treeOf(tree: unknown, session: string, policy: StoredPolicy): RexTree |
     charterHash: textOf(tree, 'charter_hash') ?? '',
     policyHash: policy.hash,
     state: 'running',
-    ledgerNano: 0,
+    // A master_cost of null, when the old session's transcript is not found, counts as nothing: the store keeps no other record of the master's own spend.
+    ledgerNano: nanoOf(numberOf(field(tree, 'master_cost'), 'usd')),
     capNano: nanoOf(policy.policy.tree_usd),
     timeMs: null,
     deadlineAt: null,
@@ -169,9 +170,10 @@ function treeOf(tree: unknown, session: string, policy: StoredPolicy): RexTree |
 }
 
 /**
- * An open job comes back with what it has spent so far, as `rex limit` reads
- * it from the store, so its limit holds across a resume. A read that fails
- * leaves the spend at nothing, and the job still comes back.
+ * A job, open or closed, comes back with what it has spent so far, as `rex
+ * limit` reads it from the store, so its limit and the tree's budget hold
+ * across a resume. A read that fails leaves the spend at nothing, and the job
+ * still comes back.
  */
 async function withStoredSpend($: EngineInterface, job: RexJob): Promise<RexJob> {
   const ran = await $.process.run(['rex', 'limit', job.id, '--json'], { cwd: await $.session.root() })
@@ -211,7 +213,7 @@ async function storedTree($: EngineInterface, session: string, policy: StoredPol
     return `${NAME}: no open tree in the store of this repo, got none; the person starts one with /super-rex:orchestration-master <goal>`
   }
   const stored = listOf(shown, 'jobs').map(jobOf).filter((job): job is RexJob => job !== null)
-  const jobs = await Promise.all(stored.map(job => (isOpen(job) ? withStoredSpend($, job) : Promise.resolve(job))))
+  const jobs = await Promise.all(stored.map(job => withStoredSpend($, job)))
   const questions = listOf(shown, 'questions').map(questionOf).filter((question): question is RexQuestion => question !== null)
   return { tree, jobs, questions }
 }
@@ -256,7 +258,7 @@ export async function resumeTree($: EngineInterface, policy: StoredPolicy, secti
   if (typeof stored === 'string') {
     return stored
   }
-  // A resumed tree gets a budget and a time of the person's own choice again; what its jobs spent before counts against the budget.
+  // A resumed tree gets a budget and a time of the person's own choice again; what its master and its jobs spent before counts against the budget.
   const limits = await openLimits($, isInteractive, policy.policy)
   if (typeof limits === 'string') {
     return limits

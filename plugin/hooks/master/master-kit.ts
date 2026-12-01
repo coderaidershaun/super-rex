@@ -47,7 +47,7 @@ export type MasterOptions = WorldOptions & {
 export type SeenDialog = { readonly question: string; readonly header: string | null; readonly labels: readonly string[] }
 
 export { BUDGET_QUESTION, TIME_QUESTION }
-/** What the person answers the two dialogs of a tree that opens, unless a test says otherwise: the old default budget, and no time limit. */
+/** What the person answers the two dialogs of a tree that opens, unless a test says otherwise: the policy's default budget of $100,000, and no time limit. */
 export const DEFAULT_BUDGET = 'Extra high ($100,000)'
 export const DEFAULT_TIME = 'Unlimited'
 

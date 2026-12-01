@@ -3,8 +3,10 @@
 import { alertOf } from './alert'
 import type { Alert } from './alert'
 import { gitCommand } from './rm'
-import { hasShort, literal, machineReason, namedBy, runsOf, splitArgs, written } from './shell'
-import type { RmPlaces, Run, Word } from './shell'
+import { hasShort, machineReason, namedBy, runsOf, splitArgs } from './runs'
+import type { RmPlaces, Run } from './runs'
+import { literal, written } from './shell'
+import type { Word } from './shell'
 
 /** A command the guard stops by its program and words. */
 type Row = {

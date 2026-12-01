@@ -11,7 +11,7 @@ use super::request::{FormTerms, MAX_NEEDS, Need, RequestForm, SearchRequest, Tex
 use super::response::{
     Candidate, Dropped, Gap, Item, RequestResult, SearchError, SearchResponse, Slot, Tier,
 };
-use super::vocabulary::{TermGroup, Vocabulary};
+use crate::commands::skills::vocabulary::{TermGroup, Vocabulary};
 
 /// The one function that `rex skills search` and the `search` tool of
 /// `rex skills serve` both call.
@@ -91,6 +91,7 @@ fn check_arguments(request: &SearchRequest) -> Result<(), SearchError> {
 }
 
 /// What one form found, before the order and the page.
+#[derive(Debug)]
 struct Found {
     kept: Vec<Candidate>,
     gaps: Vec<Gap>,
@@ -111,7 +112,7 @@ fn answer_form(
     };
     let terms = FormTerms::read(form);
     let found = find(index, request, &terms, settings.ratio())?;
-    let ordered = order(index, &terms, found.kept);
+    let ordered = order(index, &terms, &found.kept);
     if offset > ordered.len() {
         return Err(SearchError::BadCursor {
             reason: "its offset is past the end of the list".to_owned(),
@@ -181,8 +182,8 @@ fn find(
     gaps.extend(required.gaps);
 
     let mut unrecognised = terms.unrecognised.clone();
-    let kinds = request.kinds.as_ref();
-    let categories = request.categories.as_ref();
+    let kinds = request.kinds.as_deref();
+    let categories = request.categories.as_deref();
     list_unknown_filter_words(TermGroup::Kinds, "kinds", kinds, &mut unrecognised);
     list_unknown_filter_words(
         TermGroup::Categories,
@@ -325,7 +326,7 @@ fn plain_gap(need: String, reason: &str) -> Gap {
 fn list_unknown_filter_words(
     group: TermGroup,
     field: &str,
-    words: Option<&Vec<String>>,
+    words: Option<&[String]>,
     unrecognised: &mut Vec<String>,
 ) {
     for word in words.into_iter().flatten() {
@@ -335,15 +336,11 @@ fn list_unknown_filter_words(
     }
 }
 
-fn passes(
-    entry: &SkillEntry,
-    kinds: Option<&Vec<String>>,
-    categories: Option<&Vec<String>>,
-) -> bool {
+fn passes(entry: &SkillEntry, kinds: Option<&[String]>, categories: Option<&[String]>) -> bool {
     let metadata = entry.metadata.as_ref();
     let kind = metadata.map(|metadata| Slot::Kind(metadata.kind).to_string());
     let category = metadata.map(|metadata| metadata.category.clone());
-    let holds = |filter: Option<&Vec<String>>, value: Option<String>| match (filter, value) {
+    let holds = |filter: Option<&[String]>, value: Option<String>| match (filter, value) {
         (None, _) => true,
         (Some(filter), Some(value)) => filter.contains(&value),
         (Some(_), None) => false,

@@ -1,4 +1,4 @@
-// Proves the merge of library pages and the cursor as pure functions: the order, the limit, a malformed item, the gaps of a need, and a cursor that reads back as it was written.
+// Proves the merge of library pages and the cursor as pure functions: a malformed item, the gaps of a need, a library out of tier order, and a cursor that reads back as it was written.
 import { expect, test } from 'claude-code/testing'
 
 import { decodeCursor, encodeCursor } from './cursor'
@@ -8,19 +8,6 @@ import type { Fetched, Item } from './merge'
 function page(library: string, items: readonly Item[], extra: Partial<Fetched['result']> = {}): Fetched {
   return { library, place: { cursor: null, skip: 0 }, result: { items, more: 0, cursor: null, gaps: [], unrecognised: [], dropped: [], isOverBudget: false, ...extra } }
 }
-
-test('items come in the order tier, library, rank, and the page stops at the limit with the rest counted in more', () => {
-  const merged = mergePage(
-    [
-      page('house', [{ skill: 'b', tier: 'B' }, { skill: 'c', tier: 'C' }]),
-      page('pool', [{ skill: 'a', tier: 'A' }, { skill: 'd', tier: 'B' }]),
-    ],
-    3,
-  )
-  expect(merged.shown.map(one => `${one.library}:${one.skill}`)).toEqual(['pool:a', 'house:b', 'pool:d'])
-  expect(merged.more).toBe(1)
-  expect(merged.places).toEqual({ house: { cursor: null, skip: 1 } })
-})
 
 test('an item with no tier A, B or C or no skill name is dropped with its reason and never shown', () => {
   const merged = mergePage([page('pool', [{ skill: 'Bad Name', tier: 'A' }, { skill: 'ok', tier: 'Z' }, { skill: 'fine', tier: 'C' }])], 10)

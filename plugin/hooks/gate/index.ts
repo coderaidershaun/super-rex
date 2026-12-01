@@ -3,7 +3,7 @@ import type { AgentSpawnInput, AgentSpawnResult, EngineInterface, HookFailure, O
 
 import type { RexBook, RexJob } from '../../types'
 import { fail, markDegraded, newestOpenJob, readBook, setLimit } from '../book/index'
-import type { GateCheck, Parts } from '../parts'
+import type { Parts } from '../parts'
 import { treeAtLimit } from '../master/budget'
 import { treeSpentNano } from '../master/gates'
 import { treeLimitRefusal } from '../master/tree-limits'
@@ -12,14 +12,6 @@ import { agentArgRefusal, agentKindRefusal, depthVerdict, forkRefusal, isMergeCo
 import { LIMIT_SUBCOMMAND, serveLimit } from './limit'
 
 export { isMergeCommand, isOwnSpawn, jobOfLoop, refusedAgentArg } from './checks'
-
-export const GATE_CHECKS: readonly GateCheck[] = [
-  { name: 'spend', site: { kind: 'agent', at: 'both' }, failure: 'open' },
-  { name: 'depth', site: { kind: 'agent', at: 'agent.spawn' }, failure: 'closed' },
-  { name: 'fork', site: { kind: 'agent', at: 'agent.spawn' }, failure: 'closed' },
-  { name: 'job-agent', site: { kind: 'agent', at: 'both' }, failure: 'closed' },
-  { name: 'merge-tripwire', site: { kind: 'tool', tool: 'Bash' }, failure: 'closed' },
-]
 
 /** A job of a master tree starts no agent while its tree stands at its budget or its time; the mod asks the person at once, and tells the master. */
 async function treeAtLimitRefusal($: EngineInterface, book: RexBook, job: RexJob): Promise<string | null> {
@@ -208,10 +200,8 @@ function spawnDeny(refusal: string | null): AgentSpawnResult | null {
   return refusal === null ? null : { deny: refusal }
 }
 
+// Each check's `.catch` decides how it fails: spend fails open and records the failure; depth, fork, job-agent and merge-tripwire fail closed.
 export function register(on: On, parts: Parts): void {
-  for (const check of GATE_CHECKS) {
-    parts.gateChecks.add(check)
-  }
   parts.subcommands.add(LIMIT_SUBCOMMAND)
 
   on('tool.call', { tool: 'Agent' }, async ($, e, next) => {

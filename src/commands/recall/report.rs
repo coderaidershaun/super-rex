@@ -7,7 +7,7 @@ use crate::capture::{Cost, TokenCounts};
 use crate::store::StorePaths;
 use crate::store::status::Status;
 
-#[derive(Serialize)]
+#[derive(Debug, Serialize)]
 pub(super) struct Report {
     pub(super) schema: u32,
     pub(super) job: String,
@@ -17,7 +17,7 @@ pub(super) struct Report {
     pub(super) unused: Vec<Unused>,
 }
 
-#[derive(Serialize)]
+#[derive(Debug, Serialize)]
 pub(super) struct Lesson {
     pub(super) feedback: i64,
     pub(super) job: String,
@@ -31,7 +31,7 @@ pub(super) struct Lesson {
     pub(super) text: String,
 }
 
-#[derive(Serialize)]
+#[derive(Debug, Serialize)]
 pub(super) struct Group {
     pub(super) name: String,
     /// `None` when the newest job of the name stored no version, as a plan
@@ -127,7 +127,7 @@ impl Group {
     }
 }
 
-#[derive(Serialize)]
+#[derive(Debug, Serialize)]
 pub(super) struct Unused {
     pub(super) name: String,
     pub(super) version: i64,

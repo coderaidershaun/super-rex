@@ -6,7 +6,10 @@ mod status;
 mod transcript;
 
 /// The recorded session in a store, shared with the contract tests.
-#[allow(dead_code)]
+#[allow(
+    dead_code,
+    reason = "the integration tests use part of the fixture the contract tests share"
+)]
 #[path = "../../contract/capture/fixture.rs"]
 mod recorded;
 

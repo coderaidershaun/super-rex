@@ -168,3 +168,19 @@ fn a_file_of_another_version_or_not_json_is_not_read() {
 
     assert_eq!(snapshots.len(), 1, "only the snapshot loads");
 }
+
+// The mod's book keeps `binary` and `claudeCode` null until they are read, and
+// writes them as they are.
+#[test]
+fn a_snapshot_whose_versions_are_not_read_yet_still_loads() {
+    let unread = FIXTURE
+        .replace("\"binary\": \"0.9.0\"", "\"binary\": null")
+        .replace("\"claude_code\": \"2.1.325\"", "\"claude_code\": null");
+    assert_ne!(unread, FIXTURE);
+
+    let part = Snapshot::parse(&unread)
+        .expect("a snapshot with null versions loads")
+        .part(WRITTEN_MS);
+
+    assert_eq!(part.jobs.len(), 2);
+}

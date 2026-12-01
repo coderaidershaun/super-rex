@@ -1,10 +1,10 @@
-// Proves the four book changes this unit needs: a lint key kept once, a merge done, a skill opened and a run's output file, each with the event the store expects.
+// Proves two pure changes of the book: a merge done and a skill opened, each with the event the store expects.
 import { expect, test } from 'claude-code/testing'
 
 import type { RexBook } from '../../types'
 import { emptyBook, newIngest } from '../book/events'
 import { mergeDoneIn, openJobIn } from '../book/jobs'
-import { lintAttemptIn, runOutputIn, skillOpenIn, startRunIn } from '../book/runs'
+import { skillOpenIn, startRunIn } from '../book/runs'
 import { ROOT, SESSION, START_MS } from '../book/kit'
 
 function bookWithJobAndRun(): RexBook {
@@ -30,21 +30,6 @@ function bookWithJobAndRun(): RexBook {
   return startRunIn(opened, run, START_MS)
 }
 
-function kinds(book: RexBook): string[] {
-  return (book.ingest?.queue ?? []).map(event => event.kind)
-}
-
-test('a lint key is kept once and a later brief of it gets the stored attempt', () => {
-  const book = bookWithJobAndRun()
-  const first = lintAttemptIn(book, { key: 'main|0gaq820001|T2', findings: ['Acceptance: is missing'], at: START_MS })
-  const second = lintAttemptIn(first.book, { key: 'main|0gaq820001|T2', findings: [], at: START_MS + 1 })
-
-  expect(first.stored).toBeNull()
-  expect(second.stored).toEqual({ key: 'main|0gaq820001|T2', findings: ['Acceptance: is missing'], at: START_MS })
-  expect(second.book.lintAttempts).toHaveLength(1)
-  expect(kinds(second.book)).toEqual(kinds(book))
-})
-
 test('a merge done is a merged delivery of the job and one merge.done event', () => {
   const book = bookWithJobAndRun()
   const done = { repo: ROOT, base: 'main', branch: 'rex/0gaq820001', mergeCommit: 'c1' }
@@ -61,10 +46,4 @@ test('a skill opened is kept on its run once and sent as skill.open', () => {
 
   expect(opened.runs[0]?.skillsOpened).toEqual(['rex-code-tdd/mocking.md'])
   expect(opened.ingest?.queue.at(-1)).toMatchObject({ kind: 'skill.open', agent: 'a1', job: '0gaq820001', data: { agent_id: 'a1', skill: 'rex-code-tdd', file: 'mocking.md', hash: 'sha256:00', how: 'rex_skill', library: 'super-rex', changed: false } })
-})
-
-test('a run keeps its output file, which its end then names', () => {
-  const book = runOutputIn(bookWithJobAndRun(), 'a1', `${ROOT}/.rex/plans/0gaq820001/engineer.md`)
-
-  expect(book.runs[0]?.outputFile).toBe(`${ROOT}/.rex/plans/0gaq820001/engineer.md`)
 })

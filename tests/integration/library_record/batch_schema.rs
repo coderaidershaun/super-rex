@@ -128,7 +128,7 @@ fn the_schema_names_each_key_of_the_record_two_example_batch() {
     }
 }
 
-// A mod of the version before sends none of these keys, and its batches must
+// A mod from before record version 2 sends none of these keys, and its batches must
 // still fit, so the schema may name them but not ask for them.
 #[test]
 fn each_key_of_record_two_is_named_and_none_is_required() {

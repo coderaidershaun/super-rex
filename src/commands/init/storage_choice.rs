@@ -3,6 +3,8 @@
 
 use std::io::{self, BufRead, Write};
 
+use super::FlagPair;
+
 /// The question that a run with neither storage flag asks at a terminal.
 pub(super) const QUESTION: &str = "rex init: keep a record of jobs in .rex/rex.db? It is needed by rex jobs, rex job show, recall, feedback, the cost of record and /super-rex:orchestration-master resume; without it the record of a job ends with its session, and rex watch shows only the snapshots that sessions wrote in the last week. [Y/n] ";
 
@@ -10,11 +12,10 @@ pub(super) const QUESTION: &str = "rex init: keep a record of jobs in .rex/rex.d
 pub(super) const OFF_NOTICE: &str = "rex init: storage is off, so rex jobs, rex job show, recall, feedback, the cost of record and /super-rex:orchestration-master resume have nothing to read, and rex watch shows only the snapshots that sessions wrote in the last week; run rex init --with-storage to turn it on";
 
 /// What a run asks of storage, before any question.
+#[derive(Debug)]
 pub(super) struct StorageFlags {
-    /// `--with-storage`.
-    pub(super) is_with: bool,
-    /// `--without-storage`.
-    pub(super) is_without: bool,
+    /// `--with-storage` or `--without-storage`.
+    pub(super) asked: FlagPair,
     /// The config already keeps the record: a later run never turns it off.
     pub(super) was_on: bool,
     /// Both standard input and standard output are a terminal, so a person can answer.
@@ -33,10 +34,10 @@ pub(super) fn choose(
     input: &mut impl BufRead,
     output: &mut impl Write,
 ) -> io::Result<bool> {
-    if flags.is_with || flags.was_on {
+    if flags.asked == FlagPair::On || flags.was_on {
         return Ok(true);
     }
-    if flags.is_without || !flags.is_terminal {
+    if flags.asked == FlagPair::Off || !flags.is_terminal {
         return Ok(false);
     }
     loop {
@@ -58,14 +59,12 @@ pub(super) fn choose(
 mod tests {
     use super::*;
 
-    fn flags(is_with: bool, is_without: bool, was_on: bool, is_terminal: bool) -> StorageFlags {
-        StorageFlags {
-            is_with,
-            is_without,
-            was_on,
-            is_terminal,
-        }
-    }
+    /// A run at a terminal with no flag and no config that keeps the record.
+    const AT_TERMINAL: StorageFlags = StorageFlags {
+        asked: FlagPair::Neither,
+        was_on: false,
+        is_terminal: true,
+    };
 
     fn answer(flags: &StorageFlags, typed: &str) -> (bool, String) {
         let mut output = Vec::new();
@@ -75,14 +74,14 @@ mod tests {
 
     #[test]
     fn a_terminal_run_with_no_flag_asks_and_an_empty_answer_means_yes() {
-        let (chosen, asked) = answer(&flags(false, false, false, true), "\n");
+        let (chosen, asked) = answer(&AT_TERMINAL, "\n");
         assert!(chosen);
         assert_eq!(asked, QUESTION);
     }
 
     #[test]
     fn a_terminal_run_takes_no_and_asks_again_after_another_answer() {
-        let (chosen, asked) = answer(&flags(false, false, false, true), "maybe\nN\n");
+        let (chosen, asked) = answer(&AT_TERMINAL, "maybe\nN\n");
         assert!(!chosen);
         assert_eq!(
             asked,
@@ -92,21 +91,40 @@ mod tests {
 
     #[test]
     fn the_end_of_input_at_the_question_means_yes() {
-        assert!(answer(&flags(false, false, false, true), "").0);
+        assert!(answer(&AT_TERMINAL, "").0);
     }
 
     #[test]
     fn a_flag_or_a_config_that_keeps_the_record_asks_nothing() {
         assert_eq!(
-            answer(&flags(true, false, false, true), "n\n"),
+            answer(
+                &StorageFlags {
+                    asked: FlagPair::On,
+                    ..AT_TERMINAL
+                },
+                "n\n"
+            ),
             (true, String::new())
         );
         assert_eq!(
-            answer(&flags(false, true, false, true), "y\n"),
+            answer(
+                &StorageFlags {
+                    asked: FlagPair::Off,
+                    ..AT_TERMINAL
+                },
+                "y\n"
+            ),
             (false, String::new())
         );
         assert_eq!(
-            answer(&flags(false, true, true, true), "n\n"),
+            answer(
+                &StorageFlags {
+                    asked: FlagPair::Off,
+                    was_on: true,
+                    ..AT_TERMINAL
+                },
+                "n\n"
+            ),
             (true, String::new())
         );
     }
@@ -114,7 +132,13 @@ mod tests {
     #[test]
     fn a_run_with_no_terminal_keeps_storage_off_and_asks_nothing() {
         assert_eq!(
-            answer(&flags(false, false, false, false), "y\n"),
+            answer(
+                &StorageFlags {
+                    is_terminal: false,
+                    ..AT_TERMINAL
+                },
+                "y\n"
+            ),
             (false, String::new())
         );
     }

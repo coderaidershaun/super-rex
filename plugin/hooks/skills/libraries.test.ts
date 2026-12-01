@@ -120,7 +120,7 @@ test('a skill with no card is read in the one order: the plugin library, the lis
   expect(session.book().jobs[0]?.plan?.manifest).toEqual([{ skill: 'second-and-project', file: 'SKILL.md', hash: `sha256:${await hexOf('second copy\n')}`, source: 'plugin', library: 'second' }])
 })
 
-// This answer holds before the one order too, when only one library was ever asked. It guards the rule that a library that does not answer passes a file on to folders only.
+// Guards the rule that a library that does not answer passes a file on to the local folders only, never to another library.
 test('while the plugin library does not answer, a skill with no card comes from a later folder and never from another library', async ($, on) => {
   const second = library({ 'second-and-project/SKILL.md': 'second copy\n' }, { server: SECOND_SERVER, head: {} })
   const house = library({})
@@ -270,7 +270,7 @@ function projectCard(hex: string): RexCandidate {
   return candidateOf({ skill: 'house-style', tier: 'B', slot: 'method', placement: 'full', why: 'declared: activity review', sha256: hex }, 'local-project', 0)
 }
 
-// The rex_skill answer of this test holds before the one order too: .claude/skills of the repo came before the person's own. What is new is that no library is asked for a skill whose card is of a local folder.
+// The repo's .claude/skills comes before the person's own, and no library is asked for a skill whose card is of a local folder.
 test("the same skill name in the repo's .claude/skills and in ~/.claude/skills resolves to the repo's in rex_assign, rex_job_plan and rex_skill", async ($, on) => {
   const hex = await hexOf('project house\n')
   assignFiles(on, { overlay: null, cap: null })

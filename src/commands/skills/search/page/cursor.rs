@@ -3,17 +3,18 @@
 
 use serde::Serialize;
 use serde_json::Value;
-use sha2::{Digest, Sha256};
 
 use super::super::index::IndexVersion;
 use super::super::keyword::KeywordSettings;
 use super::super::request::{RequestForm, SearchRequest};
 use super::super::response::SearchError;
+use crate::hash::sha256_hex;
 
 const CURSOR_TAG: &str = "c1";
 const BINDING_DIGITS: usize = 16;
 
 /// What binds a cursor to one request on one version of the library.
+#[derive(Debug)]
 pub(crate) struct CursorKey {
     version: String,
     request: String,
@@ -50,10 +51,7 @@ impl CursorKey {
             keyword_ratio: settings.changed_ratio(),
         };
         let text = serde_json::to_string(&bound).expect("a request form is JSON");
-        let digest: String = Sha256::digest(text.as_bytes())
-            .iter()
-            .map(|byte| format!("{byte:02x}"))
-            .collect();
+        let digest = sha256_hex(text.as_bytes());
         let version = version.0.strip_prefix("sha256:").unwrap_or(&version.0);
         CursorKey {
             version: version.chars().take(BINDING_DIGITS).collect(),

@@ -2,8 +2,10 @@
 // It reads the command as text and follows no symbolic link, so it is a tripwire for a wrong path, not a sandbox.
 import { alertOf } from './alert'
 import type { Alert } from './alert'
-import { baseName, clearable, hasShort, isAtOrBelow, isBelow, literal, machineReason, namedBy, runsOf, splitArgs } from './shell'
-import type { Named, RmPlaces, Run, Word } from './shell'
+import { clearable, hasShort, isAtOrBelow, isBelow, machineReason, namedBy, runsOf, splitArgs } from './runs'
+import type { Named, RmPlaces, Run } from './runs'
+import { baseName, literal } from './shell'
+import type { Word } from './shell'
 
 /** One recursive rm the guard stops: the folder as the guard resolved it, and why it is not one to delete. */
 export type RmAlert = { readonly target: string; readonly reason: string }

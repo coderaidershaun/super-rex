@@ -1,4 +1,4 @@
-// Fitness test of the third Never line: an observer that throws never blocks a prompt, a tool call or a spawn, and its job is marked degraded.
+// Fitness test of the rule that a failed observer never blocks: an observer that throws never blocks a prompt, a tool call or a spawn, and its job is marked degraded.
 import { expect, test } from 'claude-code/testing'
 import type { AgentSpawnInput, PromptSubmitInput, TurnStepResult } from 'claude-code'
 

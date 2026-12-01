@@ -142,3 +142,34 @@ pub struct Selection {
     pub conflict: Vec<Overridden>,
     pub inputs: Inputs,
 }
+
+impl Selection {
+    pub fn rule_ids(&self) -> Vec<&'static str> {
+        self.rules.iter().map(|rule| rule.id()).collect()
+    }
+
+    pub fn conflict_names(&self) -> Vec<&'static str> {
+        self.conflict.iter().map(|cap| cap.name()).collect()
+    }
+
+    /// The rule ids as one comma list, empty when no rule fired: the form that
+    /// `rex oms` prints and the `role` row stores.
+    pub fn rules_text(&self) -> String {
+        self.rule_ids().join(",")
+    }
+
+    /// The overridden caps as one comma list, `none` when the floor overrode
+    /// none: the form that `rex oms` prints and the `role` row stores.
+    pub fn conflict_text(&self) -> String {
+        names_or_none(&self.conflict_names())
+    }
+}
+
+/// `names` as one comma list, or `none` when there are none.
+pub fn names_or_none(names: &[&str]) -> String {
+    if names.is_empty() {
+        "none".to_owned()
+    } else {
+        names.join(",")
+    }
+}

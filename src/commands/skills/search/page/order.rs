@@ -11,15 +11,11 @@ use super::super::response::{Candidate, Tier};
 /// a tier, each round gives each need that the earlier items cover least
 /// often its best open item, so every need is covered once before any need
 /// repeats. A placed skill brings the skills it requires right after it.
-pub(crate) fn order(
-    index: &Index,
-    terms: &FormTerms,
-    candidates: Vec<Candidate>,
-) -> Vec<Candidate> {
-    let keys = need_keys(terms, &candidates);
+pub(crate) fn order(index: &Index, terms: &FormTerms, candidates: &[Candidate]) -> Vec<Candidate> {
+    let keys = need_keys(terms, candidates);
     let mut placing = Placing {
         index,
-        candidates: &candidates,
+        candidates,
         placed: vec![false; candidates.len()],
         ordered: Vec::new(),
         times_covered: BTreeMap::new(),
@@ -61,8 +57,7 @@ impl Placing<'_> {
                 if self.times(key) >= round {
                     continue;
                 }
-                if let Some(pick) = best_under(self.index, self.candidates, &self.placed, key, tier)
-                {
+                if let Some(pick) = self.best_under(key, tier) {
                     self.place(pick);
                 }
             }
@@ -78,6 +73,41 @@ impl Placing<'_> {
 
     fn times(&self, key: &Need) -> usize {
         self.times_covered.get(key).copied().unwrap_or(0)
+    }
+
+    /// The best open candidate of `tier` that holds `key`.
+    fn best_under(&self, key: &Need, tier: Tier) -> Option<usize> {
+        let (index, candidates) = (self.index, self.candidates);
+        let open = (0..candidates.len()).filter(|&at| {
+            let candidate = &candidates[at];
+            !self.placed[at] && candidate.tier == tier && candidate.needs.contains(key)
+        });
+        let entry = |at: usize| &index.skills[candidates[at].skill];
+        if tier == Tier::C {
+            open.min_by(|&left, &right| {
+                let relevance = |at: usize| candidates[at].relevance.unwrap_or(f64::MIN);
+                relevance(right)
+                    .total_cmp(&relevance(left))
+                    .then_with(|| entry(left).name.cmp(&entry(right).name))
+                    .then_with(|| {
+                        entry(left)
+                            .library_priority
+                            .cmp(&entry(right).library_priority)
+                    })
+            })
+        } else {
+            open.min_by_key(|&at| {
+                let candidate = &candidates[at];
+                let held = candidate.needs.iter();
+                let held = held.filter(|need| matches!(need, Need::Fact(_) | Need::Term { .. }));
+                (
+                    entry(at).library_priority,
+                    std::cmp::Reverse(held.count()),
+                    candidate.through_alias,
+                    entry(at).name.clone(),
+                )
+            })
+        }
     }
 
     fn place(&mut self, at: usize) {
@@ -144,43 +174,4 @@ fn need_keys(terms: &FormTerms, candidates: &[Candidate]) -> Vec<Need> {
         }
     }
     keys
-}
-
-fn best_under(
-    index: &Index,
-    candidates: &[Candidate],
-    placed: &[bool],
-    key: &Need,
-    tier: Tier,
-) -> Option<usize> {
-    let open = (0..candidates.len()).filter(|&at| {
-        let candidate = &candidates[at];
-        !placed[at] && candidate.tier == tier && candidate.needs.contains(key)
-    });
-    let entry = |at: usize| &index.skills[candidates[at].skill];
-    if tier == Tier::C {
-        open.min_by(|&left, &right| {
-            let relevance = |at: usize| candidates[at].relevance.unwrap_or(f64::MIN);
-            relevance(right)
-                .total_cmp(&relevance(left))
-                .then_with(|| entry(left).name.cmp(&entry(right).name))
-                .then_with(|| {
-                    entry(left)
-                        .library_priority
-                        .cmp(&entry(right).library_priority)
-                })
-        })
-    } else {
-        open.min_by_key(|&at| {
-            let candidate = &candidates[at];
-            let held = candidate.needs.iter();
-            let held = held.filter(|need| matches!(need, Need::Fact(_) | Need::Term { .. }));
-            (
-                entry(at).library_priority,
-                std::cmp::Reverse(held.count()),
-                candidate.through_alias,
-                entry(at).name.clone(),
-            )
-        })
-    }
 }

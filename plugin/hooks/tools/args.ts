@@ -28,8 +28,8 @@ export function argsOf(event: object): Args {
   return Object.fromEntries(Object.entries(event).filter(([key]) => !ENGINE_KEYS.has(key)))
 }
 
-export function field(args: Args, key: string): unknown {
-  return Object.hasOwn(args, key) ? args[key] : undefined
+export function field(args: object, key: string): unknown {
+  return Object.hasOwn(args, key) ? Reflect.get(args, key) : undefined
 }
 
 export function textArg(tool: string, args: Args, key: string, todo: string): string | Refused {
@@ -46,7 +46,7 @@ export function optionalText(tool: string, args: Args, key: string, todo: string
 }
 
 /** One of a fixed list of words, or null when the argument is left out. */
-export function optionalWord<T extends string>(tool: string, args: Args, key: string, words: readonly T[]): T | null | Refused {
+export function optionalWord<T extends string>(tool: string, args: object, key: string, words: readonly T[]): T | null | Refused {
   const value = field(args, key)
   if (value === undefined || value === null) {
     return null
@@ -55,7 +55,7 @@ export function optionalWord<T extends string>(tool: string, args: Args, key: st
   return word ?? refused(tool, `${key} must be one of ${words.join(', ')}`, value, `call it again with one of them`)
 }
 
-export function word<T extends string>(tool: string, args: Args, key: string, words: readonly T[]): T | Refused {
+export function word<T extends string>(tool: string, args: object, key: string, words: readonly T[]): T | Refused {
   const value = optionalWord(tool, args, key, words)
   return value === null ? refused(tool, `${key} must be one of ${words.join(', ')}`, undefined, 'call it again with one of them') : value
 }

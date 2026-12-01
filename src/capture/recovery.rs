@@ -13,6 +13,7 @@ use super::error::CaptureError;
 use super::place::main_transcript;
 use super::rows::{self, RecoveredRun};
 use super::transcripts::text_at;
+use crate::optional_file::read_if_present;
 use crate::store::Store;
 
 /// What one metadata file says about its run.
@@ -36,6 +37,7 @@ pub(super) struct Recovery {
 }
 
 /// A run that left no line: its metadata file has no row.
+#[derive(Debug)]
 struct Unrecorded {
     job_id: String,
     agent_id: String,
@@ -68,10 +70,8 @@ pub(super) fn first_record_at(path: &Path) -> io::Result<Option<String>> {
 /// The file exists and cannot be read, or is not a JSON object. Claude Code
 /// rewrites the file, so a read can also catch it half written.
 pub(super) fn read_metadata(path: &Path) -> io::Result<Option<Metadata>> {
-    let bytes = match fs::read(path) {
-        Ok(bytes) => bytes,
-        Err(error) if error.kind() == ErrorKind::NotFound => return Ok(None),
-        Err(error) => return Err(error),
+    let Some(bytes) = read_if_present(path)? else {
+        return Ok(None);
     };
     let file: Value = serde_json::from_slice(&bytes)?;
     if !file.is_object() {
@@ -109,32 +109,36 @@ pub(super) fn recover(store: &mut Store, session_id: &str) -> Result<Recovery, C
     let Some(folder) = subagents_folder(Path::new(&main), session_id) else {
         return Ok(recovery);
     };
-    let found = unrecorded_runs(store, session_id, &folder, &mut recovery)?;
-    if found.is_empty() {
-        return Ok(recovery);
-    }
-    store.write(|tx| {
-        let seen_at = rows::now_text(tx)?;
-        for run in &found {
-            let run = RecoveredRun {
-                job_id: &run.job_id,
-                session_id,
-                agent_id: &run.agent_id,
-                transcript: &run.transcript,
-                first_at: &run.first_at,
-                seen_at: &seen_at,
-            };
-            rows::upsert_recovered(tx, &run)?;
+    // A run is tied to its job through the row of its parent. So the rows one pass
+    // writes let the next pass tie the runs below them, and the search ends with
+    // the first pass that ties no run.
+    loop {
+        let found = unrecorded_runs(store, session_id, &folder, &mut recovery)?;
+        if found.is_empty() {
+            return Ok(recovery);
         }
-        Ok::<_, CaptureError>(())
-    })?;
-    recovery.added = found.len();
-    Ok(recovery)
+        store.write(|tx| {
+            let seen_at = rows::now_text(tx)?;
+            for run in &found {
+                let run = RecoveredRun {
+                    job_id: &run.job_id,
+                    session_id,
+                    agent_id: &run.agent_id,
+                    transcript: &run.transcript,
+                    first_at: &run.first_at,
+                    seen_at: &seen_at,
+                };
+                rows::upsert_recovered(tx, &run)?;
+            }
+            Ok::<_, CaptureError>(())
+        })?;
+        recovery.added += found.len();
+    }
 }
 
 /// The runs in `folder` that have a metadata file and no row, each with the job of
-/// the session that was open at its transcript's first record. A run with no such
-/// job is left out.
+/// the session that it or its parent works for and that was open at its transcript's
+/// first record. A run with no such job, such as a helper of a master, is left out.
 // SMELL: a run that started while no job was open never gets a row, so every read of
 // the session's jobs opens its transcript again to find that out, which costs one
 // first line for each such run. Remembering those runs needs saved state and a write
@@ -174,10 +178,19 @@ fn unrecorded_runs(
             recovery.has_unreadable_file = true;
             None
         });
-        let (Some(first_at), Some(transcript)) = (first_at, transcript.to_str()) else {
+        let metadata = read_metadata(&entry.path()).unwrap_or_else(|_| {
+            recovery.has_unreadable_file = true;
+            None
+        });
+        let (Some(first_at), Some(transcript), Some(metadata)) =
+            (first_at, transcript.to_str(), metadata)
+        else {
             continue;
         };
-        if let Some(job_id) = rows::job_open_at(store.conn(), session_id, &first_at)? {
+        let parent = metadata.parent_agent_id.as_deref();
+        if let Some(job_id) =
+            rows::job_of_run_at(store.conn(), session_id, agent, parent, &first_at)?
+        {
             found.push(Unrecorded {
                 job_id,
                 agent_id: agent.to_owned(),

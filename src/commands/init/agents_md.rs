@@ -1,12 +1,11 @@
 //! Puts the rex sections on top of `AGENTS.md`, so agents run `rex codebase`
 //! and `rex smells` instead of walking the tree by hand.
 
-use std::fs;
-use std::io::ErrorKind;
 use std::path::Path;
 
 use super::file_change::{FileChange, ProjectWrite, contains_marker, write_unless_linked};
 use crate::error::RexError;
+use crate::optional_file::read_if_present;
 
 pub(super) const AGENTS_FILENAME: &str = "AGENTS.md";
 
@@ -49,11 +48,10 @@ pub(super) fn ensure_rex_sections(cwd: &Path) -> Result<FileChange, RexError> {
 
     // The file is read as bytes because a file that is not valid UTF-8 must
     // not fail the command after the bundle is already installed.
-    let existing = match fs::read(&path) {
-        Ok(bytes) => Some(bytes),
-        Err(source) if source.kind() == ErrorKind::NotFound => None,
-        Err(source) => return Err(RexError::Io { path, source }),
-    };
+    let existing = read_if_present(&path).map_err(|source| RexError::Io {
+        path: path.clone(),
+        source,
+    })?;
 
     let mut contents =
         format!("{CODEBASE_MARKER}\n{CODEBASE_SECTION_BODY}\n{SMELLS_SECTION_BODY}").into_bytes();

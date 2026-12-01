@@ -33,7 +33,7 @@ fn index_document(libraries: &[&Path]) -> Value {
     serde_json::from_slice(&output.stdout).expect("index.json is JSON")
 }
 
-fn skills(document: &Value) -> &Vec<Value> {
+fn skills(document: &Value) -> &[Value] {
     document["skills"].as_array().expect("skills is a list")
 }
 

@@ -1,5 +1,5 @@
-// What the master module adds to the shared tables, as data: its sub-commands, its tools, and its gate checks; its own hooks serve each one.
-import type { GateCheck, Subcommand, ToolEntry } from '../parts'
+// What the master module adds to the shared tables, as data: its sub-commands and its tools; its own hooks serve each one.
+import type { Subcommand, ToolEntry } from '../parts'
 
 export const POLICY_SUBCOMMAND: Subcommand = { name: 'policy', summary: 'Shows, confirms or sets what a master may decide as you', grantsAuthority: true }
 export const ANSWER_SUBCOMMAND: Subcommand = { name: 'answer', summary: 'Answers a parked question as you', grantsAuthority: true }
@@ -134,10 +134,3 @@ export const TOOLS: readonly ToolEntry[] = [TREE_OPEN_TOOL, BUILD_TOOL, CONTINUE
 export const TREE_OPEN_TOOL_NAME = 'mcp__super-rex__rex_tree_open'
 export const BUILD_TOOL_NAME = 'mcp__super-rex__rex_build'
 export const MERGE_TOOL_NAME = 'mcp__super-rex__rex_merge'
-
-export const GATE_CHECKS: readonly GateCheck[] = [
-  { name: 'tree-ledger', site: { kind: 'tool', tool: BUILD_TOOL_NAME }, failure: 'closed' },
-  { name: 'rate-limit-pause', site: { kind: 'tool', tool: BUILD_TOOL_NAME }, failure: 'closed' },
-  { name: 'max-jobs', site: { kind: 'tool', tool: BUILD_TOOL_NAME }, failure: 'closed' },
-  { name: 'policy-merge', site: { kind: 'tool', tool: MERGE_TOOL_NAME }, failure: 'closed' },
-]

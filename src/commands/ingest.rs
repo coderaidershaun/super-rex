@@ -10,10 +10,10 @@ use serde_json::Value;
 use super::skills::describe;
 use super::stdout::print_line_to_stdout;
 use crate::ingest::{IngestError, ingest};
-use crate::store::{Store, StoreError, StorePaths};
+use crate::store::{CONFIG_FILE, Store, StoreError, StorePaths, is_storage_on};
 
 /// The plugin's write path: take one batch of events into the store.
-#[derive(clap::Args)]
+#[derive(clap::Args, Debug)]
 #[command(
     after_help = "Reads one batch as JSON on standard input and prints `last_sequence=<n>`. A refused batch changes nothing: exit 2 for a batch that does not fit (its form, a gap in seq, a conflict), 3 for a wrong secret, 4 when storage is off or there is no store. Agents may not run it."
 )]
@@ -48,17 +48,14 @@ pub fn run(cwd: &Path, _options: IngestOptions) -> Result<(), IngestError> {
 /// no config keeps no record.
 fn check_storage_on(cwd: &Path) -> Result<(), IngestError> {
     let root = StorePaths::locate(cwd)?.root;
-    let text = match fs::read(root.join(".rex/config.json")) {
+    let text = match fs::read(root.join(CONFIG_FILE)) {
         Ok(text) => text,
         Err(error) if error.kind() == ErrorKind::NotFound => return Err(IngestError::StorageOff),
         Err(source) => return Err(IngestError::ConfigUnreadable { root, source }),
     };
     // A config the plugin cannot read leaves it inert, so storage is off too.
-    let is_on = serde_json::from_slice::<Value>(&text)
-        .ok()
-        .and_then(|config| config.get("storage").cloned())
-        == Some(Value::from("on"));
-    if is_on {
+    let config = serde_json::from_slice::<Value>(&text).ok();
+    if is_storage_on(config.as_ref().and_then(|config| config.get("storage"))) {
         Ok(())
     } else {
         Err(IngestError::StorageOff)

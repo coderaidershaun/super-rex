@@ -169,7 +169,7 @@ impl JobSummary {
             },
             tokens: TokenSummary::of(&runs.tokens),
             cost: runs.cost.map(CostSummary),
-            incomplete: runs.incomplete,
+            incomplete: runs.is_incomplete,
             has_feedback,
         }
     }
@@ -182,7 +182,7 @@ impl JobSummary {
     /// The plain output line: `<id> <status> <type> <size> <consequence> <languages> <created_at> <excerpt>`,
     /// with `none` for a value the job does not have.
     pub fn plain_line(&self) -> String {
-        let or_none = |value: &Option<String>| value.clone().unwrap_or_else(|| "none".to_owned());
+        let or_none = |value: Option<&str>| value.unwrap_or("none").to_owned();
         let languages = if self.languages.is_empty() {
             "none".to_owned()
         } else {
@@ -192,9 +192,9 @@ impl JobSummary {
             "{} {} {} {} {} {} {} {}",
             self.id,
             self.status,
-            or_none(&self.work_type),
-            or_none(&self.size),
-            or_none(&self.consequence),
+            or_none(self.work_type.as_deref()),
+            or_none(self.size.as_deref()),
+            or_none(self.consequence.as_deref()),
             languages,
             self.created_at,
             self.excerpt_on_one_line(),

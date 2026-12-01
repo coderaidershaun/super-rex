@@ -10,7 +10,7 @@ use crate::capture::runs::RunState;
 /// How long a run that has not finished may stay silent and still count as open.
 /// It is longer than the longest shell command an agent can run in the foreground
 /// (10 minutes).
-pub(super) const QUIET: Duration = Duration::from_secs(15 * 60);
+pub(crate) const QUIET: Duration = Duration::from_secs(15 * 60);
 
 /// What the state of one run is worked out from.
 pub(super) struct Activity<'a> {

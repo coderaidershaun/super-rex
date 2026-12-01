@@ -5,7 +5,7 @@ import { fail, MAX_LIMIT_USD, readBook, setLimit } from '../book/index'
 import { originRefusal, rexLine } from '../commands/index'
 import { limitSetByPerson } from '../master/limits'
 import type { Subcommand } from '../parts'
-import { dollars } from './checks'
+import { usd } from '../tools/text'
 
 export const LIMIT_SUBCOMMAND: Subcommand = { name: 'limit', summary: "Shows or sets a job's spend limit", grantsAuthority: true }
 
@@ -36,5 +36,5 @@ export async function serveLimit($: EngineInterface, event: CommandRunInput): Pr
     await limitSetByPerson($, job, 'by the person, with /rex limit')
   }
   const shown = (await readBook($)).jobs.find(each => each.id === job.id) ?? job
-  return { text: `job=${shown.id}\nspent_usd=${dollars(shown.spentNano)}\nlimit_usd=${dollars(shown.limit.nano)}\nlimit_source=${shown.limit.source}\n` }
+  return { text: `job=${shown.id}\nspent_usd=${usd(shown.spentNano)}\nlimit_usd=${usd(shown.limit.nano)}\nlimit_source=${shown.limit.source}\n` }
 }

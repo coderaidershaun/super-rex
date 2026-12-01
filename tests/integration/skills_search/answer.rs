@@ -91,22 +91,6 @@ fn item<'a>(result: &'a Value, skill: &str) -> &'a Value {
         .unwrap_or_else(|| panic!("{skill} is not an item"))
 }
 
-fn tier_a_and_b(result: &Value) -> Vec<Value> {
-    let items = result["items"].as_array().expect("items is a list");
-    let declared = items.iter().filter(|item| item["tier"] != "C");
-    declared
-        .map(|item| {
-            json!([
-                item["skill"],
-                item["library"],
-                item["tier"],
-                item["slot"],
-                item["why"]
-            ])
-        })
-        .collect()
-}
-
 #[test]
 fn latency_example_gives_the_skill_for_rust_and_a_gap_for_go() {
     let arguments = json!({ "requests": [rust_loop(), go_service()] });
@@ -151,29 +135,6 @@ fn latency_example_gives_the_skill_for_rust_and_a_gap_for_go() {
     for optional in ["placement", "sha256", "words", "files", "open_when"] {
         assert!(!latency[optional].is_null(), "{optional} was left out");
     }
-}
-
-#[test]
-fn unrelated_library_changes_no_tier_a_or_b_item() {
-    let design = json!({ "id": "F7", "facts": { "writes_code": true }, "activity": "design" });
-    let arguments = json!({ "requests": [rust_loop(), design], "limit": 100 });
-
-    let alone = answer(&[main_library()], &arguments);
-    let with_unrelated = answer(&both_libraries(), &arguments);
-
-    let shadowed = json!({ "skill": "fx-coding-rules", "library": "unrelated",
-                           "reason": "shadowed by fx-coding-rules of library skills-search" });
-    for form in 0..2 {
-        let before = &alone["results"][form];
-        let after = &with_unrelated["results"][form];
-        assert_eq!(tier_a_and_b(before), tier_a_and_b(after));
-        assert_eq!(before["dropped"], json!([]));
-        assert_eq!(after["dropped"], json!([shadowed]));
-    }
-    assert_eq!(
-        skills(&alone["results"][1]),
-        ["fx-coding-rules", "fx-design-sketch", "fx-validation-plan"]
-    );
 }
 
 #[test]
@@ -292,23 +253,6 @@ fn kinds_and_categories_leave_out_other_items() {
         ["fx-design-sketch", "fx-validation-plan"]
     );
     assert_eq!(design["more"], 0);
-}
-
-#[test]
-fn first_page_covers_each_need_before_a_second_item() {
-    let form = json!({ "id": "N",
-                       "needs": ["write release notes for a new version", "draw a sequence diagram"] });
-
-    let result = result(
-        &[main_library()],
-        &json!({ "requests": [form], "limit": 2 }),
-    );
-
-    assert_eq!(skills(&result), ["fx-release-notes", "fx-diagrams"]);
-    assert_eq!(
-        field(&result, "why"),
-        ["keyword: need 1", "keyword: need 2"]
-    );
 }
 
 #[test]

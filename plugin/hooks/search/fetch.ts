@@ -9,6 +9,7 @@ import { shownIndexVersion } from './frame'
 import { namesIn } from './heads'
 import { isOwnLibrary } from './libraries'
 import type { LibraryPlace, SearchCursor } from './cursor'
+import { isObject } from './form'
 import type { JsonObject } from './form'
 import type { Fetched, Item, LibraryResult } from './merge'
 
@@ -43,10 +44,6 @@ export type Fetch = {
    * library: it has no more pages, and its skills still shadow a later library's.
    */
   readonly earlierNames: ReadonlyMap<string, readonly string[]>
-}
-
-function isObject(value: unknown): value is { readonly [key: string]: unknown } {
-  return typeof value === 'object' && value !== null && !Array.isArray(value)
 }
 
 function objects(value: unknown): readonly Item[] {

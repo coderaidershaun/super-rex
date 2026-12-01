@@ -15,14 +15,15 @@ pub struct JobRuns {
     pub unconfirmed: u32,
     /// Every run plus the main session.
     pub tokens: TokenTotal,
-    /// The main session alone, inside the job's time.
+    /// The main session alone, inside the job's time. Nothing for a job that a
+    /// sub-agent builds, such as a builder a master started.
     pub session_tokens: TokenTotal,
     /// The cost of `tokens` and of `session_tokens` at list prices. `None` while
     /// those tokens are unknown. Final or provisional as the tokens are.
     pub cost: Option<Cost>,
     pub session_cost: Option<Cost>,
     /// True when the history of the job may miss facts.
-    pub incomplete: bool,
+    pub is_incomplete: bool,
     /// The last activity of each run, by agent ID, in milliseconds since the epoch:
     /// the newest of the run's start and its transcript's modification time, and of
     /// the same for each run below it. A run with no known activity is left out.
@@ -45,7 +46,7 @@ pub struct Run {
     pub agent_type: Option<String>,
     pub model_ran: Option<String>,
     pub effort_ran: Option<String>,
-    pub background: Option<bool>,
+    pub is_background: Option<bool>,
     pub state: RunState,
     /// Text of the form `YYYY-MM-DDTHH:MM:SS.sssZ`.
     pub started_at: Option<String>,
@@ -73,6 +74,20 @@ pub enum RunState {
     Open,
     Finished,
     Unconfirmed,
+}
+
+impl RunState {
+    /// Every state, in the order `rex status` lists its sections.
+    pub const ALL: [RunState; 3] = [RunState::Open, RunState::Finished, RunState::Unconfirmed];
+
+    /// The state's name in the output of `rex status` and `rex job show`.
+    pub fn name(self) -> &'static str {
+        match self {
+            RunState::Open => "open",
+            RunState::Finished => "finished",
+            RunState::Unconfirmed => "unconfirmed",
+        }
+    }
 }
 
 /// What a read of the main session's transcript found.

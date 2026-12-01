@@ -5,14 +5,14 @@ use rusqlite::{OptionalExtension, params};
 
 use super::batch::Event;
 use super::data::{
-    QuestionAnswer, QuestionAsk, RunEnd, RunMark, RunStart, SessionTranscript, SkillOpen,
+    Lint, QuestionAnswer, QuestionAsk, RunEnd, RunMark, RunStart, SessionTranscript, SkillOpen,
     TreeClose, TreeLink, TreeOpen,
 };
 use super::job::{comma_list, fits};
 use super::{Apply, IngestError};
 use crate::capture::{derived_transcript, remember_main_transcript};
-use crate::store::StoreError;
 use crate::store::integer::signed;
+use crate::store::{JobId, StoreError};
 
 impl Apply<'_> {
     /// Keeps the session's main transcript, which the cost of record is read from.
@@ -76,7 +76,7 @@ impl Apply<'_> {
                 data.parent_source.as_str(),
                 data.planned,
                 data.assembled.as_str(),
-                data.lint.map(|lint| lint.as_str()),
+                data.lint.map(Lint::as_str),
                 data.brief_hash,
                 comma_list(&data.skills_attached),
                 transcript,
@@ -153,7 +153,7 @@ impl Apply<'_> {
         data: &QuestionAsk,
     ) -> Result<(), IngestError> {
         let options = serde_json::to_string(&data.options).unwrap_or_else(|_| "[]".to_owned());
-        let job = event.job.as_ref().map(|job| job.as_str());
+        let job = event.job.as_ref().map(JobId::as_str);
         let inserted = self
             .tx
             .execute(

@@ -1,4 +1,4 @@
-// The gate checks of rex_build as pure decisions over the book and the policy: the plan's rate limit, and the counts and consequence the policy allows. The tree's own budget and time are in tree-limits.ts.
+// The gate checks of rex_build as pure decisions over the book and the policy: the plan's rate limit, and the counts and consequence the policy allows.
 import type { SessionRateLimit } from 'claude-code'
 
 import type { RexBook, RexJob, RexLevel, RexTree } from '../../types'

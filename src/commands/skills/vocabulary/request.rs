@@ -1,117 +1,11 @@
-//! The shared vocabulary as a search request reads it, embedded in the binary: which words are
-//! terms, which facts and values exist, and which free words the alias table maps onto a term or value.
+//! The request side of the vocabulary: which words are terms, which facts and
+//! values exist, and which free words the alias table maps onto a term or value.
 
-use std::sync::LazyLock;
-
-use serde::Deserialize;
 use serde_json::Value;
 
-const TERMS_JSON: &str = include_str!("../../../../plugin/vocab/terms.json");
-const ALIASES_JSON: &str = include_str!("../../../../plugin/vocab/aliases.json");
-
-// SMELL: `rex skills check` reads terms.json through a type of its own, which
-// sees the header side of each group. This one sees the request side. Both
-// must change together when the form of the file changes.
-static VOCABULARY: LazyLock<Vocabulary> = LazyLock::new(|| {
-    let terms: TermsFile = serde_json::from_str(TERMS_JSON)
-        .expect("the embedded plugin/vocab/terms.json must have the form its contract gives");
-    let aliases: AliasesFile = serde_json::from_str(ALIASES_JSON)
-        .expect("the embedded plugin/vocab/aliases.json must have the form its contract gives");
-    assert_eq!(
-        aliases.vocabulary, terms.version,
-        "the embedded alias table must be written for the embedded terms version"
-    );
-    Vocabulary {
-        groups: vec![
-            (TermGroup::Kinds, terms.kinds.names()),
-            (TermGroup::Categories, terms.categories.names()),
-            (TermGroup::Activities, terms.activities.names()),
-            (TermGroup::Touches, terms.touches.names()),
-            (TermGroup::Qualities, terms.qualities.names()),
-            (TermGroup::Artefacts, terms.artefacts.names()),
-        ],
-        facts: terms.facts.terms,
-        terms_version: terms.version,
-        aliases_version: aliases.version,
-        aliases: aliases.aliases,
-        broader_terms: aliases.broader_terms,
-        value_aliases: aliases.value_aliases,
-    }
-});
-
-/// The terms of `plugin/vocab/terms.json` and the table of
-/// `plugin/vocab/aliases.json`.
-#[derive(Debug)]
-pub struct Vocabulary {
-    terms_version: String,
-    aliases_version: String,
-    groups: Vec<(TermGroup, Vec<String>)>,
-    facts: Vec<Fact>,
-    aliases: Vec<Alias>,
-    broader_terms: Vec<BroaderTerm>,
-    value_aliases: Vec<ValueAlias>,
-}
-
-/// A group of terms, named as both files name it.
-#[derive(Debug, Clone, Copy, PartialEq, Eq, PartialOrd, Ord, Hash, Deserialize)]
-#[serde(rename_all = "lowercase")]
-pub enum TermGroup {
-    Kinds,
-    Categories,
-    Activities,
-    Touches,
-    Qualities,
-    Artefacts,
-}
-
-/// What an alias word is to its term.
-#[derive(Debug, Clone, Copy, PartialEq, Eq, Hash, Deserialize)]
-#[serde(rename_all = "lowercase")]
-pub enum Relation {
-    /// The word means the term.
-    Synonym,
-    /// The word is one case of the term.
-    Narrower,
-    /// The word covers the term and other terms.
-    Broader,
-}
-
-/// One row of the alias table: a free word and the term it maps onto.
-#[derive(Debug, Clone, PartialEq, Eq, Deserialize)]
-pub struct Alias {
-    /// Lower case, with single spaces between its words.
-    pub word: String,
-    pub relation: Relation,
-    pub group: TermGroup,
-    pub term: String,
-}
-
-/// A common full name of an allowed value of a closed fact, such as
-/// `typescript` for the language `ts`. It means the value.
-#[derive(Debug, Clone, PartialEq, Eq, Deserialize)]
-pub struct ValueAlias {
-    /// Lower case, with single spaces between its words.
-    pub word: String,
-    pub fact: String,
-    pub value: String,
-}
-
-/// One term and the broader term it sits under, such as `latency` under the
-/// category `performance`.
-#[derive(Debug, Clone, PartialEq, Eq, Deserialize)]
-pub struct BroaderTerm {
-    pub group: TermGroup,
-    pub term: String,
-    pub broader_group: TermGroup,
-    pub broader_term: String,
-}
+use super::{Alias, BroaderTerm, TermGroup, Vocabulary};
 
 impl Vocabulary {
-    #[must_use]
-    pub fn embedded() -> &'static Vocabulary {
-        &VOCABULARY
-    }
-
     /// The `version` of terms.json, which `head` reports as `vocabulary`.
     #[must_use]
     pub fn terms_version(&self) -> &str {
@@ -127,9 +21,7 @@ impl Vocabulary {
 
     #[must_use]
     pub fn has_term(&self, group: TermGroup, term: &str) -> bool {
-        self.groups
-            .iter()
-            .any(|(known, terms)| *known == group && terms.iter().any(|known| known == term))
+        self.group(group).has(term)
     }
 
     /// True for a fact name of the vocabulary, such as `writes_code`.
@@ -142,12 +34,7 @@ impl Vocabulary {
     /// `None` for an open fact, a boolean fact, or a name that is no fact.
     #[must_use]
     pub fn allowed_values(&self, fact: &str) -> Option<Vec<&str>> {
-        let allowed = self
-            .facts
-            .iter()
-            .find(|known| known.term == fact)?
-            .allowed
-            .as_ref()?;
+        let allowed = self.fact(fact)?.allowed.as_ref()?;
         let values: Vec<&str> = allowed.iter().filter_map(Value::as_str).collect();
         (values.len() == allowed.len()).then_some(values)
     }
@@ -185,59 +72,10 @@ impl Vocabulary {
     }
 }
 
-#[derive(Deserialize)]
-struct TermsFile {
-    version: String,
-    kinds: GroupFile,
-    categories: GroupFile,
-    facts: FactsFile,
-    activities: GroupFile,
-    touches: GroupFile,
-    qualities: GroupFile,
-    artefacts: GroupFile,
-}
-
-#[derive(Deserialize)]
-struct GroupFile {
-    terms: Vec<TermFile>,
-}
-
-#[derive(Deserialize)]
-struct TermFile {
-    term: String,
-}
-
-#[derive(Deserialize)]
-struct FactsFile {
-    terms: Vec<Fact>,
-}
-
-#[derive(Debug, Deserialize)]
-struct Fact {
-    term: String,
-    /// The allowed values of a closed fact; `None` for an open one.
-    #[serde(default)]
-    allowed: Option<Vec<Value>>,
-}
-
-#[derive(Deserialize)]
-struct AliasesFile {
-    version: String,
-    vocabulary: String,
-    aliases: Vec<Alias>,
-    broader_terms: Vec<BroaderTerm>,
-    value_aliases: Vec<ValueAlias>,
-}
-
-impl GroupFile {
-    fn names(self) -> Vec<String> {
-        self.terms.into_iter().map(|term| term.term).collect()
-    }
-}
-
 #[cfg(test)]
 mod tests {
     use super::*;
+    use crate::commands::skills::vocabulary::Relation;
 
     #[test]
     fn every_alias_maps_onto_a_term_of_its_own_group() {

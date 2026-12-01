@@ -9,7 +9,7 @@ use serde::{Serialize, Serializer};
 
 use super::index::{FileRole, IndexVersion, Kind, OpenWhen, Placement};
 use super::request::Need;
-use crate::commands::skills::serve::ServeError;
+use crate::commands::skills::library::LibraryError;
 use crate::error::FailureClass;
 
 /// The whole answer of one search call.
@@ -226,7 +226,7 @@ pub enum SearchError {
     },
 
     #[error(transparent)]
-    Library(#[from] ServeError),
+    Library(#[from] LibraryError),
 
     #[error("the keyword search failed")]
     KeywordSearch {

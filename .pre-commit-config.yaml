@@ -74,6 +74,15 @@ repos:
         pass_filenames: false
         always_run: true
         stages: [pre-commit, pre-push]
+      # The kit tests cannot read the plugin's own files either, so they read generated copies of the assignment table
+      # and the tier files; a copy that differs would let the kit tests pass against old text.
+      - id: plugin-file-copies
+        name: the kit tests' copies equal plugin/assign/table.json and the tier files
+        entry: python3 -I scripts/gen-plugin-copies.py --check
+        language: system
+        pass_filenames: false
+        always_run: true
+        stages: [pre-commit, pre-push]
       - id: tsc-plugin
         name: tsc of the mod and its evals
         entry: bash -c 'tsc -p plugin && tsc -p plugin/evals'

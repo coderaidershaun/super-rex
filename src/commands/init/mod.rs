@@ -11,7 +11,6 @@ mod on_path;
 mod plugin;
 mod pre_commit;
 mod preflight;
-mod safety;
 mod settings;
 mod storage_choice;
 
@@ -20,6 +19,7 @@ use std::io::{self, IsTerminal, Write};
 use std::path::{Path, PathBuf};
 
 use super::stdout::print_line_to_stdout;
+use super::worktree::SETTINGS_FILE;
 use crate::store::{Migrated, Store, StoreError, StorePaths};
 pub use error::InitError;
 use file_change::FileChange;
@@ -29,6 +29,25 @@ use pre_commit::{ConfigWrite, HookInstall};
 /// The sub-agent depth a master tree needs: builders at depth 1, leads at 2,
 /// workers at 3 and their own fan-out at 4.
 pub const MASTER_DEPTH: u32 = 4;
+
+/// Which flag of an on/off pair a run gave, such as `--with-storage` and
+/// `--without-storage`. Clap refuses both at once.
+#[derive(Clone, Copy, Debug, PartialEq, Eq)]
+enum FlagPair {
+    On,
+    Off,
+    Neither,
+}
+
+impl FlagPair {
+    fn of(is_on: bool, is_off: bool) -> FlagPair {
+        match (is_on, is_off) {
+            (true, _) => FlagPair::On,
+            (false, true) => FlagPair::Off,
+            (false, false) => FlagPair::Neither,
+        }
+    }
+}
 
 /// Set SuperRex up in a repo. Safe to run twice.
 #[derive(clap::Args, Clone, Debug)]
@@ -109,13 +128,60 @@ fn install(
     failures: &mut Vec<InitError>,
 ) -> Result<(), InitError> {
     let (change, depth) = settings::ensure_settings(cwd, options, failures)?;
-    report_file_change(settings::SETTINGS_FILENAME, change)?;
+    report_file_change(SETTINGS_FILE, change)?;
 
     let mut to_commit = Vec::new();
+    let is_storage_on = storage_step(cwd, options, depth, &mut to_commit, failures)?;
+    let is_plugin_in = plugin_step(cwd, &options.plugin_source, failures)?;
 
+    // Only once the plugin is in, so a repo whose install failed keeps the
+    // old copies of the library until the plugin's library replaces them.
+    if is_plugin_in {
+        old_copies::remove_old_copies(cwd)?;
+    }
+
+    report_and_track(
+        agents_md::AGENTS_FILENAME,
+        agents_md::ensure_rex_sections(cwd)?,
+        &mut to_commit,
+    )?;
+    report_and_track(
+        gitignore::GITIGNORE_FILENAME,
+        gitignore::ensure_ignore_block(cwd)?,
+        &mut to_commit,
+    )?;
+
+    if is_storage_on {
+        match set_up_store(cwd) {
+            Ok(change) => report_file_change(".rex/rex.db", change)?,
+            Err(failure) => failures.push(failure),
+        }
+    }
+
+    set_up_pre_commit(cwd, &mut to_commit, failures)?;
+
+    if let Some(line) = commit_line(&to_commit) {
+        print_line_to_stdout(&line)?;
+    }
+    Ok(())
+}
+
+/// Decide whether the record of jobs is kept, from the flags, the config or a
+/// question, and write `.rex/config.json`. Gives whether storage is on after
+/// this run.
+///
+/// # Errors
+/// A question or a line that cannot be written. A config that cannot be
+/// merged is added to `failures`, and storage is then as the person chose.
+fn storage_step(
+    cwd: &Path,
+    options: &InitOptions,
+    depth: u32,
+    to_commit: &mut Vec<&'static str>,
+    failures: &mut Vec<InitError>,
+) -> Result<bool, InitError> {
     let flags = storage_choice::StorageFlags {
-        is_with: options.is_with_storage,
-        is_without: options.is_without_storage,
+        asked: FlagPair::of(options.is_with_storage, options.is_without_storage),
         was_on: config::keeps_record(cwd),
         is_terminal: io::stdin().is_terminal() && io::stdout().is_terminal(),
     };
@@ -125,18 +191,11 @@ fn install(
     let wanted = config::Wanted {
         is_storage_on: is_storage_wanted,
         depth,
-        auto_merge: match (options.is_auto_merge, options.is_no_auto_merge) {
-            (true, _) => Some(true),
-            (false, true) => Some(false),
-            (false, false) => None,
-        },
+        auto_merge: FlagPair::of(options.is_auto_merge, options.is_no_auto_merge),
     };
     let is_storage_on = match config::ensure_config(cwd, wanted) {
         Ok((change, after)) => {
-            report_file_change(config::CONFIG_FILENAME, change)?;
-            if change != FileChange::Unchanged {
-                to_commit.push(config::CONFIG_FILENAME);
-            }
+            report_and_track(config::CONFIG_FILENAME, change, to_commit)?;
             if after.is_auto_merge {
                 print_line_to_stdout(config::AUTO_MERGE_NOTICE)?;
             }
@@ -150,60 +209,45 @@ fn install(
     if !is_storage_on && !options.is_without_storage {
         print_line_to_stdout(storage_choice::OFF_NOTICE)?;
     }
+    Ok(is_storage_on)
+}
 
-    let is_plugin_in = match plugin::install(cwd, &options.plugin_source) {
+/// Install the plugin from `source` and say so. Gives whether it is in.
+///
+/// # Errors
+/// A line that cannot be printed. A failed install is added to `failures`.
+fn plugin_step(cwd: &Path, source: &str, failures: &mut Vec<InitError>) -> Result<bool, InitError> {
+    match plugin::install(cwd, source) {
         Ok(PluginInstall::Installed) => {
             print_line_to_stdout(&format!(
-                "rex init: plugin {} installed at project scope from {}",
+                "rex init: plugin {} installed at project scope from {source}",
                 plugin::PLUGIN,
-                options.plugin_source
             ))?;
-            true
+            Ok(true)
         }
         Ok(PluginInstall::AlreadyInstalled) => {
             print_line_to_stdout(&format!(
                 "rex init: plugin {} skipped (already installed at project scope)",
                 plugin::PLUGIN
             ))?;
-            true
+            Ok(true)
         }
         Err(failure) => {
             failures.push(failure);
-            false
-        }
-    };
-
-    // Only once the plugin is in, so a repo whose install failed keeps the
-    // old copies of the library until the plugin's library replaces them.
-    if is_plugin_in {
-        old_copies::remove_old_copies(cwd)?;
-    }
-
-    let agents_md = agents_md::AGENTS_FILENAME;
-    let change = agents_md::ensure_rex_sections(cwd)?;
-    report_file_change(agents_md, change)?;
-    if change != FileChange::Unchanged {
-        to_commit.push(agents_md);
-    }
-
-    let gitignore = gitignore::GITIGNORE_FILENAME;
-    let change = gitignore::ensure_ignore_block(cwd)?;
-    report_file_change(gitignore, change)?;
-    if change != FileChange::Unchanged {
-        to_commit.push(gitignore);
-    }
-
-    if is_storage_on {
-        match set_up_store(cwd) {
-            Ok(change) => report_file_change(".rex/rex.db", change)?,
-            Err(failure) => failures.push(failure),
+            Ok(false)
         }
     }
+}
 
-    set_up_pre_commit(cwd, &mut to_commit, failures)?;
-
-    if let Some(line) = commit_line(&to_commit) {
-        print_line_to_stdout(&line)?;
+/// Say what happened to `filename`, and add it to the files to commit when it changed.
+fn report_and_track(
+    filename: &'static str,
+    change: FileChange,
+    to_commit: &mut Vec<&'static str>,
+) -> Result<(), InitError> {
+    report_file_change(filename, change)?;
+    if change != FileChange::Unchanged {
+        to_commit.push(filename);
     }
     Ok(())
 }

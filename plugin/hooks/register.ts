@@ -1,7 +1,6 @@
 // The hooks module of the super-rex plugin: it builds the shared tables and lets each module register its hooks, in an order that decides which hook sees a call first.
 //
 // Priorities, in order: correctness (authority fails closed), visible state (an observer that fails marks the job degraded), simplicity.
-// The library guard fails closed: when it cannot tell whether a job is open, it refuses the raw library tool, because rex_skill reads the same files and records the read.
 // Never: merge without a merge answer from the person or the pinned policy.
 // Never: open a master tree from anything but the person's own prompt of the master skill, or start a builder from anything but the master's own tool.
 // Never: let a failed observer block a prompt, a tool call or a spawn.

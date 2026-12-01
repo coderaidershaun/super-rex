@@ -1,29 +1,12 @@
-// Proves the cases of a spawn, first match wins, the fixed manifests of the roles that start before a plan, and a brief part added from another file.
+// Proves the fixed manifests of the roles that start before a plan, and a brief part added from another file.
 import { expect, test } from 'claude-code/testing'
 
-import { spawnInput, START_MS } from '../book/kit'
-import { JOB, seededBook } from '../tools/act-kit'
+import { spawnInput } from '../book/kit'
+import { seededBook } from '../tools/act-kit'
 import { createParts } from '../parts'
-import { spawnCase } from './brief'
 import { assembled, OWN_PARTS } from './parts'
 import { PROBE_PART, seenContexts } from './probe-part.fixture'
 import { fixedManifests } from './manifests'
-
-test('the spawn cases: own, resume, team, fork in a job, new in a job, anything else', () => {
-  const book = seededBook()
-  const job = book.jobs[0]
-  const pending = { ...book, pendingSpawns: [{ description: 'rex builder 0gaq820001', kind: 'builder' as const, tree: 't1', job: JOB, at: START_MS }] }
-
-  expect(spawnCase(pending, spawnInput({ description: 'rex builder 0gaq820001' }), 'super-rex', job)).toBe('own')
-  expect(spawnCase(pending, spawnInput({ description: 'rex builder 0gaq820001' }), 'engine', job)).toBe('new')
-  expect(spawnCase(book, spawnInput({ resume: { agentId: 'a1' }, fork: true }), 'engine', job)).toBe('resume')
-  expect(spawnCase(book, spawnInput({ isTeammate: true }), 'engine', job)).toBe('team')
-  expect(spawnCase(book, spawnInput({ workflow: { runId: 'w', agentIndex: 0 } }), 'engine', job)).toBe('team')
-  expect(spawnCase(book, spawnInput({ fork: true }), 'engine', job)).toBe('fork')
-  expect(spawnCase(book, spawnInput({ fork: true }), 'engine', undefined)).toBe('other')
-  expect(spawnCase(book, spawnInput({}), 'engine', job)).toBe('new')
-  expect(spawnCase(book, spawnInput({}), 'engine', undefined)).toBe('other')
-})
 
 test('the fixed manifests come from the table of the builder skill', () => {
   const skill = [

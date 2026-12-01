@@ -3,11 +3,14 @@
 use std::cmp::max;
 use std::fmt::Write as _;
 use std::path::Path;
-use std::time::{SystemTime, UNIX_EPOCH};
+use std::time::SystemTime;
 
 use rusqlite::Connection;
 
-use crate::capture::{CaptureError, Cost, JobRuns, Run, RunState, TokenTotal, job_runs};
+use crate::capture::{
+    CaptureError, Cost, JobRuns, Run, RunState, TokenTotal, job_runs, millis_since_epoch,
+    unix_ms_sql,
+};
 use crate::commands::limit::SpendLimit;
 use crate::commands::stdout::print_line_to_stdout;
 use crate::commands::token_text::{cost_text, split_text};
@@ -16,7 +19,7 @@ use crate::store::status::{OPEN_STATUSES_SQL, Shown, Status};
 use crate::store::{JobId, Store, StoreError, StorePaths};
 
 /// Print where a job stands: open sub-agents and what has finished.
-#[derive(clap::Args)]
+#[derive(clap::Args, Debug)]
 #[command(
     after_help = "Exits 0 also when no job is open, with the line `no open job`. Tokens are `in` (input), `cache-w` (cache writes), `cache-r` (cache reads) and `out` (output); `hit` is the share of prompt tokens read from the cache; the dollar figure is their cost at list prices, `≥` when some requests ran on a model with no price. A `~` at the end means the counts can still grow. From 80% of the spend limit of a job that is created or planned, a `warning:` line follows the header (see `rex limit`)."
 )]
@@ -116,7 +119,7 @@ fn job_lines(
 ) -> Result<Vec<String>, StatusError> {
     let role_width = column_width(runs, |run| role_text(run));
     let type_width = column_width(runs, |run| agent_type_text(run));
-    let now_ms = millis(now);
+    let now_ms = millis_since_epoch(now);
     let mut lines = vec![header(job, stored, runs)];
     // The gate checks only an open job, so a closed one gets no warning.
     if stored.is_open() {
@@ -125,16 +128,12 @@ fn job_lines(
             lines.push(warning);
         }
     }
-    for (state, name) in [
-        (RunState::Open, "open"),
-        (RunState::Finished, "finished"),
-        (RunState::Unconfirmed, "unconfirmed"),
-    ] {
+    for state in RunState::ALL {
         let in_section: Vec<&Run> = runs.runs.iter().filter(|run| run.state == state).collect();
         if in_section.is_empty() {
             continue;
         }
-        lines.push(name.to_owned());
+        lines.push(state.name().to_owned());
         for run in in_section {
             let time = match state {
                 RunState::Open => elapsed_since_start(store.conn(), now_ms, run)
@@ -169,7 +168,7 @@ fn header(job: &JobId, stored: Status, runs: &JobRuns) -> String {
         "  {} open  {} finished  {} unconfirmed",
         runs.open, runs.finished, runs.unconfirmed
     );
-    if runs.incomplete {
+    if runs.is_incomplete {
         header.push_str("  incomplete");
     }
     if let Some(tokens) = tokens_text(runs.tokens, runs.cost) {
@@ -201,18 +200,12 @@ fn elapsed_since_start(conn: &Connection, now_ms: u64, run: &Run) -> rusqlite::R
     };
     let now_ms = i64::try_from(now_ms).unwrap_or(i64::MAX);
     let elapsed: Option<i64> = conn.query_row(
-        "SELECT ?1 - CAST(ROUND((julianday(?2) - 2440587.5) * 86400000) AS INTEGER)",
+        &format!("SELECT ?1 - {}", unix_ms_sql("?2")),
         rusqlite::params![now_ms, started_at],
         |row| row.get(0),
     )?;
     // A start after `now` (clock skew) shows as no time passed.
     Ok(elapsed.map(|ms| u64::try_from(ms).unwrap_or(0)))
-}
-
-fn millis(time: SystemTime) -> u64 {
-    time.duration_since(UNIX_EPOCH).map_or(0, |since_epoch| {
-        u64::try_from(since_epoch.as_millis()).unwrap_or(u64::MAX)
-    })
 }
 
 /// One run: the id, role, agent type, `time`, then `bg`, `<parent` and tokens where they apply.
@@ -223,7 +216,7 @@ fn run_line(run: &Run, time: &str, role_width: usize, type_width: usize) -> Stri
         role_text(run),
         agent_type_text(run),
     );
-    if run.background == Some(true) {
+    if run.is_background == Some(true) {
         line.push_str("  bg");
     }
     if let Some(parent) = &run.parent_agent_id {

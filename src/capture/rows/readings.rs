@@ -200,8 +200,8 @@ pub(crate) struct Builder {
     pub(crate) now_ms: u64,
 }
 
-/// Writes the builder's model and effort, each only while it is NULL, so the flags
-/// of `rex job create` come first.
+/// Writes the builder's model and effort, each only while it is NULL, so the first
+/// reading stays.
 pub(crate) fn fill_builder(
     conn: &Connection,
     job: &str,

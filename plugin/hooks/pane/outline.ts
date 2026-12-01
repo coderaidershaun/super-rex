@@ -3,6 +3,7 @@
 import type { RexBook, RexJob, RexQuestion, RexRun, RexTree } from '../../types'
 import { assertNever, isOpen } from '../book/index'
 import { treeSpentNano } from '../master/gates'
+import { usd as amountText } from '../tools/text'
 
 export type Level = 'session' | 'master' | 'builder' | 'lead' | 'worker' | 'helper'
 export type NodeKind = 'session' | 'tree' | 'job' | 'agent'
@@ -40,7 +41,7 @@ const LEVELS_OF_TREE: readonly Level[] = ['master', 'builder', 'lead', 'worker',
 const LEVEL_ORDER: readonly Level[] = ['session', ...LEVELS_OF_TREE]
 
 export function usd(nano: number): string {
-  return `$${(nano / 1e9).toFixed(2)}`
+  return `$${amountText(nano)}`
 }
 
 export function cut(text: string, max: number): string {

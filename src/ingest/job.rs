@@ -6,7 +6,7 @@ use rusqlite::{ErrorCode, OptionalExtension, params};
 use super::batch::Event;
 use super::data::{
     CandidateRef, CloseStatus, Decision, JobClose, JobLimit, JobOpen, Level, Mark, MergeAnswer,
-    Rebind,
+    Rebind, Size, WorkType,
 };
 use super::{Apply, IngestError};
 use crate::store::integer::signed;
@@ -33,8 +33,8 @@ impl Apply<'_> {
                 data.origin.as_str(),
                 data.restatement,
                 CLASS_VERSION,
-                data.work_type.map(|value| value.as_str()),
-                data.size.map(|value| value.as_str()),
+                data.work_type.map(WorkType::as_str),
+                data.size.map(Size::as_str),
                 data.consequence.map(Level::as_str),
                 comma_list(&data.langs).unwrap_or_else(|| "none".to_owned()),
                 data.prefs.duration.map(Level::as_str),
@@ -311,4 +311,13 @@ pub(super) fn comma_list<S: AsRef<str>>(names: impl IntoIterator<Item = S>) -> O
     } else {
         Some(names.join(","))
     }
+}
+
+/// The items of a stored comma list, the form [`comma_list`] writes; NULL or the
+/// empty text is the empty list.
+pub(crate) fn comma_items(text: Option<&str>) -> Vec<String> {
+    text.filter(|text| !text.is_empty())
+        .map_or_else(Vec::new, |text| {
+            text.split(',').map(str::to_owned).collect()
+        })
 }

@@ -2,7 +2,7 @@
 // The rows come before the facts, so a short inline pane still shows the way down.
 // Keys: a digit goes down to that row, `u` goes one level up, `n` shows the next nine rows; each breadcrumb part goes back to its level.
 import type { RexBook, RexJob, RexRun, RexTree } from '../../types'
-import type { PaneElements, PaneView, PaneViewContext } from '../parts'
+import type { PaneElements, PaneView, PaneViewContext } from './draw'
 import { cut, duration, labelOf, nodeLine, pathTo, railLevels, usd } from './outline'
 import type { Level, OutlineNode } from './outline'
 

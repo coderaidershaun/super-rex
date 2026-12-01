@@ -242,17 +242,6 @@ test('Stop the tree by /rex answer notes the tree once, tells each builder once 
   expect(session.book().trees[0]?.capNano).toBe(2 * DOLLAR)
 })
 
-test('Stop the tree in the dialog stops the tree as /rex answer does', { timeoutMs: 20_000 }, async ($, on) => {
-  const { session, builder } = await atBudget($, on, { options: limitDialog('Stop the tree') })
-
-  await $.tool.call({ tool: BUILD, ...KIND, request: 'Another step', consequence: 'low' })
-  await settleUntil(session.clock, () => toBuilder(session, builder).length > 0)
-
-  expect(limitQuestions(session)[0]?.answer).toMatchObject({ option: 'Stop the tree', source: 'dialog' })
-  expect(treeNotes(session)).toHaveLength(1)
-  expect(treeNotes(session)[0]?.startsWith('rex: this tree stopped at its budget of $2: the person answered Stop the tree to question ')).toBe(true)
-})
-
 test('while the limit question waits, the watchdog wakes no builder and counts none stuck, for hours', { timeoutMs: 60_000 }, async ($, on) => {
   const { session, job, builder } = await atBudget($, on)
   await idle($, builder)

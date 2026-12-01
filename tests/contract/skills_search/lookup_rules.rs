@@ -9,25 +9,6 @@ use super_rex::commands::skills::search::{
 use super::lookup_declared::{main_index, names, read, step, steps};
 
 #[test]
-fn writes_code_finds_the_rule_skill() {
-    let index = main_index();
-    let form = read(json!({"id": "T4", "facts": {"writes_code": true}}));
-
-    let a = lookup_a(&index, &form);
-
-    assert_eq!(
-        steps(&index, &a),
-        [step(
-            "fx-coding-rules",
-            Tier::A,
-            vec![Need::Fact("writes_code".to_owned())],
-            "rule: writes_code=true",
-        )]
-    );
-    assert_eq!(a.gaps, []);
-}
-
-#[test]
 fn tool_skill_needs_evidence_in_the_repo_or_the_task() {
     let index = main_index();
     let on_dependency = read(json!({

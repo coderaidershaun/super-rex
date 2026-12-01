@@ -7,7 +7,7 @@ use super::stdout::print_to_stdout;
 use crate::error::RexError;
 
 /// List every command with its full invocation path and description.
-#[derive(clap::Args)]
+#[derive(clap::Args, Debug)]
 pub struct CommandsOptions {}
 
 /// Print every command in `root`'s tree to stdout.

@@ -5,13 +5,14 @@ use std::path::PathBuf;
 
 use serde_json::{Value, json};
 
-use super::library::{Libraries, ReadError, library_version, sha256_hex};
-use super::vocabulary::Vocabulary;
+use crate::commands::skills::library::{Libraries, ReadError, VocabularySource, library_version};
 use crate::commands::skills::search::{self, Index, IndexVersion, SearchError, SearchRequest};
+use crate::hash::sha256_hex;
 
 const PROTOCOL: &str = "skills/1";
 
 /// A failed call, as the `{ code, message }` text of an `isError` result.
+#[derive(Debug)]
 struct ToolError {
     code: &'static str,
     message: String,
@@ -70,16 +71,18 @@ pub(super) fn call(libraries: &Libraries, params: &Value) -> Value {
         other => Err(ToolError::new("unknown_tool", format!("no tool {other}"))),
     };
     match outcome {
-        Ok(value) => result(&value, false),
-        Err(error) => result(
-            &json!({ "code": error.code, "message": error.message }),
-            true,
-        ),
+        Ok(value) => ok_result(&value),
+        Err(error) => error_result(&error),
     }
 }
 
-fn result(value: &Value, is_error: bool) -> Value {
-    json!({ "content": [{ "type": "text", "text": value.to_string() }], "isError": is_error })
+fn ok_result(value: &Value) -> Value {
+    json!({ "content": [{ "type": "text", "text": value.to_string() }], "isError": false })
+}
+
+fn error_result(error: &ToolError) -> Value {
+    let value = json!({ "code": error.code, "message": error.message });
+    json!({ "content": [{ "type": "text", "text": value.to_string() }], "isError": true })
 }
 
 /// The same answer as `rex skills search`: the index and its version come
@@ -147,7 +150,7 @@ fn head(libraries: &Libraries, arguments: &Value) -> Result<Value, ToolError> {
         "vocabulary": vocabulary,
     });
     if include.has_terms {
-        let terms = Vocabulary::served_by(libraries)
+        let terms = VocabularySource::served_by(libraries)
             .terms()
             .map_err(|error| unreadable(&error))?;
         answer["terms"] = Value::Object(terms);
@@ -186,7 +189,7 @@ fn folder_names(folders: &[PathBuf]) -> Vec<String> {
 }
 
 /// The parts of a `head` answer that the caller asked for beside its five fields.
-#[derive(Default)]
+#[derive(Debug, Default)]
 struct Include {
     has_terms: bool,
     has_names: bool,

@@ -2,7 +2,7 @@
 //! without it answers exactly the text it answered before the argument was read.
 
 use std::fs;
-use std::path::Path;
+use std::path::{Path, PathBuf};
 
 use serde_json::{Value, json};
 
@@ -130,12 +130,12 @@ fn a_folder_library_with_no_vocabulary_answers_no_terms() {
     assert_eq!(with["terms"], json!({}));
 }
 
-// Clients of the base binary compare `head` answers, so an answer without the
+// Clients of an older rex compare `head` answers, so an answer without the
 // argument must not change by one byte.
 #[test]
 fn without_include_the_answer_is_byte_for_byte_the_answer_of_no_arguments() {
     for libraries in [vec![], vec![fixture("lib-a")]] {
-        let paths: Vec<&Path> = libraries.iter().map(|path| path.as_path()).collect();
+        let paths: Vec<&Path> = libraries.iter().map(PathBuf::as_path).collect();
         let mut server = started(&paths);
         let bare = head_text(&mut server, &json!({}));
         assert_eq!(head_text(&mut server, &json!({ "include": [] })), bare);

@@ -110,10 +110,13 @@ pub fn language_gaps(index: &Index, form: &FormTerms) -> Vec<Gap> {
         .collect()
 }
 
-fn language_is_claimed(index: &Index, language: &String) -> bool {
+fn language_is_claimed(index: &Index, language: &str) -> bool {
     (0..index.skills.len()).any(|position| {
         let metadata = index.skills[position].metadata.as_ref();
-        let claims = metadata.is_some_and(|it| it.claims.facts.languages.contains(language));
+        let claims = metadata.is_some_and(|it| {
+            let claimed = &it.claims.facts.languages;
+            claimed.iter().any(|claimed| claimed == language)
+        });
         claims && index.is_served(position)
     })
 }
@@ -148,6 +151,7 @@ fn candidate(skill: usize, tier: Tier, needs: Vec<Need>, why: String) -> Candida
 
 /// One fact of a claim, and `<fact>=<shared values>` when it holds for the
 /// form, or `None` when it does not hold.
+#[derive(Debug)]
 struct ClaimedFact {
     name: &'static str,
     held: Option<String>,
@@ -195,9 +199,10 @@ fn rule_candidate(position: usize, entry: &SkillEntry, form: &FormTerms) -> Opti
         return None;
     }
     let mut evidence = facts.iter().filter(|fact| fact.is_evidence());
-    let named_in_task = match is_tool && !evidence.any(|fact| fact.held.is_some()) {
-        true => Some(tool_named_in_task(entry, form)?),
-        false => None,
+    let named_in_task = if is_tool && !evidence.any(|fact| fact.held.is_some()) {
+        Some(tool_named_in_task(entry, form)?)
+    } else {
+        None
     };
     let held: Vec<&ClaimedFact> = facts.iter().filter(|fact| fact.held.is_some()).collect();
     let names: Vec<&str> = held.iter().map(|fact| fact.name).collect();
@@ -243,6 +248,7 @@ enum Answer {
 
 /// The scope check of one key: what the scope allows and what the form
 /// sent for it.
+#[derive(Debug)]
 struct ScopeCheck {
     key: &'static str,
     allowed: Vec<String>,

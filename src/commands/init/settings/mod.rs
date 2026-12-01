@@ -1,25 +1,23 @@
 //! Merges the permissions, the deny rules and the sub-agent depth into the
 //! person's own settings file, so nothing of theirs is lost, and turns off a sandbox an older run set.
 
+mod merge;
+mod safety;
+
 use std::fs;
-use std::io::ErrorKind;
 use std::path::Path;
 
 use serde_json::{Map, Value};
 
 use super::error::InitError;
 use super::file_change::FileChange;
-use super::safety::{parent_to_open, permission_settings, turn_old_sandbox_off};
 use super::{InitOptions, MASTER_DEPTH, print_line_to_stderr};
 use crate::commands::links::is_symlink;
 use crate::commands::worktree::{SETTINGS_FILE, SettingsLock, rex_worktrees, worktrees_root};
 use crate::error::RexError;
-
-/// The settings file, as every message names it.
-pub(super) const SETTINGS_FILENAME: &str = SETTINGS_FILE;
-
-/// The variable of Claude Code that caps how deep sub-agents may start sub-agents.
-const DEPTH_VARIABLE: &str = "CLAUDE_CODE_MAX_SUBAGENT_SPAWN_DEPTH";
+use crate::optional_file::read_if_present;
+use merge::{Merge, warn_kept_value};
+use safety::{parent_to_open, permission_settings, turn_old_sandbox_off};
 
 /// The hook commands that rex 0.7 registered. Those commands are gone, so each
 /// entry would fail on every event; an entry is rex's when its command is exactly one of these.
@@ -32,6 +30,7 @@ const OLD_HOOK_COMMANDS: [&str; 3] = [
 /// The places of the repo at `cwd` that its settings name, from its
 /// canonical path: the job worktrees folder, the worktrees in it, and the
 /// folder above the repo when agents may write in it.
+#[derive(Debug)]
 struct RepoPlaces {
     root: Option<std::path::PathBuf>,
     worktrees: Vec<String>,
@@ -79,7 +78,7 @@ pub(super) fn ensure_settings(
     options: &InitOptions,
     failures: &mut Vec<InitError>,
 ) -> Result<(FileChange, u32), RexError> {
-    let path = cwd.join(SETTINGS_FILENAME);
+    let path = cwd.join(SETTINGS_FILE);
     let places = RepoPlaces::of(cwd)?;
     let to_add = permission_settings(places.opened_parent.as_deref(), &places.worktrees);
     // `rex worktree` writes the same file; the lock keeps one write from
@@ -183,7 +182,7 @@ fn remove_gone_worktrees(
         let is_gone = path != root && path.starts_with(root) && !live.iter().any(|dir| dir == text);
         if is_gone {
             notices.push(format!(
-                "rex init: removed {entry} from permissions.additionalDirectories in {SETTINGS_FILENAME}: it is no longer a worktree of this repo."
+                "rex init: removed {entry} from permissions.additionalDirectories in {SETTINGS_FILE}: it is no longer a worktree of this repo."
             ));
         }
         !is_gone
@@ -201,7 +200,7 @@ fn is_old_hook(hook: &Value) -> bool {
 /// it, or `None` when neither is one. A write through either would land on
 /// whatever the link points at.
 fn linked_part(cwd: &Path) -> Option<&'static str> {
-    [SETTINGS_FILENAME, ".claude"]
+    [SETTINGS_FILE, ".claude"]
         .into_iter()
         .find(|part| is_symlink(&cwd.join(part)))
 }
@@ -213,139 +212,15 @@ fn linked_part(cwd: &Path) -> Option<&'static str> {
 /// The failure that names why the file cannot be merged: it cannot be read,
 /// it is not JSON, or its top level is not an object.
 fn read_settings(path: &Path) -> Result<Option<Map<String, Value>>, InitError> {
-    let bytes = match fs::read(path) {
-        Ok(bytes) => bytes,
-        Err(source) if source.kind() == ErrorKind::NotFound => return Ok(None),
-        Err(source) => return Err(InitError::SettingsUnreadable { source }),
+    let read = read_if_present(path).map_err(|source| InitError::SettingsUnreadable { source });
+    let Some(bytes) = read? else {
+        return Ok(None);
     };
     match serde_json::from_slice(&bytes) {
         Ok(Value::Object(settings)) => Ok(Some(settings)),
         Ok(_) => Err(InitError::SettingsNotObject),
         Err(source) => Err(InitError::SettingsNotJson { source }),
     }
-}
-
-/// A value of the person's that rex left in place although it differs from
-/// the one rex sets.
-struct KeptValue {
-    /// The keys from the top of the file down to the value, joined by dots.
-    key: String,
-    found: Value,
-    needed: Value,
-}
-
-/// The work of one merge of rex's settings into the person's.
-#[derive(Default)]
-struct Merge {
-    is_changed: bool,
-    kept: Vec<KeptValue>,
-}
-
-impl Merge {
-    /// Sets the depth of `env` and gives the depth in force. `asked`, from
-    /// `--depth`, is written as given. With none, a value of the person's of at
-    /// least the master depth is kept as it is; a lower one is kept with a
-    /// warning, because a master tree needs that depth.
-    fn depth(&mut self, settings: &mut Map<String, Value>, asked: Option<u32>) -> u32 {
-        let env = settings
-            .entry("env")
-            .or_insert_with(|| Value::Object(Map::new()));
-        let Value::Object(env) = env else {
-            self.kept.push(KeptValue {
-                key: "env".to_owned(),
-                found: env.clone(),
-                needed: serde_json::json!({ DEPTH_VARIABLE: MASTER_DEPTH.to_string() }),
-            });
-            return 0;
-        };
-        let found = env.get(DEPTH_VARIABLE).cloned();
-        if asked.is_none()
-            && let Some(found) = &found
-        {
-            let depth = depth_of(found).unwrap_or(0);
-            if depth < MASTER_DEPTH {
-                warn_low_depth(found);
-            }
-            return depth;
-        }
-        let wanted = asked.unwrap_or(MASTER_DEPTH);
-        let value = Value::String(wanted.to_string());
-        if found.as_ref() != Some(&value) {
-            env.insert(DEPTH_VARIABLE.to_owned(), value);
-            self.is_changed = true;
-        }
-        wanted
-    }
-
-    /// Add each key of `to_add` that `settings` lacks, after the keys it has,
-    /// and merge the values of the keys both have.
-    fn object(
-        &mut self,
-        settings: &mut Map<String, Value>,
-        to_add: &Map<String, Value>,
-        parent_key: &str,
-    ) {
-        for (name, needed) in to_add {
-            let key = if parent_key.is_empty() {
-                name.clone()
-            } else {
-                format!("{parent_key}.{name}")
-            };
-            if let Some(found) = settings.get_mut(name) {
-                self.value(found, needed, key);
-            } else {
-                settings.insert(name.clone(), needed.clone());
-                self.is_changed = true;
-            }
-        }
-    }
-
-    fn value(&mut self, found: &mut Value, needed: &Value, key: String) {
-        match (found, needed) {
-            (Value::Object(found), Value::Object(needed)) => self.object(found, needed, &key),
-            (Value::Array(found), Value::Array(needed)) => {
-                for element in needed {
-                    if !found.contains(element) {
-                        found.push(element.clone());
-                        self.is_changed = true;
-                    }
-                }
-            }
-            (found, needed) if found == needed => {}
-            (found, needed) => self.kept.push(KeptValue {
-                key,
-                found: found.clone(),
-                needed: needed.clone(),
-            }),
-        }
-    }
-}
-
-/// The depth of a stored value: a whole number, as text (Claude Code reads
-/// environment values as text) or as a JSON number.
-fn depth_of(value: &Value) -> Option<u32> {
-    match value {
-        Value::String(text) => text.trim().parse().ok(),
-        Value::Number(number) => number.as_u64().and_then(|n| u32::try_from(n).ok()),
-        _ => None,
-    }
-}
-
-/// A depth below the master's is the person's to keep, so it is a warning that
-/// names what it costs.
-fn warn_low_depth(found: &Value) {
-    print_line_to_stderr(&format!(
-        "rex init: warning: kept env.{DEPTH_VARIABLE} = {found} in {SETTINGS_FILENAME}, below {MASTER_DEPTH}, so /super-rex:orchestration-master refuses to start: its workers start their own sub-agents at depth {MASTER_DEPTH}; run rex init --depth {MASTER_DEPTH} to allow it."
-    ));
-}
-
-/// Tell the person about a value of theirs that rex kept, with the value
-/// SuperRex sets.
-fn warn_kept_value(kept: KeptValue) {
-    let KeptValue { key, found, needed } = kept;
-    print_line_to_stderr(&format!(
-        "rex init: warning: kept {key} = {found} in {SETTINGS_FILENAME}; SuperRex sets {needed}."
-    ));
 }
 
 /// Write `settings` as pretty JSON, in place, creating `.claude` if needed.

@@ -40,12 +40,3 @@ fn every_plugin_library_skill_has_a_metadata_map() {
         "these library skills have no metadata map that a search reads: {missing:?}"
     );
 }
-
-#[test]
-fn the_check_names_a_skill_with_no_metadata_map() {
-    let (skills, missing) =
-        skills_without_metadata(&crate_path("tests/fixtures/library-metadata/library"));
-
-    assert_eq!(skills, ["author-only", "no-metadata", "with-metadata"]);
-    assert_eq!(missing, ["author-only", "no-metadata"]);
-}

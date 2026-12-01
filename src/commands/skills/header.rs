@@ -26,6 +26,7 @@ pub(super) const METADATA_KEYS: [&str; 12] = [
 ];
 
 /// A `SKILL.md` cut at its header. Line ends are LF.
+#[derive(Debug)]
 pub(super) struct Parts {
     /// The lines between the opening and the closing `---`.
     pub(super) header: String,
@@ -54,12 +55,14 @@ impl Parts {
 }
 
 /// Why a header could not be read as a YAML mapping.
+#[derive(Debug)]
 pub(super) enum HeaderError {
     Yaml(ScanError),
     NotMapping,
 }
 
 /// The parsed header, with the lines it was written as.
+#[derive(Debug)]
 pub(super) struct Header {
     fields: Hash,
     written: String,

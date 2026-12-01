@@ -1,38 +1,43 @@
-//! `rex tree show`: a master tree as the store holds it, with its jobs and its
-//! questions, so a master that starts again picks up where the last one stopped.
+//! `rex tree show`: a master tree as the store holds it, with its jobs, its questions
+//! and the master's own spend, so a master that starts again picks up where the last
+//! one stopped.
 
 use std::path::Path;
 
 use rusqlite::{Connection, OptionalExtension, Row};
 use serde_json::{Value, json};
 
-use super::job::{JobError, QUESTION_COLUMNS, json_job, json_question, read_job, read_question};
+use super::job::{
+    JobError, QUESTION_COLUMNS, json_cost, json_job, json_question, read_job, read_question,
+};
 use super::limit::SpendLimit;
 use super::stdout::print_to_stdout;
+use crate::capture::{CaptureError, main_loop_cost};
 use crate::store::status::Shown;
 use crate::store::{JobId, Store, StorePaths};
 
 /// Show a master tree.
-#[derive(clap::Args)]
+#[derive(clap::Args, Debug)]
 pub struct TreeOptions {
     #[command(subcommand)]
     pub command: TreeCommand,
 }
 
 /// The commands of `rex tree`.
-#[derive(clap::Subcommand)]
+#[derive(clap::Subcommand, Debug)]
 pub enum TreeCommand {
     /// Print a master tree with its jobs and its questions.
     Show(ShowOptions),
 }
 
 /// Arguments of `rex tree show`.
-#[derive(clap::Args)]
+#[derive(clap::Args, Debug)]
 pub struct ShowOptions {
     /// The tree to show [default: the newest tree of the repo that is not closed].
     tree: Option<String>,
 
-    /// Print one JSON line: the tree (or null), its jobs and its questions.
+    /// Print one JSON line: the tree (or null) with its master's own spend
+    /// (`master_cost`), its jobs and its questions.
     #[arg(long)]
     json: bool,
 }
@@ -62,6 +67,10 @@ pub fn run(cwd: &Path, options: TreeOptions) -> Result<(), JobError> {
             )
             .optional()?,
     };
+    let mut tree = tree;
+    if let Some(tree) = tree.as_mut() {
+        tree["master_cost"] = master_cost(conn, tree)?;
+    }
     let tree_id = tree
         .as_ref()
         .and_then(|tree| tree["id"].as_str())
@@ -108,6 +117,38 @@ fn tree_json(row: &Row<'_>) -> rusqlite::Result<Value> {
         "started_at": row.get::<_, String>(9)?,
         "closed_at": row.get::<_, Option<String>>(10)?,
     }))
+}
+
+/// The cost of the master's own requests inside the tree's time, in the form of
+/// the other cost fields, read now from the main transcript of the tree's session.
+/// The store keeps it in no job. `null` when that transcript is not known or cannot be read, or when
+/// the master is a sub-agent, whose requests the main transcript does not hold.
+// SMELL: the store keeps only the session that opened the tree, and not when another
+// session resumed it. So this is the spend of the first master alone: after a second
+// resume, what the master spent in the session between is counted nowhere. The fix
+// needs a stored record of each resume.
+fn master_cost(conn: &Connection, tree: &Value) -> Result<Value, JobError> {
+    let is_main_loop = tree["master_agent_id"]
+        .as_str()
+        .is_none_or(|master| master == "main");
+    let (Some(session), Some(started_at)) =
+        (tree["session_id"].as_str(), tree["started_at"].as_str())
+    else {
+        return Ok(Value::Null);
+    };
+    if !is_main_loop {
+        return Ok(Value::Null);
+    }
+    // An unreadable transcript is a gap in the record, not a failure: a master resume
+    // reads this command, and must not be refused for it.
+    match main_loop_cost(conn, session, started_at, tree["closed_at"].as_str()) {
+        Ok(cost) => Ok(json_cost(cost)),
+        Err(error @ CaptureError::ReadTranscript { .. }) => {
+            eprintln!("rex tree show: warning: {error}; master_cost is null");
+            Ok(Value::Null)
+        }
+        Err(error) => Err(error.into()),
+    }
 }
 
 /// The jobs of the tree, oldest first, each as `rex job show --json` prints its job.

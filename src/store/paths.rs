@@ -7,7 +7,18 @@ use std::fs;
 use std::io;
 use std::path::{Path, PathBuf};
 
+use serde_json::Value;
+
 use super::error::{Place, Reason, StoreError, Tried};
+
+/// The repo's config, relative to the main checkout root. Its `storage` key
+/// decides whether the record of jobs is kept.
+pub const CONFIG_FILE: &str = ".rex/config.json";
+
+/// True when the `storage` value of the config, if any, keeps the record of jobs.
+pub fn is_storage_on(storage: Option<&Value>) -> bool {
+    storage.and_then(Value::as_str) == Some("on")
+}
 
 /// The absolute paths of one store.
 #[derive(Debug, Clone, PartialEq, Eq)]

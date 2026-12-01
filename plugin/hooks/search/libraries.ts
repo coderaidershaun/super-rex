@@ -3,7 +3,7 @@
 import type { EngineInterface } from 'claude-code'
 
 import type { RexLibrary, RexLibraryPlace, RexLibraryReach } from '../../types'
-import { isReservedLibraryName, PLUGIN_LIBRARY, readLibraries } from '../book/config'
+import { PLUGIN_LIBRARY, readLibraries } from '../book/config'
 import { laterFolders, repoFolders } from '../skills/resolve'
 import type { Folder, SkillPlaces } from '../skills/resolve'
 
@@ -18,11 +18,6 @@ export const LISTED_LIBRARY = 'super-rex-listed'
 export const LOCAL_LIBRARIES = { main: 'local-main', worktree: 'local-worktree', project: 'local-project', user: 'local-user' } as const
 
 const OWN_LIBRARIES: ReadonlySet<string> = new Set([HOUSE_LIBRARY, LISTED_LIBRARY, ...Object.values(LOCAL_LIBRARIES)])
-
-/** True for super-rex, super-rex-* and local-*: the names of the libraries that keep their fixed places, which a config entry may not take. */
-export function isReservedName(name: string): boolean {
-  return isReservedLibraryName(name)
-}
 
 /** True for the plugin library, its listed skills and the local folders: their text is shown as it is, and their cards declare items. */
 export function isOwnLibrary(name: string): boolean {
@@ -71,11 +66,6 @@ async function testListOf($: EngineInterface): Promise<readonly RexLibrary[] | n
   const { value } = await $.state.get(TEST_LIST)
   const given: unknown = value
   return Array.isArray(given) && given.length > 0 && given.every(isLibrary) ? given : null
-}
-
-/** The plugin library and the outside libraries of this session: a test's list, else the plugin's own. */
-export async function librariesOf($: EngineInterface): Promise<readonly RexLibrary[]> {
-  return (await testListOf($)) ?? LIBRARIES
 }
 
 function folderLibrary(folder: Folder): RexLibrary {

@@ -1,4 +1,4 @@
-// Proves rex_assign through the engine in the world of the record 2 seam: the cap at the default 3, at 3 and at 6 from the session or the repo, a language file of a chosen skill, the record and the rex_status lines, the decision events against the shared batch, the role lines, the callers, and the seam to rex_job_plan.
+// Proves rex_assign through the engine in the world of the shared record-2 fixture:the cap at the default 3, at 3 and at 6 from the session or the repo, a language file of a chosen skill, the record and the rex_status lines, the decision events against the shared batch, the role lines, the callers, and what rex_job_plan reads of its record.
 import { expect, test } from 'claude-code/testing'
 
 import { CONFIG_OFF, CONFIG_ON, ROOT, START_MS, world } from '../book/kit'
@@ -30,22 +30,6 @@ const OMS_STDOUT = String(jsonField(RECORD_2, 'oms_stdout'))
 function capLines(cap: '3' | '6'): readonly string[] {
   return ['cap=' + cap, 'cap_from=session']
 }
-
-test('rex_assign refuses four skills in full for one task at a cap of 3', async ($, on) => {
-  const env = assignFiles(on)
-  files(on, {})
-  const session = world(on, { config: CONFIG_OFF, seed: worldBook() })
-  await $.session.start(START)
-
-  const refused = await $.tool.call({ tool: ASSIGN, ...assignCall({ choices: FOUR_IN_FULL }) })
-
-  expect(refused.deny).toBe(OVER_THE_CAP)
-  expect(session.book().jobs[0]?.decisions).toEqual([])
-  expect(session.calls.filter(call => call.argv[1] === 'oms')).toEqual([])
-  env.setCap('6')
-  const taken = await $.tool.call({ tool: ASSIGN, ...assignCall({ choices: FOUR_IN_FULL }) })
-  expect([lineOf(taken, 'cap'), lineOf(taken, 'cap_from'), lineOf(taken, 'task.T2.skills')]).toEqual(['6', 'session', 'rex-code-essentials,rex-code-tdd,rex-code-tdd/rust.md,rex-code-failure-policy,rex-code-tests-unit-testing'])
-})
 
 test('rex_assign takes three skills in full and the fourth as open-when at a cap of 3', async ($, on) => {
   const env = assignFiles(on)

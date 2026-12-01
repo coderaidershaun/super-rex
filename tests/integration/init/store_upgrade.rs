@@ -3,7 +3,7 @@
 //! on its own is left as it is, with the one command to run and why.
 
 use std::fs;
-use std::path::PathBuf;
+use std::path::{Path, PathBuf};
 
 use rusqlite::Connection;
 
@@ -25,13 +25,13 @@ fn store_with(repo: &Repo, sql: &str) -> PathBuf {
     db
 }
 
-fn version_of(db: &PathBuf) -> i64 {
+fn version_of(db: &Path) -> i64 {
     let conn = Connection::open(db).expect("open store");
     conn.query_row("PRAGMA user_version", [], |row| row.get(0))
         .expect("read version")
 }
 
-fn jobs_in(db: &PathBuf) -> i64 {
+fn jobs_in(db: &Path) -> i64 {
     let conn = Connection::open(db).expect("open store");
     conn.query_row("SELECT COUNT(*) FROM job", [], |row| row.get(0))
         .expect("count jobs")

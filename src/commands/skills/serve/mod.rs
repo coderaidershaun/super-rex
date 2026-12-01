@@ -1,34 +1,18 @@
 //! `rex skills serve`: a skill library server that speaks JSON-RPC over stdin and stdout, so any MCP client can ask what a library holds.
 
-mod folder;
-pub(super) mod library;
 mod rpc;
 mod tools;
-mod vocabulary;
 
 use std::io::{self, BufRead, Write};
 use std::path::{Path, PathBuf};
 
-use library::Libraries;
+use crate::commands::skills::library::{Libraries, LibraryError};
 
 /// Failure of `rex skills serve`.
 #[derive(thiserror::Error, Debug)]
 pub enum ServeError {
-    #[error("library folder {} does not exist or is not a folder", path.display())]
-    NoLibrary { path: PathBuf },
-
-    #[error("listed skills folder {} does not exist or is not a folder", path.display())]
-    NoListedFolder { path: PathBuf },
-
-    #[error("cannot read the vocabulary file {}", path.display())]
-    VocabularyRead {
-        path: PathBuf,
-        #[source]
-        source: io::Error,
-    },
-
-    #[error("vocabulary file {} is not valid: {reason}", path.display())]
-    VocabularyInvalid { path: PathBuf, reason: String },
+    #[error(transparent)]
+    Library(#[from] LibraryError),
 
     #[error("cannot read the requests on stdin")]
     Stdin(#[source] io::Error),
@@ -42,10 +26,9 @@ pub enum ServeError {
 /// The skills of `listed` join the first folder.
 ///
 /// # Errors
-/// - [`ServeError::NoLibrary`] if a folder is missing or is not a folder.
-/// - [`ServeError::NoListedFolder`] if `listed` is missing or is not a folder.
-/// - [`ServeError::VocabularyRead`] or [`ServeError::VocabularyInvalid`] if
-///   `vocab/terms.json` beside the first folder exists but gives no version.
+/// - [`ServeError::Library`] if a folder or `listed` is missing or is not a
+///   folder, or `vocab/terms.json` beside the first folder exists but gives
+///   no version.
 /// - [`ServeError::Stdin`] or [`ServeError::Stdout`] if the pipes break.
 pub fn run(
     name: Option<String>,

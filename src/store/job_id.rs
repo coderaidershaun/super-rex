@@ -9,8 +9,8 @@ use rusqlite::types::{FromSql, FromSqlError, FromSqlResult, ValueRef};
 const LENGTH: usize = 10;
 
 /// A checked job ID: 10 characters of `0-9` and `a-z`, such as `0g4cbf7k2q`.
-/// The mod mints each ID (`plugin/hooks/book/ids.ts`): six base-36 characters
-/// of seconds since 2026-01-01, then four that do not repeat.
+/// The mod mints each ID: six base-36 characters of seconds since
+/// 2026-01-01, then four random ones.
 /// It holds no `-`, so a skill reads it back from a job branch name: cut the
 /// name at the first `--`, then take the text after the last `-`.
 #[derive(Debug, Clone, PartialEq, Eq, Hash, PartialOrd, Ord)]

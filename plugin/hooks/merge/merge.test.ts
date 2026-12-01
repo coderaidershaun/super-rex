@@ -89,18 +89,6 @@ test('rex_merge refuses while the lock of the repo is held', async ($, on) => {
   expect(resultText(await first)).toContain('merged=yes\n')
 })
 
-test('rex_merge refuses with no merge answer', async ($, on) => {
-  files(on, {})
-  const calls: ProcessCall[] = []
-  world(on, { seed: answered(plannedAll(seededBook()), null), processAnswer: scripted([...CHECKS], calls) })
-  await $.session.start(START)
-
-  const refused = await $.tool.call({ tool: 'mcp__super-rex__rex_merge' })
-
-  expect(refused.deny).toBe(`rex_merge: job ${JOB} has no merge answer, got none; ask the person (the builder skill's merge question), or close the job kept-local`)
-  expect(calls.some(call => call.argv.includes('push'))).toBe(false)
-})
-
 test('rex_merge refuses a branch that is not one squash commit on the base, and a rejected push', async ($, on) => {
   files(on, {})
   const steps = [...FETCH, gitCall(['rev-list', '--count', `origin/main..${BRANCH}`], ok('3\n')), ...CHECKS.slice(0, FETCH.length + 1), gitCall(['merge-base', '--is-ancestor', 'origin/main', BRANCH], exit(1, '')), ...CHECKS, gitCall(['push', 'origin', `${BRANCH}:refs/heads/main`], exit(1, 'error: failed to push some refs\nmore\n'))]

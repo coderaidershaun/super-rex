@@ -6,22 +6,13 @@ import type { RexBook, RexJob, RexJobLibrary, RexLibrary } from '../types'
 
 import { errorText, isOpen, readBook } from './book/index'
 import { jobOfLoop } from './gate/index'
-import type { GateCheck, Parts } from './parts'
+import type { Parts } from './parts'
 import { libraryOrder } from './search/libraries'
 import { skillPlaces } from './skills/index'
 import { failureName } from './tools/index'
 
 /** The raw tools of the library server, as an agent sees and calls them. */
 export const LIBRARY_TOOLS = ['mcp__plugin_super-rex_library__head', 'mcp__plugin_super-rex_library__search', 'mcp__plugin_super-rex_library__get'] as const
-
-export const LIBRARY_GUARD_CHECKS: readonly GateCheck[] = LIBRARY_TOOLS.map(tool => ({
-  name: `library-guard-${tool.slice(tool.lastIndexOf('__') + 2)}`,
-  site: { kind: 'tool', tool },
-  failure: 'closed',
-}))
-
-/** The check of the library servers a repo's config names: their tool names are known only once the config is read. */
-export const CONFIGURED_GUARD_CHECK: GateCheck = { name: 'library-guard-configured', site: { kind: 'tool', tool: 'mcp__<configured library server>__head|search|get' }, failure: 'closed' }
 
 const INSTRUCTION = [
   'Use the tools of the mod, so that the mod records each use of the library.',
@@ -36,7 +27,7 @@ export function libraryRefusal(): string {
   return `rex library guard: an agent of a job must not call the raw tools of the skill library. ${INSTRUCTION}`
 }
 
-/** The refusal when the guard cannot tell whether the caller is an agent of an open job: it fails closed. */
+/** The refusal when the guard cannot tell whether the caller is an agent of an open job: it fails closed, because rex_skill reads the same files and records the read. */
 function failedRefusal(tool: string, reason: string): string {
   return `rex library guard: the check of ${tool} failed (${reason}), so the call is refused. An agent of a job must not call the raw tools of the skill library. ${INSTRUCTION}`
 }
@@ -116,11 +107,7 @@ async function verdictOf($: EngineInterface, tool: string, agentId: string | und
   return { kind: isLibraryTool ? 'refuse' : 'pass' }
 }
 
-export function register(on: On, parts: Parts): void {
-  for (const check of [...LIBRARY_GUARD_CHECKS, CONFIGURED_GUARD_CHECK]) {
-    parts.gateChecks.add(check)
-  }
-
+export function register(on: On, _parts: Parts): void {
   // The mod's own `$.mcp.call` of a library server reaches this hook too: the engine runs it as a `tool.call` of the raw tool, so the origin decides.
   on('tool.call', { tool: RAW_TOOL }, async ($, e, next) => {
     let verdict: Verdict

@@ -5,9 +5,9 @@ use yaml_rust2::Yaml;
 
 use crate::commands::skills::Rule;
 use crate::commands::skills::header::Metadata;
+use crate::commands::skills::vocabulary::{Fact, FactType, Group, Vocabulary};
 
 use super::shown;
-use super::vocabulary::{Fact, FactType, Group, Vocabulary};
 
 /// The fields of `claims`. `facts` takes facts; each other field takes the
 /// terms of the group whose header names it.
@@ -17,8 +17,8 @@ pub(super) fn findings(map: &Metadata) -> Vec<(Rule, String)> {
     let vocabulary = Vocabulary::embedded();
     let mut findings = Vec::new();
     let required = [
-        (Rule::M1, "kind", &vocabulary.kinds),
-        (Rule::M2, "category", &vocabulary.categories),
+        (Rule::M1, "kind", vocabulary.kinds()),
+        (Rule::M2, "category", vocabulary.categories()),
     ];
     for (rule, key, group) in required {
         findings.extend(term_problem(map, key, group).map(|message| (rule, message)));
@@ -108,7 +108,7 @@ fn claimed_facts_problems(facts: &Yaml, vocabulary: &Vocabulary) -> Vec<String> 
         let place = format!("claims.facts.{}", fact.term);
         if fact.value_type == FactType::List {
             problems.extend(list_problems(&place, value, fact));
-        } else if let Some(problem) = fact.value_problem(value) {
+        } else if let Some(problem) = fact.value_problem(value, &shown(value)) {
             problems.push(format!("{place} holds {problem}"));
         }
     }
@@ -150,7 +150,7 @@ fn list_problems(place: &str, value: &Yaml, fact: &Fact) -> Vec<String> {
     };
     items
         .iter()
-        .filter_map(|item| fact.value_problem(item))
+        .filter_map(|item| fact.value_problem(item, &shown(item)))
         .map(|problem| format!("{place} holds {problem}"))
         .collect()
 }

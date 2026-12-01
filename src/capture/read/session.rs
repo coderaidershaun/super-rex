@@ -1,6 +1,6 @@
-//! The main session's own tokens inside the job's time. They follow the rule for a
-//! run that is not open, with one step more, because the main transcript keeps
-//! growing after the job closes.
+//! The main session's own tokens inside the time of a job its main loop builds. They
+//! follow the rule for a run that is not open, with one step more, because the main
+//! transcript keeps growing after the job closes.
 
 use std::path::PathBuf;
 
@@ -17,14 +17,14 @@ use crate::capture::transcripts::read_main_transcript;
 
 impl Read<'_> {
     /// What this read stores for the main session. `None` when the figure is final,
-    /// when the session logged no line (its transcript is not known), or when
-    /// nothing changed.
+    /// when a sub-agent builds the job, when the session logged no line (its
+    /// transcript is not known), or when nothing changed.
     pub(super) fn session_change(
         &mut self,
         conn: &Connection,
         stored: Option<&StoredTotal>,
     ) -> Result<Option<SessionChange>, CaptureError> {
-        if stored.is_some_and(|stored| stored.is_final) {
+        if !self.stored_job.is_main_loop_job || stored.is_some_and(|stored| stored.is_final) {
             return Ok(None);
         }
         let Some(main) = main_transcript(conn, &self.stored_job.session_id)? else {
@@ -51,7 +51,7 @@ impl Read<'_> {
         let job = self.stored_job;
         let facts = match read_main_transcript(
             &main,
-            self.job,
+            Some(self.job),
             &job.created_at,
             job.closed_at.as_deref(),
         ) {

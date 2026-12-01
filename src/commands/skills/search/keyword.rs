@@ -8,7 +8,7 @@ use rusqlite::Connection;
 use super::index::Index;
 use super::request::{FormTerms, Need, TextQuery};
 use super::response::{Candidate, Found, KeywordScore, Question, SearchError, Tier};
-use super::vocabulary::{TermGroup, Vocabulary};
+use crate::commands::skills::vocabulary::{TermGroup, Vocabulary};
 
 /// The bm25 weight of each column of the keyword table.
 pub const NAME_WEIGHT: f64 = 4.0;
@@ -19,7 +19,8 @@ pub const INTENTS_WEIGHT: f64 = 3.0;
 pub const MAX_KEYWORD_CANDIDATES: usize = 5;
 
 /// A candidate is kept only when its relevance is at least this share of the
-/// best one of its query. The results of gate A set the real value.
+/// best one of its query. The value is provisional: `--keyword-ratio` of
+/// `rex skills search` measures another.
 pub const KEYWORD_SCORE_RATIO: f64 = 0.5;
 
 /// How lookup C cuts its candidates, and whether an answer shows their

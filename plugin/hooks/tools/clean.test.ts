@@ -1,4 +1,4 @@
-// Proves the clean-up of rex_job_close with the answers real git gave: a merged job leaves nothing in either mode, a dirty worktree and an unmerged branch stay, an empty branch goes, and a step that fails keeps its thing with the reason while the close stands.
+// Proves the clean-up of rex_job_close with the answers real git gave: a merged job leaves nothing in either mode, a dirty worktree and an unmerged branch stay, an empty branch goes, the `--work` branch of a blocked job stays, and a step that fails keeps its thing with the reason while the close stands.
 import { expect, test } from 'claude-code/testing'
 import type { Engine } from 'claude-code/testing'
 
@@ -127,6 +127,7 @@ test('a worktree with untracked files stays with its branch, a branch with work 
     gitCall(['reflog', 'show', '--format=%gs', `refs/heads/${BRANCH}`, '--'], ok(`commit: parser\nbranch: Created from ${WORK_TIP}\n`)),
     gitCall(['merge-base', '--is-ancestor', `${BRANCH}--lexer`, 'main'], NOT_ANCESTOR),
     gitCall(['reflog', 'show', '--format=%gs', `refs/heads/${BRANCH}--lexer`, '--'], ok(`branch: Created from ${WORK_TIP}\n`)),
+    gitCall(['merge-base', '--is-ancestor', `${BRANCH}--lexer`, BRANCH]),
     gitCall(['branch', '-D', `${BRANCH}--lexer`]),
     gitCall(['merge-base', '--is-ancestor', `${BRANCH}--parser`, 'main']),
     gitCall(['branch', '-D', `${BRANCH}--parser`], CHECKED_OUT),
@@ -143,6 +144,41 @@ test('a worktree with untracked files stays with its branch, a branch with work 
     `removed.branch=${BRANCH}--lexer`,
     `kept.branch=${BRANCH}--parser: error: Cannot delete branch '${BRANCH}--parser' checked out at '${UNIT_DIR}'`,
   ])
+})
+
+test('the close of a job blocked after its squash keeps `--work`, the branch that holds the work, though its reflog holds no commit', async ($, on) => {
+  files(on, {})
+  // The repo as real git left it after step End 2 of the rex-deliver skill: `branch -f <branch>--work <tip>`, `reset --soft main` in the job worktree, and a squash commit a hook refused, so the squash is staged there and the job branch sits on main.
+  const staged = exit(1, `error: "git worktree remove ${JOB_DIR}" failed: fatal: '${JOB_DIR}' contains modified or untracked files, use --force to delete it\n`)
+  const answers = new Map<string, ProcessAnswer>([
+    ...[...LOCAL_PLACES, gitCall(['worktree', 'list', '--porcelain'], worktreeList([{ path: JOB_DIR, branch: BRANCH }])), removeCall(JOB_DIR, staged)].map(step => [step.argv.join(' '), step.answer] as const),
+    ...[
+      gitCall(['for-each-ref', '--format=%(refname:short)', `refs/heads/${BRANCH}`, `refs/heads/${BRANCH}--*`], ok(`${BRANCH}\n${BRANCH}--work\n`)),
+      gitCall(['merge-base', '--is-ancestor', BRANCH, 'main']),
+      gitCall(['branch', '-D', BRANCH], exit(1, `error: Cannot delete branch '${BRANCH}' checked out at '${JOB_DIR}'\n`)),
+      gitCall(['reflog', 'show', '--format=%gs', `refs/heads/${BRANCH}`, '--'], ok('reset: moving to main\ncommit: parser\nbranch: Created from main\n')),
+      gitCall(['merge-base', '--is-ancestor', `${BRANCH}--work`, 'main'], NOT_ANCESTOR),
+      gitCall(['reflog', 'show', '--format=%gs', `refs/heads/${BRANCH}--work`, '--'], ok(`branch: Created from ${WORK_TIP}\n`)),
+      gitCall(['merge-base', '--is-ancestor', `${BRANCH}--work`, BRANCH], NOT_ANCESTOR),
+      gitCall(['rev-parse', `refs/heads/${BRANCH}--work`], ok(`${WORK_TIP}\n`)),
+      gitCall(['branch', '-D', `${BRANCH}--work`]),
+    ].map(step => [step.argv.join(' '), step.answer] as const),
+  ])
+  const calls: ProcessCall[] = []
+  const answer = (call: ProcessCall): ProcessAnswer => {
+    if (call.argv[0] === 'rex' && call.argv[1] === 'ingest') {
+      return scripted([])(call)
+    }
+    calls.push(call)
+    return answers.get(call.argv.join(' ')) ?? { reject: `no answer for ${call.argv.join(' ')}` }
+  }
+  world(on, { seed: seededBook(), processAnswer: answer })
+  await $.session.start(START)
+
+  const closed = await $.tool.call({ tool: CLOSE, status: 'blocked', outcome: 'the squash commit was refused by a hook', deliveries: [] })
+
+  expect(cleanLines(closed).filter(line => line.includes(`${BRANCH}--work`)).map(line => line.split(':')[0])).toEqual([`kept.branch=${BRANCH}--work`])
+  expect(calls.some(call => call.argv.join(' ') === `git -C ${ROOT} branch -D ${BRANCH}--work`)).toBe(false)
 })
 
 test('a clean-up step that fails keeps its thing with the reason, and the close is still recorded and answered', async ($, on) => {

@@ -1,11 +1,5 @@
 //! `rex worktree add` and `rex worktree remove`: make or remove a job's Git
 //! worktree beside the repo, and list it so that Claude Code's file tools may work in it.
-//!
-//! A folder listed in `permissions.additionalDirectories` is a working
-//! directory of every session in the repo, so its files can be read and
-//! edited there. An agent runs these commands with no prompt, so each one
-//! checks its arguments itself: a worktree goes only in
-//! `<parent>/<name>.worktrees/`, and only a real linked worktree is listed.
 
 mod error;
 mod place;
@@ -59,6 +53,12 @@ pub enum WorktreeAction {
 }
 
 /// Run `rex worktree` from `cwd`, against which a relative repo path is read.
+///
+/// A folder listed in `permissions.additionalDirectories` is a working
+/// directory of every session in the repo, so its files can be read and
+/// edited there. An agent runs these commands with no prompt, so each one
+/// checks its arguments itself: a worktree goes only in
+/// `<parent>/<name>.worktrees/`, and only a real linked worktree is listed.
 ///
 /// # Errors
 /// A [`WorktreeError`] that names what was refused or what failed. Nothing is

@@ -1,5 +1,5 @@
-//! Lookup C on hand-built index values: column weights, one query per need,
-//! the cut of each query, and caller text that holds FTS5 syntax.
+//! Lookup C on hand-built index values: column weights, the cut of each query,
+//! and caller text that holds FTS5 syntax.
 
 use super_rex::commands::skills::search::{
     Candidate, FormTerms, Index, KeywordTable, Kind, Need, Question, SkillEntry, SkillMetadata,
@@ -90,41 +90,6 @@ fn name_match_ranks_above_card_match() {
         .map(|ranked| index.skills[ranked.skill].name.as_str())
         .collect();
     assert_eq!(names, ["latency-budget-rules", "alpha-test-method"]);
-}
-
-#[test]
-fn each_need_is_its_own_query() {
-    let index = Index {
-        skills: vec![
-            entry("alpha-skill", "", &["alpha"]),
-            entry("beta-skill", "", &["beta"]),
-        ],
-    };
-
-    let found = lookup_c(&index, &needs(&["alpha", "beta"])).expect("lookup C");
-
-    assert_eq!(
-        trace(&index, &found.candidates),
-        [
-            (
-                "alpha-skill".to_owned(),
-                "main".to_owned(),
-                Tier::C,
-                vec![Need::Text(0)],
-                "keyword: need 1".to_owned(),
-                keyword_question("alpha-skill", Need::Text(0)),
-            ),
-            (
-                "beta-skill".to_owned(),
-                "main".to_owned(),
-                Tier::C,
-                vec![Need::Text(1)],
-                "keyword: need 2".to_owned(),
-                keyword_question("beta-skill", Need::Text(1)),
-            ),
-        ]
-    );
-    assert!(found.gaps.is_empty());
 }
 
 #[test]

@@ -1,4 +1,4 @@
-// Test support for rex_assign: the world of the record 2 seam (its cards in the book as one search of task T2, its overlay, the cap setting) and the decision events of the shared batch.
+// Test support for rex_assign: the world of the shared record-2 fixture (its cards in the book as one search of task T2, its overlay, the cap setting) and the decision events of the shared batch.
 import type { On } from 'claude-code'
 
 import type { RexBook, RexCandidate, RexDecision, RexSearchedRequest } from '../../types'

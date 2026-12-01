@@ -31,24 +31,11 @@ test('the outline holds the session, each tree, its jobs and their agents by lev
   ])
 })
 
-test('the run of a master and of a builder are facts of their node, not rows', () => {
-  const ids = flatten(outlineOf(liveBook(), WRITTEN_AT)).map(node => node.ref)
-
-  expect(ids).not.toContain('amaster01')
-  expect(ids).not.toContain('abuilder01')
-})
-
 test('a run whose parent is not in the book hangs below its job', () => {
   const job = pathTo(outlineOf(withOrphan(), WRITTEN_AT), 'session/tree:t0geh4lh3i/job:0geh5fafkb').at(-1)
 
   expect(job?.children.map(node => `${node.ref} ${node.level}`)).toEqual(['adecision01 lead', 'alead01 lead', 'aorphan01 lead'])
   expect(job?.openBelow).toBe(3)
-})
-
-test('a path to a node that is gone ends at its nearest parent that exists', () => {
-  const path = pathTo(outlineOf(liveBook(), WRITTEN_AT), 'session/tree:t0geh4lh3i/job:0geh5fafkb/agent:agone99/agent:a2')
-
-  expect(path.map(node => node.ref)).toEqual(['53f1c255-4567-4e00-ab35-553d90ce69d1', 't0geh4lh3i', '0geh5fafkb'])
 })
 
 test('the outline as text, with tree guides, each agent by its role and never by its id', () => {

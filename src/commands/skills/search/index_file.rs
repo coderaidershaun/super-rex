@@ -7,7 +7,7 @@ use serde::Serialize;
 
 use super::index::{FileEntry, FileRole, Index, SkillEntry, SkillMetadata};
 use super::response::SearchError;
-use crate::commands::skills::serve::library::Libraries;
+use crate::commands::skills::library::Libraries;
 use crate::commands::skills::{SKILL_FILE, SkillsError};
 use crate::commands::stdout::print_line_to_stdout;
 
